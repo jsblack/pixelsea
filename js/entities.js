@@ -8,7 +8,7 @@ const keys = {};
 const touch = { active: false, x: 0, y: 0 };
 let activePiers = [];
 
-const boat = { x: 0, y: 0, vx: 0, vy: 0, a: -Math.PI / 2, wakeAcc: 0, smokeT: 0, bump: 0, blocked: 0 };
+const boat = { x: 0, y: 0, vx: 0, vy: 0, a: -Math.PI / 2, wakeAcc: 0, smokeT: 0, bump: 0 };
 
 const HULL_PTS = [[10.5, 0], [8, -3], [8, 3], [3, -4.8], [3, 4.8], [-5, -4.8], [-5, 4.8], [-9, -3], [-9, 3], [-9, 0]];
 
@@ -41,63 +41,63 @@ function placeBoatAtStart() {
   boat.x = sx; boat.y = sy;
 }
 
-function inputVector() {
-  let ix = 0, iy = 0;
-  if (keys.KeyA || keys.ArrowLeft) ix -= 1;
-  if (keys.KeyD || keys.ArrowRight) ix += 1;
-  if (keys.KeyW || keys.ArrowUp) iy -= 1;
-  if (keys.KeyS || keys.ArrowDown) iy += 1;
-  if (!ix && !iy && touch.active) {
+// W/S = throttle/brake, A/D = rudder. Holding the pointer steers toward it.
+function controls() {
+  let turn = 0, throttle = 0;
+  if (keys.KeyA || keys.ArrowLeft) turn -= 1;
+  if (keys.KeyD || keys.ArrowRight) turn += 1;
+  if (keys.KeyW || keys.ArrowUp) throttle += 1;
+  if (keys.KeyS || keys.ArrowDown) throttle -= 1;
+  if (!turn && !throttle && touch.active) {
     const dx = touch.x - innerWidth / 2, dy = touch.y - innerHeight / 2;
-    if (Math.hypot(dx, dy) > 12) { ix = dx; iy = dy; }
+    if (Math.hypot(dx, dy) > 12) {
+      const da = angDiff(Math.atan2(dy, dx), boat.a);
+      turn = clamp(da * 3, -1, 1);
+      throttle = Math.cos(da) > 0 ? 1 : 0;
+    }
   }
-  return [ix, iy];
+  return { turn, throttle };
+}
+
+// Rotate the hull, shuffling it slightly away from the coast if the swing
+// would clip land, so the boat can always turn its way out.
+function rotateBoat(na, stuck) {
+  if (stuck || !hullHits(boat.x, boat.y, na)) { boat.a = na; return; }
+  const bx = Math.cos(na), by = Math.sin(na), step = 0.6;
+  for (const [ux, uy] of [[-bx, -by], [-by, bx], [by, -bx], [bx, by]]) {
+    if (!hullHits(boat.x + ux * step, boat.y + uy * step, na)) {
+      boat.x += ux * step; boat.y += uy * step; boat.a = na; return;
+    }
+  }
 }
 
 function updateBoat(dt) {
-  const [ix, iy] = inputVector();
-  const has = ix !== 0 || iy !== 0;
+  const { turn, throttle } = controls();
   let fx = Math.cos(boat.a), fy = Math.sin(boat.a);
   let fwd = boat.vx * fx + boat.vy * fy, lat = -boat.vx * fy + boat.vy * fx;
-  let thrust = 0;
   const stuck = hullHits(boat.x, boat.y, boat.a);
-  if (has) {
-    const ta = Math.atan2(iy, ix);
-    const da = angDiff(ta, boat.a);
-    const turn = (2.0 + Math.min(1, Math.abs(fwd) / 40) * 1.6) * dt;
-    const na = boat.a + clamp(da, -turn, turn);
-    if (stuck || !hullHits(boat.x, boat.y, na)) boat.a = na;
-    else {
-      // swinging the hull would clip the coast: shuffle a touch away from it
-      const bx = Math.cos(na), by = Math.sin(na), step = 0.6;
-      for (const [ux, uy] of [[-bx, -by], [-by, bx], [by, -bx], [bx, by]]) {
-        if (!hullHits(boat.x + ux * step, boat.y + uy * step, na)) {
-          boat.x += ux * step; boat.y += uy * step; boat.a = na; break;
-        }
-      }
-    }
-    const c = Math.cos(angDiff(ta, boat.a));
-    // nose against the shore and steering away from it? back off.
-    thrust = boat.blocked > 0 && c < 0.7 ? -34 : 78 * Math.max(0.2, c);
+  if (turn) {
+    const rate = 1.4 + Math.min(1, Math.abs(fwd) / 40) * 0.9; // rad/s, snappier when under way
+    rotateBoat(boat.a + turn * rate * dt, stuck);
   }
-  boat.blocked = Math.max(0, boat.blocked - dt);
-  fwd += thrust * dt;
-  fwd *= Math.exp(-(has ? 0.6 : 0.95) * dt);
+  if (throttle > 0) fwd += 80 * throttle * dt;
+  else if (throttle < 0) {
+    if (fwd > 1) fwd = Math.max(0, fwd - 95 * dt); // brake
+    else fwd -= 30 * dt;                            // stopped: ease astern
+  }
+  fwd *= Math.exp(-(throttle > 0 ? 0.6 : 0.7) * dt);
   lat *= Math.exp(-5 * dt);
-  fwd = clamp(fwd, -22, 68);
+  fwd = clamp(fwd, -18, 68);
   fx = Math.cos(boat.a); fy = Math.sin(boat.a);
   boat.vx = fwd * fx - lat * fy;
   boat.vy = fwd * fy + lat * fx;
   const nx = boat.x + boat.vx * dt, ny = boat.y + boat.vy * dt;
   if (stuck || !hullHits(nx, ny, boat.a)) { boat.x = nx; boat.y = ny; }
+  else if (!hullHits(nx, boat.y, boat.a)) { boat.x = nx; boat.vy *= 0.4; }
+  else if (!hullHits(boat.x, ny, boat.a)) { boat.y = ny; boat.vx *= 0.4; }
   else {
-    if (fwd > 0) boat.blocked = 0.5;
-    if (!hullHits(nx, boat.y, boat.a)) { boat.x = nx; boat.vy *= 0.4; }
-    else if (!hullHits(boat.x, ny, boat.a)) { boat.y = ny; boat.vx *= 0.4; }
-    else {
-      if (Math.hypot(boat.vx, boat.vy) > 14) { boat.bump = 0.25; splash(boat.x + fx * 10, boat.y + fy * 10, 6); }
-      boat.vx *= -0.25; boat.vy *= -0.25;
-    }
+    if (Math.hypot(boat.vx, boat.vy) > 14) { boat.bump = 0.25; splash(boat.x + fx * 10, boat.y + fy * 10, 6); }
+    boat.vx *= -0.25; boat.vy *= -0.25;
   }
   boat.bump = Math.max(0, boat.bump - dt);
 
@@ -116,7 +116,7 @@ function updateBoat(dt) {
   // funnel smoke
   boat.smokeT -= dt;
   if (boat.smokeT <= 0) {
-    boat.smokeT = has ? 0.16 : 0.42;
+    boat.smokeT = throttle ? 0.16 : 0.42;
     const px = boat.x - fx * 6.4, py = boat.y - fy * 6.4;
     addPart(px, py, boat.vx * 0.25, boat.vy * 0.25, 1.6 + Math.random() * 0.6, 'smoke', 11);
   }

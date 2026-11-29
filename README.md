@@ -13,7 +13,9 @@ python3 -m http.server 8000
 
 | Input | Action |
 | --- | --- |
-| `W` `A` `S` `D` / arrow keys | Steer and throttle toward that direction |
+| `W` / up arrow | Accelerate |
+| `S` / down arrow | Slow down (keep holding once stopped to back up gently) |
+| `A` `D` / left and right arrows | Turn left and right |
 | Hold mouse / touch | Steer toward the pointer |
 
 Every page load rolls a new world. Add `?seed=1234` to the URL to revisit a specific one.
