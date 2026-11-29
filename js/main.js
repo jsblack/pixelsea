@@ -234,10 +234,12 @@ function render(target, w, h, R) {
   const vx0 = ox / R, vy0 = oy / R, vx1 = (ox + w) / R, vy1 = (oy + h) / R;
   visIslands = islandsInRect(vx0 - 4, vy0 - 4, vx1 + 4, vy1 + 4);
   activePiers = [];
+  activeObstacles = [];
   const list = [];
   for (const I of visIslands) {
     const C = ensureContent(I);
     for (const p of C.piers) activePiers.push(p);
+    for (const o of obstaclesOf(C)) activeObstacles.push(o);
     for (const o of C.objs) {
       if (o.wx1 + 2 < vx0 || o.wx0 - 2 > vx1 || o.wy1 + 2 < vy0 || o.wy0 - 2 > vy1) continue;
       list.push({ y: o.by, d: () => { const s = objSprite(C, o, R); G.drawImage(s.cv, s.x - ox, s.y - oy); } });
@@ -261,6 +263,17 @@ function render(target, w, h, R) {
   drawAir(ox, oy, R);
   drawGulls(ox, oy, R);
   drawClouds(ox, oy, R, false);
+}
+
+// Durability: one pixel tall along the bottom edge, green fading to red by 10%.
+function drawHealthBar() {
+  const dpr = window.devicePixelRatio || 1;
+  const visW = (innerWidth * dpr) / SCALE, row = Math.floor((innerHeight * dpr) / SCALE) - 1;
+  const hp = boat.hp, w = hp > 0 ? Math.max(1, Math.round(visW * hp)) : 0;
+  if (!w) return;
+  const t = clamp((hp - 0.1) / 0.9, 0, 1);
+  ctx.fillStyle = boat.flash > 0 ? '#ffffff' : `hsl(${Math.round(t * 120)}, 80%, 52%)`;
+  ctx.fillRect(0, row, w, 1);
 }
 
 // Background generation: chunks, island layouts and object sprites just outside the view.
@@ -327,6 +340,7 @@ function frame(now) {
     ctx.drawImage(off, 0, 0, w, h, VW / 2 - (w * s) / 2, VH / 2 - (h * s) / 2, w * s, h * s);
     prefetch(zoomTr.to);
   }
+  drawHealthBar();
   if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); dropFarContent(); }
   requestAnimationFrame(frame);
 }

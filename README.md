@@ -20,6 +20,15 @@ python3 -m http.server 8000
 
 Every page load rolls a new world. Add `?seed=1234` to the URL to revisit a specific one.
 
+## Durability
+
+The single-pixel line along the bottom of the screen is your boat's durability. It's green when new and fades through yellow to fully red at 10%. It drops when:
+
+* **You sail.** Wear is proportional to speed. Five minutes at full speed wears out the raft; the tug lasts 15. Sitting still costs nothing.
+* **You hit something:** islands and rocks, piers, moored boats, buoys and other ships. Damage scales with the speed lost in the crash. A full-speed crash costs the raft about 15%, and small bumps barely register. The bar flashes white on a hit.
+
+At zero the boat sinks, and you wash up at the home pier with a fresh one. Per-boat tuning (`wearTime`, `hitDamage`) lives in `BOAT_CLASSES` in `js/entities.js`.
+
 ## Boats and zoom
 
 The camera zoom follows the size of your boat, so a small boat sees a close-up of the world and a big one sees much more of the sea.
@@ -53,7 +62,7 @@ Everything is rasterised at the current zoom, never scaled up, so pixels stay th
 | `js/art.js` | Painters for island objects: buildings, landmarks, harbour gear, trees, rocks |
 | `js/sprites.js` | Boats (layered 3D hulls at 32 headings), buoys, smoke puffs, gulls, clouds, windmill sails |
 | `js/islands.js` | Per-island layout: city grid, buildings, harbour, fields, trees, plus roads, piers and fields as decals |
-| `js/entities.js` | Boat classes, physics and collision, NPC boats, wake and smoke particles, gulls |
+| `js/entities.js` | Boat classes, physics, collision and durability, NPC boats, wake and smoke particles, gulls |
 | `js/main.js` | Canvas scaling, input, camera, zoom transitions, depth-sorted rendering and background generation |
 
 The game renders at low resolution (about 330 art pixels across the screen diagonal) and is scaled up by an integer factor, so pixels stay crisp on any display.

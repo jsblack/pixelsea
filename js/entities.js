@@ -7,25 +7,109 @@
 const keys = {};
 const touch = { active: false, x: 0, y: 0 };
 let activePiers = [];
+let activeObstacles = []; // [x, y, r] circles: moored boats, buoys
 
 // Playable boats. Lengths are in world units (a house is ~7 wide); the camera
 // zoom is picked so the boat always appears roughly BOAT_SCREEN_LEN px long.
 const BOAT_SCREEN_LEN = 20;
 const BOAT_CLASSES = {
   raft: {
-    def: 'raft', len: 2.3, maxSpd: 6, accel: 4.2, brake: 8, rev: 1.8, revMax: 1.5, turn0: 1.25, turn1: 0.75, turnRef: 3,
+    def: 'raft', len: 2.3, beam: 2.1, wearTime: 300, hitDamage: 0.15, maxSpd: 6, accel: 4.2, brake: 8, rev: 1.8, revMax: 1.5, turn0: 1.25, turn1: 0.75, turnRef: 3,
     sternU: 1.2, half: 0.6, smoke: null, radar: null, spray: false,
     probes: [[1.2, -0.6], [1.2, 0.6], [0.9, 0], [0, -1.0], [0, 1.0], [-1.2, -0.6], [-1.2, 0.6], [-0.9, 0]],
   },
   tug: {
-    def: 'tug', len: 19.5, maxSpd: 68, accel: 80, brake: 95, rev: 30, revMax: 18, turn0: 1.4, turn1: 0.9, turnRef: 40,
+    def: 'tug', len: 19.5, beam: 9.6, wearTime: 900, hitDamage: 0.08, maxSpd: 68, accel: 80, brake: 95, rev: 30, revMax: 18, turn0: 1.4, turn1: 0.9, turnRef: 40,
     sternU: 9, half: 3.8, smoke: { u: -6.4, z: 11 }, radar: { u: -0.2, z: 9 }, spray: true,
     probes: [[10.5, 0], [8, -3], [8, 3], [3, -4.8], [3, 4.8], [-5, -4.8], [-5, 4.8], [-9, -3], [-9, 3], [-9, 0]],
   },
 };
 function zoomFor(cls) { return Math.max(1, Math.round(BOAT_SCREEN_LEN / cls.len)); }
 
-const boat = { x: 0, y: 0, vx: 0, vy: 0, a: -Math.PI / 2, wakeAcc: 0, smokeT: 0, bump: 0, cls: BOAT_CLASSES.raft };
+const boat = {
+  x: 0, y: 0, vx: 0, vy: 0, a: -Math.PI / 2, wakeAcc: 0, smokeT: 0, bump: 0, cls: BOAT_CLASSES.raft,
+  hp: 1,        // durability, 1 = new, 0 = sunk
+  hitCd: 0,     // short cooldown so one crash only counts once
+  flash: 0,     // health bar flash after a hit
+  sinkT: 0,     // > 0 while sinking
+};
+const SINK_TIME = 2.6;
+
+// The hull as a capsule: a segment along the keel plus a radius.
+function hullCapsule(x = boat.x, y = boat.y, a = boat.a) {
+  const C = boat.cls, hl = Math.max(0, C.len / 2 - C.beam / 2), ca = Math.cos(a), sa = Math.sin(a);
+  return [x - ca * hl, y - sa * hl, x + ca * hl, y + sa * hl, C.beam * 0.48];
+}
+
+function segDist2(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+  const t = L > 1e-9 ? clamp(((px - ax) * dx + (py - ay) * dy) / L, 0, 1) : 0;
+  const ex = ax + dx * t - px, ey = ay + dy * t - py;
+  return ex * ex + ey * ey;
+}
+
+// Closest points between segments p1-q1 and p2-q2.
+function closestSegSeg(p1x, p1y, q1x, q1y, p2x, p2y, q2x, q2y) {
+  const d1x = q1x - p1x, d1y = q1y - p1y, d2x = q2x - p2x, d2y = q2y - p2y, rx = p1x - p2x, ry = p1y - p2y;
+  const a = d1x * d1x + d1y * d1y, e = d2x * d2x + d2y * d2y, f = d2x * rx + d2y * ry;
+  let s = 0, t = 0;
+  if (a <= 1e-9 && e <= 1e-9) { s = t = 0; }
+  else if (a <= 1e-9) { t = clamp(f / e, 0, 1); }
+  else {
+    const c = d1x * rx + d1y * ry;
+    if (e <= 1e-9) { s = clamp(-c / a, 0, 1); }
+    else {
+      const b = d1x * d2x + d1y * d2y, den = a * e - b * b;
+      s = den !== 0 ? clamp((b * f - c * e) / den, 0, 1) : 0;
+      t = (b * s + f) / e;
+      if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); }
+      else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); }
+    }
+  }
+  return [p1x + d1x * s, p1y + d1y * s, p2x + d2x * t, p2y + d2y * t];
+}
+
+// Static obstacles of an island: moored boats (three circles each) and buoys.
+function obstaclesOf(C) {
+  if (C.obst) return C.obst;
+  const o = [];
+  for (const b of C.dyn.boats) {
+    const ca = Math.cos(b.a), sa = Math.sin(b.a);
+    for (const u of [-3.8, 0, 3.8]) o.push([b.x + ca * u, b.y + sa * u, 2.7]);
+  }
+  for (const b of C.dyn.buoys) o.push([b.x, b.y - 0.3, 0.6]);
+  C.obst = o;
+  return o;
+}
+
+// ---- durability ---------------------------------------------------------------
+function damage(amount) {
+  if (boat.sinkT > 0 || amount <= 0) return;
+  boat.hp = Math.max(0, boat.hp - amount);
+  if (amount > 0.004) boat.flash = 0.16;
+  if (boat.hp <= 0) startSinking();
+}
+
+// speed (world units/s) lost driving into something
+function impact(speed) {
+  const C = boat.cls, r = speed / C.maxSpd;
+  if (r < 0.06 || boat.hitCd > 0) return;
+  boat.hitCd = 0.35;
+  damage(C.hitDamage * Math.min(1.5, r));
+}
+
+function startSinking() {
+  boat.sinkT = 1e-4;
+  splash(boat.x, boat.y, 10, boat.cls.len);
+}
+
+function respawn() {
+  boat.hp = 1; boat.sinkT = 0; boat.flash = 0; boat.hitCd = 0;
+  boat.vx = boat.vy = 0;
+  parts.length = 0;
+  placeBoatAtStart();
+  cam.x = boat.x; cam.y = boat.y;
+}
 
 function solidAt(x, y) {
   if (fieldPoint(x, y) > -0.004) return true;
@@ -39,6 +123,12 @@ function hullHits(x, y, a, pts = boat.cls.probes) {
   const ca = Math.cos(a), sa = Math.sin(a);
   for (const [u, v] of pts) {
     if (solidAt(x + u * ca - v * sa, y + u * sa + v * ca)) return true;
+  }
+  if (activeObstacles.length) {
+    const [ax, ay, bx, by, rb] = hullCapsule(x, y, a);
+    for (const [ox, oy, r] of activeObstacles) {
+      if (segDist2(ox, oy, ax, ay, bx, by) < (r + rb) * (r + rb)) return true;
+    }
   }
   return false;
 }
@@ -61,6 +151,7 @@ function placeBoatAtStart() {
   const I = getCell(0, 0).islands[0];
   const C = ensureContent(I);
   activePiers = C.piers.slice();
+  activeObstacles = obstaclesOf(C).slice();
   const p = C.piers[0];
   if (p) {
     // moor beside the end of the home town's pier, pointing out to sea
@@ -108,6 +199,20 @@ function rotateBoat(na, stuck) {
 
 function updateBoat(dt) {
   const C = boat.cls;
+  boat.hitCd = Math.max(0, boat.hitCd - dt);
+  boat.flash = Math.max(0, boat.flash - dt);
+  if (boat.sinkT > 0) {
+    // going down: drift to a stop, bubble, then wash up at the home pier
+    boat.sinkT += dt;
+    boat.vx *= Math.exp(-2 * dt); boat.vy *= Math.exp(-2 * dt);
+    boat.x += boat.vx * dt; boat.y += boat.vy * dt;
+    if (Math.random() < dt * 14) {
+      const a = Math.random() * Math.PI * 2, r = Math.random() * C.len * 0.6;
+      addPart(boat.x + Math.cos(a) * r, boat.y + Math.sin(a) * r, 0, 0, 0.5 + Math.random() * 0.6, 'trail');
+    }
+    if (boat.sinkT > SINK_TIME) respawn();
+    return;
+  }
   const { turn, throttle } = controls();
   let fx = Math.cos(boat.a), fy = Math.sin(boat.a);
   let fwd = boat.vx * fx + boat.vy * fy, lat = -boat.vx * fy + boat.vy * fx;
@@ -129,15 +234,19 @@ function updateBoat(dt) {
   boat.vy = fwd * fy + lat * fx;
   const nx = boat.x + boat.vx * dt, ny = boat.y + boat.vy * dt;
   if (stuck || !hullHits(nx, ny, boat.a)) { boat.x = nx; boat.y = ny; }
-  else if (!hullHits(nx, boat.y, boat.a)) { boat.x = nx; boat.vy *= 0.4; }
-  else if (!hullHits(boat.x, ny, boat.a)) { boat.y = ny; boat.vx *= 0.4; }
+  else if (!hullHits(nx, boat.y, boat.a)) { impact(Math.abs(boat.vy)); boat.x = nx; boat.vy *= 0.4; }
+  else if (!hullHits(boat.x, ny, boat.a)) { impact(Math.abs(boat.vx)); boat.y = ny; boat.vx *= 0.4; }
   else {
-    if (Math.hypot(boat.vx, boat.vy) > C.maxSpd * 0.2) { boat.bump = 0.25; splash(boat.x + fx * C.len * 0.5, boat.y + fy * C.len * 0.5, 6, C.len); }
+    const hit = Math.hypot(boat.vx, boat.vy);
+    impact(hit);
+    if (hit > C.maxSpd * 0.2) { boat.bump = 0.25; splash(boat.x + fx * C.len * 0.5, boat.y + fy * C.len * 0.5, 6, C.len); }
     boat.vx *= -0.25; boat.vy *= -0.25;
   }
   boat.bump = Math.max(0, boat.bump - dt);
 
   const spd = Math.hypot(boat.vx, boat.vy);
+  // sailing wears the hull: wearTime seconds at full speed uses it all up
+  damage((spd / C.maxSpd) * dt / C.wearTime);
   // wake
   const spacing = C.len * 0.113;
   boat.wakeAcc += spd * dt;
@@ -246,6 +355,14 @@ function drawBoatDef(def, x, y, a, ox, oy, R, bob) {
 
 function drawPlayer(ox, oy, R) {
   const C = boat.cls;
+  if (boat.sinkT > 0) {
+    // settle lower and fade out as the water closes over
+    const k = Math.min(1, boat.sinkT / (SINK_TIME * 0.8));
+    G.globalAlpha = 1 - k;
+    drawBoatDef(BOAT_DEFS[C.def], boat.x, boat.y, boat.a + Math.sin(boat.sinkT * 3) * 0.15 * k, ox, oy, R, Math.round(k * C.len * 0.25 * R));
+    G.globalAlpha = 1;
+    return;
+  }
   const bob = (Math.sin(T * 2.6) > 0.55 ? -1 : 0) + (boat.bump > 0 ? 1 : 0);
   drawBoatDef(BOAT_DEFS[C.def], boat.x, boat.y, boat.a, ox, oy, R, bob);
   if (C.radar) {
@@ -266,7 +383,7 @@ function drawPlayer(ox, oy, R) {
 
 // ---- NPC boats --------------------------------------------------------------
 const npcs = [];
-const NPC_LEN = 12;
+const NPC_LEN = 12, NPC_BEAM = 2.7;
 
 function viewUnits() { return [VW / ZOOM, VH / ZOOM]; }
 
@@ -308,15 +425,32 @@ function updateNPCs(dt) {
     const nx = n.x + fx * n.spd * dt, ny = n.y + fy * n.spd * dt;
     if (fieldPoint(nx + fx * 6, ny + fy * 6) < -0.02) { n.x = nx; n.y = ny; }
     else n.ta = n.a + Math.PI * 0.6;
-    // a big boat sailing past nudges the player aside
-    const dx = n.x - boat.x, dy = n.y - boat.y, d = Math.hypot(dx, dy), md = (NPC_LEN + boat.cls.len) * 0.3;
-    if (d < md && d > 0.01) {
-      const p = (md - d) * 0.5;
-      boat.vx -= dx / d * p * 2; boat.vy -= dy / d * p * 2;
-    }
+    if (boat.sinkT <= 0) collideNPC(n);
     n.wakeAcc += n.spd * dt;
     while (n.wakeAcc > 1.4) { n.wakeAcc -= 1.4; emitWake(n.x, n.y, n.a, n.spd * 1.6, n.sail ? 5 : 5.5, 2.2, NPC_LEN); }
   }
+}
+
+// Hull-to-hull contact with an NPC boat: separate, bounce, and count the hit.
+function collideNPC(n) {
+  const [ax, ay, bx, by, rb] = hullCapsule();
+  const ca = Math.cos(n.a), sa = Math.sin(n.a);
+  const [px, py, qx, qy] = closestSegSeg(ax, ay, bx, by, n.x - ca * 3, n.y - sa * 3, n.x + ca * 4, n.y + sa * 4);
+  let dx = px - qx, dy = py - qy, d = Math.hypot(dx, dy);
+  const minD = rb + NPC_BEAM;
+  if (d >= minD) return;
+  if (d < 1e-6) { dx = boat.x - n.x; dy = boat.y - n.y; d = Math.hypot(dx, dy) || 1; }
+  const nx = dx / d, ny = dy / d, pen = minD - d;
+  const closing = (boat.vx - ca * n.spd) * nx + (boat.vy - sa * n.spd) * ny;
+  if (closing < 0) {
+    impact(-closing);
+    boat.vx -= 1.3 * closing * nx; boat.vy -= 1.3 * closing * ny;
+  }
+  const sx = boat.x + nx * pen, sy = boat.y + ny * pen;
+  if (!hullHits(sx, sy, boat.a)) { boat.x = sx; boat.y = sy; }
+  else { n.x -= nx * pen; n.y -= ny * pen; }
+  n.ta = Math.atan2(-ny, -nx);
+  n.wander = 3;
 }
 
 function drawNPC(n, ox, oy, R) {
