@@ -20,6 +20,13 @@ python3 -m http.server 8000
 
 Every page load rolls a new world. Add `?seed=1234` to the URL to revisit a specific one.
 
+**Dev tools.** These only work when the page is opened with `?dev` in the URL, or run from a local file or localhost.
+
+| Key | Shows |
+| --- | --- |
+| `Shift`+`D` | Stats panel: current stage, % to the next evolution, run time and time in this stage, frame rate (`D` alone steers) |
+| `H` | Hitboxes: your hull (green), eat reach (faint green), collision probes (yellow); things you can eat now in cyan, things you can't (or that block you) in red, piers in orange |
+
 ## Grow
 
 Sail into things to absorb them and grow. Grow enough and you evolve into a bigger boat that can take bigger things. You can absorb anything your current form is allowed to eat, as long as it's no more than about 1.15 times your length; anything else just bumps you away. Nothing damages you.

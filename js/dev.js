@@ -1,0 +1,176 @@
+'use strict';
+// ---------------------------------------------------------------------------
+// Dev-only overlay. Available when the page is opened with ?dev in the URL or
+// run locally (file://, localhost); players never see it.
+//   Shift+D  stats panel: stage, progress to the next evolution, run time, fps
+//   H        hitboxes: hull, eat reach, obstacles, piers, and everything that
+//            can (cyan) or can't (red) be eaten right now
+// (Plain D steers, hence Shift+D.)
+// ---------------------------------------------------------------------------
+
+const DEV = {
+  enabled: /[?&]dev(=|&|$)/.test(location.search) || location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname),
+  panel: false, hit: false, el: null,
+  last: 0, frames: 0, acc: 0, fps: 0, worst: 0, worstWin: 0,
+  stage: -1, stageT0: 0,
+};
+
+addEventListener('keydown', e => {
+  if (!DEV.enabled || e.repeat) return;
+  if (e.code === 'KeyD' && e.shiftKey) {
+    DEV.panel = !DEV.panel;
+    devPanel();
+    e.stopImmediatePropagation(); // don't let it steer
+    e.preventDefault();
+  } else if (e.code === 'KeyH' && !e.shiftKey) {
+    DEV.hit = !DEV.hit;
+    devPanel();
+  }
+}, true);
+
+function fmtTime(s) {
+  s = Math.floor(s);
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = s % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(ss).padStart(2, '0');
+}
+
+function devPanel() {
+  if (!DEV.el) {
+    DEV.el = document.createElement('div');
+    Object.assign(DEV.el.style, {
+      position: 'fixed', left: '8px', top: '8px', zIndex: 10, pointerEvents: 'none', whiteSpace: 'pre',
+      font: '12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', color: '#f2fdff',
+      background: 'rgba(10,16,40,0.74)', padding: '6px 9px', borderRadius: '4px',
+    });
+    document.body.appendChild(DEV.el);
+  }
+  DEV.el.style.display = DEV.panel ? 'block' : 'none';
+  if (!DEV.panel) return;
+  const S = STAGES[boat.stage], next = STAGES[boat.stage + 1];
+  const pct = Math.floor(growthProgress() * 100);
+  DEV.el.textContent = [
+    `stage    ${boat.stage + 1}/${STAGES.length} ${S.def}   len ${boat.len.toFixed(1)}  zoom ${ZOOM.toFixed(2)}`,
+    next ? `evolve   ${pct}% → ${next.def}` : `evolve   ${pct}% → max size (next form not built)`,
+    `time     ${fmtTime(T)}   this stage ${fmtTime(T - DEV.stageT0)}`,
+    `fps      ${Math.round(DEV.fps)}   worst frame ${Math.round(DEV.worst)} ms`,
+    `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]`,
+  ].join('\n');
+}
+
+// Called once per frame from main.js with the rAF timestamp.
+function devTick(now) {
+  if (DEV.stage !== boat.stage) { DEV.stage = boat.stage; DEV.stageT0 = T; }
+  if (!DEV.enabled) return;
+  const d = DEV.last ? now - DEV.last : 16.7;
+  DEV.last = now;
+  DEV.frames++; DEV.acc += d; DEV.worstWin = Math.max(DEV.worstWin, d);
+  if (DEV.acc >= 500) {
+    DEV.fps = (DEV.frames * 1000) / DEV.acc; DEV.worst = DEV.worstWin;
+    DEV.frames = 0; DEV.acc = 0; DEV.worstWin = 0;
+    if (DEV.panel) devPanel();
+  }
+  if (DEV.hit && !zoomTr && lastView) drawHitboxes();
+}
+
+// ---- hitboxes (1px art-pixel outlines on the main canvas) ------------------------------
+const HB = { eat: '#3ff0ff', block: '#ff4d4d', pier: '#ffa53f', hull: '#5dff6a', probe: '#ffe14d', reach: 'rgba(93,255,106,0.45)' };
+
+function hbLine(x0, y0, x1, y1) {
+  x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+  const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy, n = 0;
+  for (;;) {
+    ctx.fillRect(x0, y0, 1, 1);
+    if ((x0 === x1 && y0 === y1) || ++n > 4000) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+}
+
+function hbCircle(cx, cy, r) {
+  cx = Math.round(cx); cy = Math.round(cy); r = Math.round(r);
+  if (r < 1) { ctx.fillRect(cx, cy, 1, 1); return; }
+  let x = r, y = 0, err = 1 - r;
+  while (x >= y) {
+    for (const [a, b] of [[x, y], [y, x], [-y, x], [-x, y], [-x, -y], [-y, -x], [y, -x], [x, -y]]) ctx.fillRect(cx + a, cy + b, 1, 1);
+    y++;
+    if (err < 0) err += 2 * y + 1; else { x--; err += 2 * (y - x) + 1; }
+  }
+}
+
+// world -> screen, using the view of the frame just drawn
+function hbS(x, y) { return [x * lastView.R - lastView.ox, y * lastView.R - lastView.oy]; }
+
+function hbWorldCircle(x, y, r, col) {
+  ctx.fillStyle = col;
+  const [sx, sy] = hbS(x, y);
+  hbCircle(sx, sy, r * lastView.R);
+}
+
+function hbCapsule(ax, ay, bx, by, r, col) {
+  ctx.fillStyle = col;
+  const R = lastView.R, [sax, say] = hbS(ax, ay), [sbx, sby] = hbS(bx, by), rp = r * R;
+  hbCircle(sax, say, rp);
+  hbCircle(sbx, sby, rp);
+  const L = Math.hypot(sbx - sax, sby - say);
+  if (L > 0.5) {
+    const nx = -(sby - say) / L * rp, ny = (sbx - sax) / L * rp;
+    hbLine(sax + nx, say + ny, sbx + nx, sby + ny);
+    hbLine(sax - nx, say - ny, sbx - nx, sby - ny);
+  }
+}
+
+function drawHitboxes() {
+  const { ox, oy, R } = lastView;
+  const x0 = ox / R, y0 = oy / R, x1 = (ox + VW) / R, y1 = (oy + VH) / R;
+  const col = ok => ok ? HB.eat : HB.block;
+  // islands the carrier could swallow
+  if (boat.stage >= EAT_STAGE.island) {
+    for (const I of visIslands) hbWorldCircle(I.cx, I.cy, I.Rmax, col(canEat('island', 2 * I.Rmax * 0.85)));
+  }
+  // piers / docks (solid unless edible)
+  for (const I of visIslands) {
+    const C = I.content;
+    if (!C) continue;
+    for (const pi of C.pierInfo) {
+      if (GONE.has(pi.id)) continue;
+      ctx.fillStyle = canEat(pi.kind, pi.fit) ? HB.eat : HB.pier;
+      for (const r of pi.rects) {
+        const [a, b] = hbS(r.x, r.y), [c, d] = hbS(r.x + r.w, r.y + r.h + 0.8);
+        hbLine(a, b, c, b); hbLine(c, b, c, d); hbLine(c, d, a, d); hbLine(a, d, a, b);
+      }
+    }
+    for (const o of C.objs) {
+      const c = o.capt;
+      if (c && !GONE.has(c.id)) hbWorldCircle(c.x, c.y, c.r, col(canEat(c.kind, c.fit)));
+    }
+    for (const b of C.dyn.buoys) if (!GONE.has(b.id)) hbWorldCircle(b.x, b.y - 0.3, 0.6, col(canEat('buoy', 3)));
+    for (const b of C.dyn.boats) {
+      if (GONE.has(b.id)) continue;
+      const ca = Math.cos(b.a), sa = Math.sin(b.a);
+      hbCapsule(b.x - ca * 3.8, b.y - sa * 3.8, b.x + ca * 3.8, b.y + sa * 3.8, 2.7, col(canEat('moored', 12)));
+    }
+  }
+  // drifting parts and fish
+  for (const p of partsInRect(x0, y0, x1, y1)) if (smallFade(p.fit) > 0) hbWorldCircle(p.x, p.y, p.fit * 0.45, col(canEat('part', p.fit)));
+  for (const s of schools) for (const m of s.members) { const [x, y] = memberPos(s, m); hbWorldCircle(x, y, 0.2, col(canEat('fish', 0.5))); }
+  for (const f of bigFish) {
+    const ca = Math.cos(f.a), sa = Math.sin(f.a), hl = Math.max(0, f.len / 2 - f.wid / 2);
+    hbCapsule(f.x - ca * hl, f.y - sa * hl, f.x + ca * hl, f.y + sa * hl, f.wid * 0.45, col(canEat(f.kind, f.len)));
+  }
+  // NPC craft and birds
+  for (const n of npcs) { const [a, b, c, d] = npcSegment(n); hbCapsule(a, b, c, d, n.beam * 0.48, col(canEat(n.kind, n.len))); }
+  if (boat.stage >= EAT_STAGE.bird) for (const g of gulls) hbWorldCircle(g.x, g.y, 1, HB.eat);
+  // the player: eat reach, hull capsule, collision probes
+  const [ax, ay, bx, by, rb] = hullCapsule();
+  hbCapsule(ax, ay, bx, by, eatReach(rb), HB.reach);
+  hbCapsule(ax, ay, bx, by, rb, HB.hull);
+  ctx.fillStyle = HB.probe;
+  const ca = Math.cos(boat.a), sa = Math.sin(boat.a);
+  for (const [u, v] of boat.cls.probes) {
+    const [sx, sy] = hbS(boat.x + u * ca - v * sa, boat.y + u * sa + v * ca);
+    ctx.fillRect(Math.round(sx) - 1, Math.round(sy), 3, 1);
+    ctx.fillRect(Math.round(sx), Math.round(sy) - 1, 1, 3);
+  }
+}

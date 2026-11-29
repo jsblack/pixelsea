@@ -227,10 +227,13 @@ function drawPart(p, ox, oy, R) {
 }
 
 // ---- eating -----------------------------------------------------------------------
+// How far past the hull things get scooped in.
+function eatReach(rb) { return rb * 1.08 + boat.cls.len * 0.04; }
+
 function tryCaptures() {
   const C = boat.cls;
   const [ax, ay, bx, by, rb] = hullCapsule();
-  const reach = rb * 1.08 + C.len * 0.04;
+  const reach = eatReach(rb);
   const near = (x, y, r) => segDist2(x, y, ax, ay, bx, by) < (reach + r) * (reach + r);
   const pad = C.len + 3;
   // floating parts

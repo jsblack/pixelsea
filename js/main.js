@@ -357,6 +357,7 @@ function frame(now) {
     prefetch(zoomTr.to);
   }
   drawGrowthBar();
+  devTick(now);
   if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); dropFarContent(); pruneBoatCaches(); }
   requestAnimationFrame(frame);
 }
