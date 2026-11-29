@@ -197,19 +197,12 @@ function classify(h, cd, x, y) {
 
 const WATERP = PAL.water.map(pack);
 const CONTOURP = [0, 1, 2, 3].map(b => pack(mix(PAL.water[b], PAL.water[b + 1], 0.42)));
-const GLYPHP = [0, 1, 2, 3].map(b => pack(mix(PAL.water[b], PAL.water[b + 1], 0.62)));
 const RAMPS = {
   7: PAL.grass.map(pack), 8: PAL.hill.map(pack), 9: PAL.rock.map(pack), 10: PAL.snow.map(pack),
 };
 const P_SANDWET = pack(PAL.sandWet), P_SAND = pack(PAL.sand), P_SANDL = pack(PAL.sandLight);
 const P_FOAM = pack(PAL.foam), P_FOAM2 = pack(PAL.foam2), P_SPARK = pack(PAL.sparkle);
 const P_FLOWER = [pack('#fff3a8'), pack('#ffb3c7'), pack('#ffffff')];
-
-// 3x5 digits for chart soundings
-const DIGITS = [
-  '111101101101111', '010110010010111', '111001111100111', '111001011001111', '101101111001001',
-  '111100111001111', '111100111101111', '111001010010010', '111101111101111', '111101111001111',
-];
 
 const chunks = new Map();
 
@@ -280,8 +273,6 @@ function genChunk(kx, ky) {
     base[o] = col;
   }
 
-  stampChart(base, cls, x0, y0);
-
   const animated = animI.length > 0;
   const frames = [];
   const nfr = animated ? NF : 1;
@@ -314,44 +305,6 @@ function genChunk(kx, ky) {
     frames.push(cv);
   }
   return { kx, ky, frames, cls, animated, used: 0 };
-}
-
-// Nautical chart decorations baked into deep water: grid crosses, soundings.
-function stampChart(base, cls, x0, y0) {
-  const plot = (wx, wy) => {
-    const i = wx - x0, j = wy - y0;
-    if (i < 0 || j < 0 || i >= CS || j >= CS) return;
-    const o = j * CS + i, b = cls[o];
-    if (b <= 2) base[o] = GLYPHP[b];
-  };
-  const G = 64;
-  for (let gx = Math.floor((x0 - 3) / G) * G; gx < x0 + CS + 3; gx += G) {
-    for (let gy = Math.floor((y0 - 3) / G) * G; gy < y0 + CS + 3; gy += G) {
-      if (hash01(gx / G, gy / G, 31) > 0.75) continue;
-      plot(gx, gy);
-      plot(gx - 1, gy); plot(gx + 1, gy); plot(gx, gy - 1); plot(gx, gy + 1);
-      plot(gx - 2, gy); plot(gx + 2, gy); plot(gx, gy - 2); plot(gx, gy + 2);
-    }
-  }
-  const S = 44;
-  for (let sx = Math.floor((x0 - 12) / S); sx <= Math.floor((x0 + CS + 2) / S); sx++) {
-    for (let sy = Math.floor((y0 - 8) / S); sy <= Math.floor((y0 + CS + 2) / S); sy++) {
-      if (hash01(sx, sy, 41) > 0.16) continue;
-      const px = sx * S + 6 + ((hash01(sx, sy, 42) * 28) | 0);
-      const py = sy * S + 6 + ((hash01(sx, sy, 43) * 28) | 0);
-      if (px + 8 < x0 || px > x0 + CS || py + 6 < y0 || py > y0 + CS) continue;
-      const h = fieldPoint(px + 3, py + 2);
-      if (h > -0.5) continue;
-      const num = Math.min(99, Math.max(3, Math.round(-h * 26 + hash01(sx, sy, 44) * 4)));
-      const str = String(num);
-      for (let d = 0; d < str.length; d++) {
-        const pat = DIGITS[+str[d]];
-        for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) {
-          if (pat[r * 3 + c] === '1') plot(px + d * 4 + c, py + r);
-        }
-      }
-    }
-  }
 }
 
 // Terrain class at a world pixel (uses cached chunks when available).

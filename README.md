@@ -23,7 +23,7 @@ Every page load rolls a new world. Add `?seed=1234` to the URL to revisit a spec
 ## What's in the water
 
 * **Infinite sea.** The world is split into 320px cells, each holding up to one main island plus a few islets. Terrain is a deterministic noise field, so sailing back always shows the same place.
-* **Nautical chart styling.** Depth bands have contour lines, deep water carries grid crosses and depth soundings, and mountains get topographic contour lines and hillshading.
+* **Nautical chart styling.** Depth bands have thin contour lines, and mountains get topographic contour lines and hillshading.
 * **Towns.** Street grids, plazas with clock towers, fountains and market stalls, gabled houses, flat-roofed apartments with rooftop gear, harbours with piers, cranes, shipping containers, moored boats and channel buoys. Outside town there are lighthouses, windmills, crop fields, palms, pines and rocks.
 * **Life.** Surf rolls into every beach, water glints, chimneys and the tug's funnel smoke, the radar spins, windmill sails turn, lighthouses blink, NPC sailboats and motorboats wander, seagulls circle and clouds drift over with their shadows.
 
