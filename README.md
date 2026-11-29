@@ -20,7 +20,7 @@ python3 -m http.server 8000
 
 Every page load rolls a new world. Add `?seed=1234` to the URL to revisit a specific one.
 
-**Dev tools.** These only work when the page is opened with `?dev` in the URL, or run from a local file or localhost.
+**Dev tools.** These are always on for now.
 
 | Key | Shows |
 | --- | --- |

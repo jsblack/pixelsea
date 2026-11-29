@@ -1,7 +1,7 @@
 'use strict';
 // ---------------------------------------------------------------------------
-// Dev-only overlay. Available when the page is opened with ?dev in the URL or
-// run locally (file://, localhost); players never see it.
+// Dev overlay. Always available for now (single player); gate it again by
+// making DEV.enabled depend on something like ?dev before a public release.
 //   Shift+D  stats panel: stage, progress to the next evolution, run time, fps
 //   H        hitboxes: hull, eat reach, obstacles, piers, and everything that
 //            can (cyan) or can't (red) be eaten right now
@@ -9,7 +9,7 @@
 // ---------------------------------------------------------------------------
 
 const DEV = {
-  enabled: /[?&]dev(=|&|$)/.test(location.search) || location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname),
+  enabled: true,
   panel: false, hit: false, el: null,
   last: 0, frames: 0, acc: 0, fps: 0, worst: 0, worstWin: 0,
   stage: -1, stageT0: 0,
