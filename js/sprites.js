@@ -419,6 +419,80 @@ function defBoat(name, d) { d.cache = new Map(); d.name = name; BOAT_DEFS[name] 
   });
 })();
 
+// ---- the aircraft carrier ---------------------------------------------------------------
+(function () {
+  const hullHW = u => {
+    if (u < -29 || u > 31) return -1;
+    if (u > 22) { const t = (u - 22) / 9; return 4.6 * Math.sqrt(Math.max(0, 1 - t * t)); }
+    if (u < -26) return 4.6 - (-26 - u) * 0.8;
+    return 4.6;
+  };
+  // the flight deck overhangs the hull, bulging to port for the angled deck
+  const deckIn = (u, v) => {
+    if (u < -29.5 || u > 30.5) return false;
+    let port = -5.4 - 2.4 * Math.max(0, 1 - Math.abs(u + 6) / 18), stbd = 5.8;
+    if (u > 20) { const t = (u - 20) / 10.5; port *= 1 - t * 0.75; stbd *= 1 - t * 0.75; }
+    return v > port && v < stbd;
+  };
+  // angled landing deck axis, stern to port bow
+  const AX = -28, AY = -1.2, BX = 8, BY = -6.4, AL = Math.hypot(BX - AX, BY - AY), ux = (BX - AX) / AL, uy = (BY - AY) / AL;
+  const inIsland = (u, v) => u > -4 && u < 6 && v > 3.4 && v < 5.5;
+  const inIsland2 = (u, v) => u > -1.2 && u < 4.2 && v > 3.7 && v < 5.2;
+  const JETS = [[-23, 3.6, 0.3], [-20, 3.6, 0.3], [-17, 3.6, 0.3], [14, 3.9, 2.6], [17, 3.9, 2.6], [20, 3.6, 2.6], [-25, -3.2, 0], [12, -3, 3.1]];
+  const jetAt = (u, v) => {
+    for (const [ju, jv, ja] of JETS) {
+      const ca = Math.cos(ja), sa = Math.sin(ja), du = u - ju, dv = v - jv;
+      const a = du * ca + dv * sa, b = -du * sa + dv * ca;
+      if (Math.abs(b) < 0.28 && Math.abs(a) < 1.5) return true;
+      if (Math.abs(a) < 0.65 - Math.abs(b) * 0.45 && Math.abs(b) < 1.2) return true;
+      if (a > -1.5 && a < -1.0 && Math.abs(b) < 0.6) return true;
+    }
+    return false;
+  };
+  const HULL = SS('#4c515b'), SIDE = SS('#6f7580'), DECK = SS('#575c64'), WHITE = pk('#ece8dc'), YEL = pk('#e9c95a');
+  const TRACK = pk('#3a3d44'), ISL = SS('#8b9099'), GLASS = SS('#2f3b52'), JET = SS('#9aa1ab'), MAST = SS('#5d626b');
+  defBoat('carrier', {
+    rad: 31.5, zmax: 16,
+    foot: (u, v) => deckIn(u, v),
+    layers: [
+      { z0: 0, z1: 1.6, fn: (u, v) => Math.abs(v) < hullHW(u) ? HULL.base : 0 },
+      { z0: 1.6, z1: 4.1, fn: (u, v) => Math.abs(v) < hullHW(u) ? SIDE.base : 0 },
+      { z0: 4.1, z1: 4.6, fn(u, v, ca, sa, top, R) {
+        if (!deckIn(u, v)) return 0;
+        if (!top) return SIDE.d1;
+        const e = Math.max(0.16, 0.55 / R);
+        if (!deckIn(u, v - e) || !deckIn(u, v + e) || !deckIn(u + e, v) || !deckIn(u - e, v)) return WHITE;
+        // angled deck: edge lines and a dashed yellow centreline
+        const s2 = (u - AX) * ux + (v - AY) * uy, d2 = -(u - AX) * uy + (v - AY) * ux;
+        if (s2 > 0 && s2 < AL) {
+          if (Math.abs(Math.abs(d2) - 2.1) < e * 0.6) return WHITE;
+          if (Math.abs(d2) < e * 0.6 && (Math.floor(s2 * 0.8) & 1)) return YEL;
+        }
+        // bow catapult tracks and the dashed bow centreline
+        if (u > 11 && u < 28 && (Math.abs(v + 1.2) < e * 0.5 || Math.abs(v - 2.2) < e * 0.5)) return TRACK;
+        if (u > 6 && Math.abs(v - 0.5) < e * 0.5 && (Math.floor(u * 0.7) & 1)) return WHITE;
+        if (u > -15 && u < -10.5 && v > 3.9 && v < 5.6) return DECK.l1; // elevator
+        return R >= 2 && hash01(Math.floor(u * 2), Math.floor(v * 2), 95) < 0.08 ? DECK.d1 : DECK.base;
+      } },
+      { z0: 4.6, z1: 5.1, fn: (u, v, ca, sa, top) => jetAt(u, v) ? (top ? JET.l1 : JET.d1) : 0 },
+      { z0: 4.6, z1: 9.6, zdep: true, fn(u, v, ca, sa, top, R, z) {
+        if (!inIsland(u, v)) return 0;
+        if (top) return ISL.l1;
+        return z > 8.3 && z < 8.9 ? GLASS.base : (v > 4.9 ? ISL.d1 : ISL.base);
+      } },
+      { z0: 9.6, z1: 11.2, zdep: true, fn(u, v, ca, sa, top, R, z) {
+        if (!inIsland2(u, v)) return 0;
+        if (top) return ISL.l2;
+        return z > 10.2 && z < 10.8 ? GLASS.l1 : ISL.base;
+      } },
+      { z0: 11.2, z1: 15, fn(u, v, ca, sa, top, R) {
+        const r = Math.max(0.35, 0.55 / R);
+        return (u - 1.2) ** 2 + (v - 4.45) ** 2 < r * r ? (top ? MAST.l1 : MAST.base) : 0;
+      } },
+    ],
+  });
+})();
+
 // ---- small sprites ----------------------------------------------------------------
 const _buoys = new Map();
 const BUOY_K = R => R >= 3 ? 0.7 : 1; // real-world scale when zoomed in, readable at 1x

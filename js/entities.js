@@ -24,16 +24,30 @@ const HULLS = {
     sternU: 9, half: 3.8, smoke: { u: -6.4, z: 11 }, radar: { u: -0.2, z: 9 }, spray: true,
     probes: [[10.5, 0], [8, -3], [8, 3], [3, -4.8], [3, 4.8], [-5, -4.8], [-5, 4.8], [-9, -3], [-9, 3], [-9, 0]],
   },
+  carrier: {
+    baseLen: 60, beam: 11, speed: 3.2, accel: 0.7, brake: 1.0, rev: 0.25, revMax: 0.15, turn0: 0.75, turn1: 0.55,
+    sternU: 28, half: 3.8, smoke: null, radar: { u: 1.2, z: 15.4 }, spray: true,
+    probes: [[31, 0], [26, -3.2], [26, 3.2], [15, -4.8], [15, 4.8], [0, -5], [0, 5], [-15, -4.8], [-15, 4.8], [-28, -4], [-28, 4], [-29.5, 0]],
+  },
   ship: {
-    baseLen: 24, beam: 7, speed: 2.6, maxSpd: 100, accel: 0.8, brake: 1.2, rev: 0.3, revMax: 0.2, turn0: 0.9, turn1: 0.7,
+    baseLen: 24, beam: 7, speed: 2.6, accel: 0.8, brake: 1.2, rev: 0.3, revMax: 0.2, turn0: 0.9, turn1: 0.7,
     sternU: 11, half: 3, smoke: { u: -9.3, z: 7.6 }, radar: { u: -7, z: 5.7 }, spray: true,
     probes: [[12.5, 0], [10, -2.5], [10, 2.5], [5, -3.5], [5, 3.5], [-3, -3.5], [-3, 3.5], [-11, -3], [-11, 3], [-11.5, 0]],
   },
 };
 
-// The camera zoom is picked so the boat always appears roughly BOAT_SCREEN_LEN px long.
-const BOAT_SCREEN_LEN = 20;
-function zoomFor(len) { return clamp(Math.round(BOAT_SCREEN_LEN / len), 1, 9); }
+// Camera zoom: each form wants to appear about STAGES[i].screen px long, so
+// the view zooms out as you grow. Zoom moves along a ladder of gentle ~12%
+// steps (rasterising everything per zoom), never below the form's minZoom.
+const ZOOM_LADDER = [];
+for (let k = -19; k <= 16; k++) { const z = Math.pow(0.885, k); if (z <= 9.1) ZOOM_LADDER.push(+z.toFixed(4)); }
+function zoomFor(len) {
+  const S = STAGES[boat.stage];
+  const ideal = clamp(S.screen / len, S.minZoom || 0.1, 9.1);
+  let best = 1, bd = 1e9;
+  for (const z of ZOOM_LADDER) { const d = Math.abs(Math.log(z / ideal)); if (d < bd) { bd = d; best = z; } }
+  return Math.max(best, S.minZoom || 0);
+}
 
 const boat = {
   x: 0, y: 0, vx: 0, vy: 0, a: -Math.PI / 2, wakeAcc: 0, smokeT: 0, bump: 0,
@@ -391,7 +405,8 @@ function viewUnits() { return [VW / ZOOM, VH / ZOOM]; }
 function npcMix() {
   if (boat.stage === 0) return { small: 2, big: 1 };
   if (boat.stage === 1) return { small: 5, big: 1 };
-  return { small: 2, big: 5 };
+  if (boat.stage === 2) return { small: 2, big: 5 };
+  return { small: 0, big: 7 };
 }
 
 function spawnNPC(kind) {
@@ -472,15 +487,19 @@ function collideNPC(n) {
 }
 
 function drawNPC(n, ox, oy, R) {
+  const a = smallFade(n.len);
+  if (a <= 0) return;
   const bob = Math.sin(T * 2.3 + n.x * 0.1) > 0.6 ? -1 : 0;
+  G.globalAlpha = a;
   drawBoatDef(n.def, n.x, n.y, n.a, ox, oy, R, bob);
+  G.globalAlpha = 1;
 }
 
 // ---- gulls (positions in world units, behaviour scaled to the view) -----------
 const gulls = [];
 function updateGulls(dt) {
   const [vw, vh] = viewUnits(), s = Math.hypot(vw, vh);
-  while (gulls.length < 5) {
+  while (gulls.length < (boat.stage >= 3 ? 10 : 5)) {
     const a = Math.random() * Math.PI * 2, d = s * (0.25 + Math.random() * 0.4);
     gulls.push({ x: cam.x + Math.cos(a) * d, y: cam.y + Math.sin(a) * d, z: 0.08 + Math.random() * 0.07,
       a: Math.random() * 7, w: (Math.random() - 0.5) * 1.6, spd: 0.04 + Math.random() * 0.025, ph: Math.random() * 10, glide: 0 });

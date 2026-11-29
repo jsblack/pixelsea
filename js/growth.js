@@ -7,23 +7,36 @@
 //   raft  - derelict ship parts floating at sea
 //   tug   - + rocks, short piers, rafts and canoes
 //   ship  - + sailboats, motorboats, moored boats, buoys and docks
+//   carrier - + whole small islands and the birds it is now tall enough to hit
 // ---------------------------------------------------------------------------
 
+// screen: how long (px) the form likes to look; minZoom: the camera never
+// zooms out further than this while in that form.
 const STAGES = [
-  { def: 'raft', len0: 2.3, evolveAt: 4.6 },
-  { def: 'tug', len0: 8, evolveAt: 20 },
-  { def: 'ship', len0: 24, evolveAt: Infinity, maxLen: 45 },
+  { def: 'raft', len0: 2.3, evolveAt: 4.6, screen: 20, minZoom: 1 },
+  { def: 'tug', len0: 8, evolveAt: 20, screen: 22, minZoom: 1 },
+  { def: 'ship', len0: 24, evolveAt: 45, screen: 24, minZoom: 1 },
+  { def: 'carrier', len0: 55, evolveAt: Infinity, maxLen: 160, screen: 44, minZoom: 0.1 },
 ];
 // first stage that can eat each kind of thing
-const EAT_STAGE = { part: 0, rock: 1, pier: 1, raft: 1, canoe: 1, buoy: 2, dock: 2, moored: 2, sail: 2, motor: 2 };
+const EAT_STAGE = {
+  part: 0, fish: 0,
+  rock: 1, pier: 1, raft: 1, canoe: 1, bigfish: 1,
+  buoy: 2, dock: 2, moored: 2, sail: 2, motor: 2,
+  island: 3, bird: 3,
+};
 const GROW_K = 1.35;      // length^2 gained per unit of eaten mass
 const FIT_SLACK = 1.15;   // you can eat things up to this many times your length
 
 const GONE = new Set();   // ids of eaten world things (piers, rocks, buoys, parts...)
 const absorbing = [];     // eaten things flying into the boat
 
+// Things much smaller than you stop mattering: they fade out between 8% and
+// 4% of your length and can no longer be picked up.
+function smallFade(fit) { return clamp((fit / boat.len - 0.04) / 0.04, 0, 1); }
+
 function canEat(kind, fit) {
-  return EAT_STAGE[kind] <= boat.stage && fit <= boat.lenTarget * FIT_SLACK;
+  return EAT_STAGE[kind] <= boat.stage && fit <= boat.lenTarget * FIT_SLACK && smallFade(fit) > 0;
 }
 
 function setStage(i, len) {
@@ -48,10 +61,10 @@ function evolve() {
   boat.flash = 0.6;
 }
 
-// Growth toward the next evolution, 0..1 (by area, matching how you grow).
+// Growth toward the next evolution, 0..1, by length (what you see grow).
 function growthProgress() {
   const S = STAGES[boat.stage], top = isFinite(S.evolveAt) ? S.evolveAt : S.maxLen;
-  return clamp((boat.lenTarget ** 2 - S.len0 ** 2) / (top ** 2 - S.len0 ** 2), 0, 1);
+  return clamp((boat.lenTarget - S.len0) / (top - S.len0), 0, 1);
 }
 
 // Sprite + pixel offset from the eaten thing's world point, at zoom RZ.
@@ -67,8 +80,6 @@ function absorb(id, x, y, mass, spr, quiet) {
   grow(mass);
 }
 
-// Parts are too small to see (or bother with) once you are zoomed far out.
-const PARTS_MIN_ZOOM = 2;
 
 // ---- derelict ship parts ---------------------------------------------------------
 const PART_TYPES = [
@@ -206,9 +217,13 @@ function partSprite(t, ang, R) {
 }
 
 function drawPart(p, ox, oy, R) {
+  const a = smallFade(p.fit);
+  if (a <= 0) return;
   const s = partSprite(p.t, p.ang, R);
   const bob = Math.sin(T * 2 + p.seed) > 0.4 ? -1 : 0;
+  G.globalAlpha = a;
   G.drawImage(s.cv, Math.round(p.x * R) - ox + s.x, Math.round(p.y * R) - oy + s.y + bob);
+  G.globalAlpha = 1;
 }
 
 // ---- eating -----------------------------------------------------------------------
@@ -221,8 +236,7 @@ function tryCaptures() {
   // floating parts
   for (const p of partsInRect(boat.x - pad, boat.y - pad, boat.x + pad, boat.y + pad)) {
     if (!near(p.x, p.y, p.fit * 0.45) || !canEat('part', p.fit)) continue;
-    if (RZ < PARTS_MIN_ZOOM) absorb(p.id, p.x, p.y, p.mass, null, true);
-    else absorb(p.id, p.x, p.y, p.mass, partSprite(p.t, p.ang, RZ));
+    absorb(p.id, p.x, p.y, p.mass, partSprite(p.t, p.ang, RZ));
   }
   // island things
   for (const I of visIslands) {
@@ -230,11 +244,12 @@ function tryCaptures() {
     if (!Ct) continue;
     for (const o of Ct.objs) {
       const c = o.capt;
-      if (!c || GONE.has(c.id) || !near(c.x, c.y, c.r) || !canEat(c.kind, c.fit)) continue;
+      // beach rocks sit a little way up the sand: give them some extra pull
+      if (!c || GONE.has(c.id) || !near(c.x, c.y, c.r + (c.sea ? 0 : 2.5)) || !canEat(c.kind, c.fit)) continue;
       absorb(c.id, c.x, c.y, c.mass, objRel(objSprite(Ct, o, RZ), c.x, c.y));
     }
     for (const b of Ct.dyn.buoys) {
-      if (GONE.has(b.id) || !near(b.x, b.y - 0.3, 0.6) || !canEat('buoy', 1.6)) continue;
+      if (GONE.has(b.id) || !near(b.x, b.y - 0.3, 0.6) || !canEat('buoy', 3)) continue;
       absorb(b.id, b.x, b.y, 6, relSpr(buoySprite(RZ, b.red).cv, buoySprite(RZ, b.red).x, buoySprite(RZ, b.red).y));
     }
     for (const b of Ct.dyn.boats) {
@@ -269,6 +284,17 @@ function tryCaptures() {
       absorb(pi.id, pi.rects[0].x, pi.rects[0].y, pi.mass, null);
     }
   }
+  captureFish(near, ax, ay, bx, by, reach);
+  if (boat.stage >= EAT_STAGE.island) captureIslands();
+  if (boat.stage >= EAT_STAGE.bird) {
+    for (let i = gulls.length - 1; i >= 0; i--) {
+      const g = gulls[i];
+      if (!near(g.x, g.y, 1)) continue;
+      const span = clamp(Math.round(RZ * 1.4), 7, 15), s = gullSprites(span)[1];
+      absorb(null, g.x, g.y, 2, relSpr(s.cv, s.x - (span >> 1), s.y - g.z * GH));
+      gulls.splice(i, 1);
+    }
+  }
   // NPC craft
   for (let i = npcs.length - 1; i >= 0; i--) {
     const n = npcs[i];
@@ -279,6 +305,45 @@ function tryCaptures() {
     npcs.splice(i, 1);
     absorb(null, n.x, n.y, n.mass, boatRel(boatSprite(n.def, RZ, dirIndex(n.a))));
   }
+}
+
+// ---- the carrier mows down islands ------------------------------------------------
+// The hull probes, pushed out a little: any land they touch belongs to an island.
+function captureIslands() {
+  const C = boat.cls, ca = Math.cos(boat.a), sa = Math.sin(boat.a), k = 1.12;
+  for (const [u, v] of C.probes) {
+    const x = boat.x + (u * ca - v * sa) * k, y = boat.y + (u * sa + v * ca) * k;
+    if (fieldPoint(x, y) <= -0.02 || !F_isl || GONE.has(F_isl.id)) continue;
+    const I = F_isl, fit = 2 * I.Rmax * 0.85;
+    if (!canEat('island', fit)) continue;
+    const spr = islandSnapshot(I);
+    GONE.add(I.id);
+    I.content = null;
+    invalidateChunks(I.cx - I.Rinf, I.cy - I.Rinf, I.cx + I.Rinf, I.cy + I.Rinf);
+    absorb(null, I.cx, I.cy, I.Rmax * I.Rmax * 0.35, spr);
+    sparkle(I.cx, I.cy, 30, I.Rmax, I.Rmax * 1.5);
+    splash(I.cx, I.cy, 16, I.Rmax);
+  }
+}
+
+// Cut the island out of the last frame (land plus its surf), for the fly-in.
+let lastView = null;
+function islandSnapshot(I) {
+  if (!lastView || zoomTr) return null;
+  const { ox, oy, R } = lastView;
+  const r = I.Rmax + 4;
+  const sx0 = clamp(Math.floor((I.cx - r) * R - ox), 0, VW), sy0 = clamp(Math.floor((I.cy - r) * R - oy), 0, VH);
+  const sx1 = clamp(Math.ceil((I.cx + r) * R - ox), 0, VW), sy1 = clamp(Math.ceil((I.cy + r) * R - oy), 0, VH);
+  const w = sx1 - sx0, h = sy1 - sy0;
+  if (w < 1 || h < 1) return null;
+  const img = ctx.getImageData(sx0, sy0, w, h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const wx = (sx0 + i + ox + 0.5) / R, wy = (sy0 + j + oy + 0.5) / R;
+    if (islandF(I, wx, wy) < -0.12) img.data[(j * w + i) * 4 + 3] = 0;
+  }
+  const cv = makeCanvas(w, h);
+  cv.getContext('2d').putImageData(img, 0, 0);
+  return relSpr(cv, sx0 + ox - I.cx * R, sy0 + oy - I.cy * R);
 }
 
 function updateAbsorbing(dt) {

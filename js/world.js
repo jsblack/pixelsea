@@ -150,6 +150,7 @@ function islandsNear(x0, y0, x1, y1) {
   for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
     const c = getCell(cx, cy);
     for (const I of c.islands) {
+      if (GONE.has(I.id)) continue; // eaten by the carrier
       const dx = Math.max(x0 - I.cx, 0, I.cx - x1), dy = Math.max(y0 - I.cy, 0, I.cy - y1);
       if (dx * dx + dy * dy < I.Rinf * I.Rinf) out.push(I);
     }
@@ -164,6 +165,7 @@ function islandsInRect(x0, y0, x1, y1) {
   const out = [];
   for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
     for (const I of getCell(cx, cy).islands) {
+      if (GONE.has(I.id)) continue;
       if (I.bx0 < x1 && I.bx0 + I.bw > x0 && I.by0 < y1 && I.by0 + I.bh > y0) out.push(I);
     }
   }

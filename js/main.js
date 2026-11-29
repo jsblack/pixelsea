@@ -226,6 +226,7 @@ function render(target, w, h, R) {
     G.drawImage(c.animated ? c.frames[f] : c.frames[0], kx * CS - ox, ky * CS - oy);
   }
   drawGlints(ox, oy, R);
+  drawFish(ox, oy, R);
 
   const vx0 = ox / R, vy0 = oy / R, vx1 = (ox + w) / R, vy1 = (oy + h) / R;
   visIslands = islandsInRect(vx0 - 4, vy0 - 4, vx1 + 4, vy1 + 4);
@@ -239,9 +240,12 @@ function render(target, w, h, R) {
     for (const o of C.objs) {
       if (o.wx1 + 2 < vx0 || o.wx0 - 2 > vx1 || o.wy1 + 2 < vy0 || o.wy0 - 2 > vy1) continue;
       if (o.capt && GONE.has(o.capt.id)) continue;
-      list.push({ y: o.by, d: () => { const s = objSprite(C, o, R); G.drawImage(s.cv, s.x - ox, s.y - oy); } });
+      const a = o.capt ? smallFade(o.capt.fit) : 1;
+      if (a <= 0) continue;
+      list.push({ y: o.by, d: () => { const s = objSprite(C, o, R); G.globalAlpha = a; G.drawImage(s.cv, s.x - ox, s.y - oy); G.globalAlpha = 1; } });
     }
-    for (const b of C.dyn.buoys) if (!GONE.has(b.id)) list.push({ y: b.y, d: () => drawBuoy(b, ox, oy, R) });
+    const ab = smallFade(3);
+    if (ab > 0) for (const b of C.dyn.buoys) if (!GONE.has(b.id)) list.push({ y: b.y, d: () => { G.globalAlpha = ab; drawBuoy(b, ox, oy, R); G.globalAlpha = 1; } });
     for (const b of C.dyn.boats) {
       if (GONE.has(b.id)) continue;
       const def = BOAT_DEFS[(b.kind === 'sail' ? 'sail' : 'motor') + b.v];
@@ -249,20 +253,25 @@ function render(target, w, h, R) {
       list.push({ y: b.y, d: () => drawBoatDef(def, b.x, b.y, b.a, ox, oy, R, bob) });
     }
   }
-  if (R >= PARTS_MIN_ZOOM) for (const p of partsInRect(vx0 - 2, vy0 - 2, vx1 + 2, vy1 + 2)) list.push({ y: p.y, d: () => drawPart(p, ox, oy, R) });
+  if (smallFade(1.7) > 0) for (const p of partsInRect(vx0 - 2, vy0 - 2, vx1 + 2, vy1 + 2)) list.push({ y: p.y, d: () => drawPart(p, ox, oy, R) });
   for (const n of npcs) list.push({ y: n.y, d: () => drawNPC(n, ox, oy, R) });
+  fishFins(list, ox, oy, R);
   list.push({ y: boat.y, d: () => drawPlayer(ox, oy, R) });
   list.sort((a, b) => a.y - b.y);
 
   drawWater(ox, oy, R);
   drawClouds(ox, oy, R, true);
   drawGullShadows(ox, oy, R);
+  drawSkyShadows(ox, oy, R);
   for (const it of list) it.d();
   drawAbsorbing(ox, oy, R);
   for (const I of visIslands) drawIslandAir(I.content.dyn, ox, oy, R);
   drawAir(ox, oy, R);
   drawGulls(ox, oy, R);
+  drawBalloons();
   drawClouds(ox, oy, R, false);
+  drawPlanes();
+  if (target === ctx) lastView = { ox, oy, R };
 }
 
 // Are all terrain chunks covering the view at zoom R already built?
@@ -331,6 +340,8 @@ function frame(now) {
     if (p >= 1) { ZOOM = zoomTr.to; zoomTr = null; dropZoomCaches(ZOOM); }
   }
   updateNPCs(dt);
+  updateFish(dt);
+  updateSky(dt);
   updateGulls(dt);
   updateParts(dt);
   if (!zoomTr) {

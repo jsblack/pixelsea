@@ -26,16 +26,18 @@ Sail into things to absorb them and grow. Grow enough and you evolve into a bigg
 
 | Form | Starts at | Eats | Evolves at |
 | --- | --- | --- | --- |
-| Raft | 2.3 units | Derelict ship parts drifting at sea: planks, barrels, crates, life rings, broken spars, ship's wheels, oars, message bottles | 4.6 |
-| Tug | 8 | Everything above, plus sea and beach rocks, short piers, rafts and canoes | 20 |
-| Small ship | 24 | Everything above, plus sailboats, motorboats, moored boats, the red/green channel buoys, and docks (piers with a T-head) | Grows to 45 (next form not built yet) |
+| Raft | 2.3 units | Derelict ship parts drifting at sea (planks, barrels, crates, life rings, broken spars, ship's wheels, oars, message bottles) and small fish in schools. Tuna and sharks are too big and bump you away. | 4.6 |
+| Tug | 8 | Everything above, plus tuna, sharks, sea and beach rocks, short piers, rafts and canoes | 20 |
+| Small ship | 24 | Everything above, plus sailboats, motorboats, moored boats, the red/green channel buoys, and docks (piers with a T-head) | 45 |
+| Aircraft carrier | 55 | Everything above, plus whole small islands (bigger ones as you grow) and gulls, which it's now tall enough to hit. Airliners and hot-air balloons fly overhead, out of reach. | Grows to 160 (next form not built yet) |
 
-For scale, a house is about 7 units wide. The one-pixel gold line along the bottom of the screen shows how close you are to evolving, and flashes white when you eat something. Eaten things stay gone for the rest of the session.
+For scale, a house is about 7 units wide. The one-pixel gold line along the bottom of the screen shows how far you are toward evolving, measured by length, and flashes white when you eat something. Eaten things stay gone for the rest of the session, islands included.
 
-The camera zooms out as you grow, so the boat always appears about 20px long. Speed is measured in boat lengths, so bigger boats are faster. Once you're zoomed far out, drifting parts are too small to draw, but you still scoop them up.
-
-* Add `?boat=tug` or `?boat=ship` to the URL to start at a later form.
-* Stage thresholds and what each form eats live in `js/growth.js` (`STAGES`, `EAT_STAGE`). Hull handling per form is in `HULLS` in `js/entities.js`.
+* **Tiny things fade away.** Anything smaller than about 8% of your length starts to fade, and below 4% it's gone and no longer collectable. Parts and minnows vanish during the tug stage, buoys during the ship stage, and canoes and rocks once the carrier gets big.
+* **The camera zooms out as you grow,** in gentle ~12% steps, so each form stays about the same size on screen. Evolving is the big moment. In the small-ship stage the camera holds still while the ship grows on screen.
+* **Speed is measured in boat lengths,** so every form gets faster than the last.
+* **Starting later:** add `?boat=tug`, `?boat=ship` or `?boat=carrier` to the URL to begin at that form.
+* **Tuning:** stage sizes and what each form eats live in `js/growth.js` (`STAGES`, `EAT_STAGE`). Hull handling per form is in `HULLS` in `js/entities.js`.
 
 ## Zoom
 
@@ -55,10 +57,12 @@ Everything is rasterised at the current zoom, never scaled up, so pixels stay th
 | `js/util.js` | Hashing, noise, RNG, colours, palette and the `Painter`, which rasterises world-unit shapes at any zoom |
 | `js/world.js` | Island cells, the height/depth field, zoom-aware 128px terrain chunks with baked surf frames and ground decals |
 | `js/art.js` | Painters for island objects: buildings, landmarks, harbour gear, trees, rocks, sea rocks |
-| `js/sprites.js` | Boats (raft, tug, small ship, sailboats, motorboats and canoes as layered 3D hulls at 32 headings), buoys, smoke puffs, gulls, clouds, windmill sails |
+| `js/sprites.js` | Boats (raft, tug, small ship, aircraft carrier, sailboats, motorboats and canoes as layered 3D hulls at 32 headings), buoys, smoke puffs, gulls, clouds, windmill sails |
 | `js/islands.js` | Per-island layout: city grid, buildings, harbour, fields, trees, plus roads, piers and fields as decals |
 | `js/entities.js` | Hull handling, physics and collision, NPC craft (sailboats, motorboats, canoes, rafts), wake and smoke particles, gulls |
-| `js/growth.js` | Stages and eating rules, derelict ship parts, capturing, growth, evolution, the progress line |
+| `js/growth.js` | Stages and eating rules, the fade-away rule, derelict ship parts, capturing (including whole islands), growth, evolution, the progress line |
+| `js/fish.js` | Fish schools, tuna and sharks: sprites, swimming, scattering, bumping |
+| `js/sky.js` | Airliners and hot-air balloons drawn with parallax, plus their shadows |
 | `js/main.js` | Canvas scaling, input, camera, zoom transitions, depth-sorted rendering and background generation |
 
 The game renders at low resolution (about 330 art pixels across the screen diagonal) and is scaled up by an integer factor, so pixels stay crisp on any display.
