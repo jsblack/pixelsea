@@ -2,7 +2,9 @@
 // ---------------------------------------------------------------------------
 // Dev overlay. Always available for now (single player); gate it again by
 // making DEV.enabled depend on something like ?dev before a public release.
-//   Shift+D  stats panel: stage, progress to the next evolution, run time, fps
+//   Shift+D  toggles dev mode: the stats panel (stage, progress to the next
+//            evolution, run time, fps, nearest coast) and the keys below.
+//            The keys below do nothing while dev mode is off.
 //   H        hitboxes: hull, eat reach, obstacles, piers, and everything that
 //            can (cyan) or can't (red) be eaten right now
 //   Shift+C  jump to the nearest port city on a continent
@@ -22,10 +24,14 @@ addEventListener('keydown', e => {
   if (!DEV.enabled || e.repeat) return;
   if (e.code === 'KeyD' && e.shiftKey) {
     DEV.panel = !DEV.panel;
+    if (!DEV.panel) DEV.hit = false; // leaving dev mode hides the hitboxes too
     devPanel();
     e.stopImmediatePropagation(); // don't let it steer
     e.preventDefault();
-  } else if (e.code === 'KeyH' && !e.shiftKey) {
+    return;
+  }
+  if (!DEV.panel) return; // every other dev key needs dev mode (Shift+D)
+  if (e.code === 'KeyH' && !e.shiftKey) {
     DEV.hit = !DEV.hit;
     devPanel();
   } else if (e.code === 'KeyC' && e.shiftKey) {

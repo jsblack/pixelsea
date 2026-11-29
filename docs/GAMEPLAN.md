@@ -143,7 +143,7 @@ Each milestone is playable and deployed before the next begins.
    - Continents cover about a third of the map in landmasses roughly 50–150 km across, with beaches, a continental shelf, hills, and mountain ranges on about a sixth of the land.
    - Metros (4–10 km across) and towns share one street grid. Zoning by density: downtown towers, midtown, suburbs, industry, parks and plazas, then farms, forests and meadows with country roads. Port cities have piers, moored boats and buoys.
    - Buildings and trees are painted straight into the terrain. Nothing overhangs the water, so boats still sort correctly. Eating city blocks arrives with the sky ship.
-   - Dev: `Shift`+`C` jumps to the nearest port city, and the `Shift`+`D` panel shows the distance to the nearest coast.
+   - Dev: in dev mode (`Shift`+`D`), the panel shows the distance to the nearest coast and `Shift`+`C` jumps to the nearest port city.
 2. **Sky ship and sky fortress:** flight, altitude bands, hoovering cities, mountain walls, first in-world progress cues.
 3. **Floating land mass and floating continent:** eating mountains, the curve of the earth, hurricanes.
 4. **Orbit:** realm handoff, the globe drawn from the real world, the moon, eating the home planet.
