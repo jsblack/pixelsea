@@ -1,7 +1,7 @@
 # Pixel Sea
 
 An endless, procedurally generated pixel-art ocean dotted with island towns.
-You captain a little tugboat. There is no UI: just the sea.
+You start on a barely-floating raft of barrels and boards. There is no UI: just the sea.
 
 ## Play
 
@@ -20,22 +20,40 @@ python3 -m http.server 8000
 
 Every page load rolls a new world. Add `?seed=1234` to the URL to revisit a specific one.
 
+## Boats and zoom
+
+The camera zoom follows the size of your boat, so a small boat sees a close-up of the world and a big one sees much more of the sea.
+
+| Boat | Length | Zoom | Notes |
+| --- | --- | --- | --- |
+| `raft` | 2.3 units | 9x | The starting boat: two barrels, five boards, rope lashings, a crate and a patched rag of a sail. Slow. |
+| `tug` | 19.5 units | 1x | The original tugboat, with funnel smoke and a spinning radar. |
+
+For scale, a house is about 7 units wide. Zoom is `round(20 / length)` art pixels per world unit, so any boat appears about 20px long.
+
+* Add `?boat=tug` to the URL to start in the tug.
+* From code, `setBoat('tug')` or `setBoat('raft')` swaps boats mid-voyage with an animated zoom. This is the hook for a future upgrade system.
+* New boats go in `BOAT_CLASSES` (physics and size, `js/entities.js`) and `defBoat` (layered 3D shape, `js/sprites.js`).
+
+Everything is rasterised at the current zoom, never scaled up, so pixels stay the same size. Zoomed in, the art gains detail: roof tiles, framed windows, cobbled streets, plank piers, clumped foliage, palm leaflets, crane trusses, barrel hoops.
+
 ## What's in the water
 
-* **Infinite sea.** The world is split into 320px cells, each holding up to one main island plus a few islets. Terrain is a deterministic noise field, so sailing back always shows the same place.
+* **Infinite sea.** The world is split into 320-unit cells, each holding up to one main island plus a few islets. Terrain is a deterministic noise field, so sailing back always shows the same place.
 * **Nautical chart styling.** Depth bands have thin contour lines, and mountains get topographic contour lines and hillshading.
 * **Towns.** Street grids, plazas with clock towers, fountains and market stalls, gabled houses, flat-roofed apartments with rooftop gear, harbours with piers, cranes, shipping containers, moored boats and channel buoys. Outside town there are lighthouses, windmills, crop fields, palms, pines and rocks.
-* **Life.** Surf rolls into every beach, water glints, chimneys and the tug's funnel smoke, the radar spins, windmill sails turn, lighthouses blink, NPC sailboats and motorboats wander, seagulls circle and clouds drift over with their shadows.
+* **Life.** Surf rolls into every beach, water glints, chimney and funnel smoke drifts, windmill sails turn, lighthouses blink, NPC sailboats and motorboats wander, seagulls circle and clouds drift over with their shadows.
 
 ## Code layout
 
 | File | Role |
 | --- | --- |
-| `js/util.js` | Hashing, value noise / fbm, RNG, colour helpers, palette |
-| `js/world.js` | Island cells, the height/depth field, 128px terrain chunks with baked surf animation frames |
-| `js/sprites.js` | Procedural sprites (trees, lighthouse, windmill, crane, clouds, gulls); boats rasterised from layered 3D shapes at 32 headings |
-| `js/islands.js` | Per-island content generation and painting (city grid, buildings, harbour, fields, trees) |
-| `js/entities.js` | Player boat physics and collision, NPC boats, wake and smoke particles, gulls |
-| `js/main.js` | Canvas scaling, input, camera, render order and background generation |
+| `js/util.js` | Hashing, noise, RNG, colours, palette and the `Painter`, which rasterises world-unit shapes at any zoom |
+| `js/world.js` | Island cells, the height/depth field, zoom-aware 128px terrain chunks with baked surf frames and ground decals |
+| `js/art.js` | Painters for island objects: buildings, landmarks, harbour gear, trees, rocks |
+| `js/sprites.js` | Boats (layered 3D hulls at 32 headings), buoys, smoke puffs, gulls, clouds, windmill sails |
+| `js/islands.js` | Per-island layout: city grid, buildings, harbour, fields, trees, plus roads, piers and fields as decals |
+| `js/entities.js` | Boat classes, physics and collision, NPC boats, wake and smoke particles, gulls |
+| `js/main.js` | Canvas scaling, input, camera, zoom transitions, depth-sorted rendering and background generation |
 
 The game renders at low resolution (about 330 art pixels across the screen diagonal) and is scaled up by an integer factor, so pixels stay crisp on any display.

@@ -95,7 +95,7 @@ function islandF(I, x, y) {
   const v = (-dx * I.sin + dy * I.cos) / I.sy;
   const d = Math.sqrt(u * u + v * v);
   if (d > I.r * 2.75) return -9;
-  const n = fbm(x * I.nf, y * I.nf, I.ns, 4);
+  const n = fbm(x * I.nf, y * I.nf, I.ns, 6);
   const R = I.r * (0.72 + 0.56 * n);
   islandR = R;
   return 1 - d / R;
@@ -120,7 +120,7 @@ function baseDepth(x, y) {
   // domain-warped so the deep-sea basins get organic, wandering edges
   const qx = x * 0.0034 + (fbm(x * 0.006, y * 0.006, 555, 2) - 0.5) * 2.2;
   const qy = y * 0.0034 + (fbm(x * 0.006 + 40, y * 0.006, 556, 2) - 0.5) * 2.2;
-  return -1.3 + 0.9 * fbm(qx, qy, 999, 3);
+  return -1.3 + 0.9 * fbm(qx, qy, 999, 5);
 }
 
 function fieldAt(x, y, list) {
@@ -188,7 +188,7 @@ function classify(h, cd, x, y) {
     if (h > -0.95) return 1;
     return 0;
   }
-  if (cd < 2.4 + hash01(x >> 1, y >> 1, 3) * 1.6) return 6;
+  if (cd < 2.4 + vnoise(x * 0.5, y * 0.5, 3) * 1.6) return 6;
   if (h < 0.5) return 7;
   if (h < 0.68) return 8;
   if (h < 0.9) return 9;
@@ -205,35 +205,44 @@ const P_FOAM = pack(PAL.foam), P_FOAM2 = pack(PAL.foam2), P_SPARK = pack(PAL.spa
 const P_FLOWER = [pack('#fff3a8'), pack('#ffb3c7'), pack('#ffffff')];
 
 const chunks = new Map();
+let RZ = 1; // zoom of the chunks currently being drawn (art px per world unit)
 
-function chunkKey(kx, ky) { return kx + ',' + ky; }
+function chunkKey(R, kx, ky) { return R + ':' + kx + ',' + ky; }
 
-function getChunk(kx, ky) {
-  const key = chunkKey(kx, ky);
+function getChunk(R, kx, ky) {
+  const key = chunkKey(R, kx, ky);
   let c = chunks.get(key);
-  if (!c) { c = genChunk(kx, ky); chunks.set(key, c); }
+  if (!c) { c = genChunk(R, kx, ky); chunks.set(key, c); }
   c.used = FRAME;
   return c;
 }
 
-function genChunk(kx, ky) {
-  const x0 = kx * CS, y0 = ky * CS, N = CS + 2;
-  const list = islandsNear(x0 - 1, y0 - 1, x0 + CS + 1, y0 + CS + 1);
+// A chunk is CS x CS art pixels at zoom R; pixel (ax, ay) samples the world
+// at its centre ((ax + .5) / R, (ay + .5) / R).
+function genChunk(R, kx, ky) {
+  const ax0 = kx * CS, ay0 = ky * CS, N = CS + 2, inv = 1 / R, hi = R >= 3;
+  const wx0 = (ax0 - 1) * inv, wy0 = (ay0 - 1) * inv, wx1 = (ax0 + CS + 1) * inv, wy1 = (ay0 + CS + 1) * inv;
+  const list = islandsNear(wx0, wy0, wx1, wy1);
   const Hf = new Float32Array(N * N), CDf = new Float32Array(N * N);
   const B = new Uint8Array(N * N);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const wx = x0 - 1 + i, wy = y0 - 1 + j, k = j * N + i;
-    const h = fieldAt(wx, wy, list);
-    Hf[k] = h; CDf[k] = F_cd;
-    B[k] = classify(h, F_cd, wx, wy);
+  for (let j = 0; j < N; j++) {
+    const wy = (ay0 - 1 + j + 0.5) * inv;
+    for (let i = 0; i < N; i++) {
+      const wx = (ax0 - 1 + i + 0.5) * inv, k = j * N + i;
+      const h = fieldAt(wx, wy, list);
+      Hf[k] = h; CDf[k] = F_cd;
+      B[k] = classify(h, F_cd, wx, wy);
+    }
   }
 
   const base = new Uint32Array(CS * CS);
   const cls = new Uint8Array(CS * CS);
   const animI = [], animCd = [], animS = [];
+  const shK = R * 16;
   for (let j = 0; j < CS; j++) for (let i = 0; i < CS; i++) {
     const k = (j + 1) * N + (i + 1), o = j * CS + i;
-    const b = B[k], wx = x0 + i, wy = y0 + j;
+    const b = B[k], ax = ax0 + i, ay = ay0 + j;
+    const wx = (ax + 0.5) * inv, wy = (ay + 0.5) * inv;
     cls[o] = b;
     let col;
     if (b <= T_SURF) {
@@ -251,18 +260,28 @@ function genChunk(kx, ky) {
       }
     } else if (b === T_BEACH) {
       const cd = CDf[k];
-      col = cd < 1.2 ? P_SANDWET : (hash01(wx, wy, 5) < 0.07 ? P_SANDL : P_SAND);
+      col = cd < 1.2 ? P_SANDWET : (hash01(ax, ay, 5) < 0.07 ? P_SANDL : P_SAND);
     } else {
       const ramp = RAMPS[b];
-      const gx = Hf[k + 1] - Hf[k - 1], gy = Hf[k + N] - Hf[k - N];
-      const sh = (gx + gy) * 16 + (bayer(wx, wy) - 0.5) * 0.9;
+      const sh = (Hf[k + 1] - Hf[k - 1] + Hf[k + N] - Hf[k - N]) * shK + (bayer(ax, ay) - 0.5) * 0.9;
       let lvl = sh > 0.42 ? 2 : sh < -0.42 ? 0 : 1;
       if (b === 7) {
-        const hh = hash01(wx, wy, 9);
+        if (hi) {
+          const patch = vnoise(wx * 0.45, wy * 0.45, 13);
+          if (patch > 0.7) lvl = Math.min(2, lvl + 1);
+          else if (patch < 0.25) lvl = Math.max(0, lvl - 1);
+        }
+        const hh = hash01(ax, ay, 9);
         if (hh < 0.035) lvl = Math.min(2, lvl + 1);
         else if (hh < 0.07) lvl = Math.max(0, lvl - 1);
         col = ramp[lvl];
-        if (hh > 0.996) col = P_FLOWER[(hh * 1000 | 0) % 3];
+        // flowers: one per lucky half-unit cell, never smaller than a pixel
+        const fcx = Math.floor(wx * 2), fcy = Math.floor(wy * 2);
+        const fh = hash01(fcx, fcy, 19);
+        if (fh > 0.992) {
+          const dx = wx - (fcx + 0.5) / 2, dy = wy - (fcy + 0.5) / 2, rr = Math.max(0.16, 0.5 * inv);
+          if (dx * dx + dy * dy <= rr * rr) col = (hi && dx * dx + dy * dy < 0.0036) ? P_FLOWER[0] : P_FLOWER[(fh * 1000 | 0) % 3];
+        }
       } else {
         col = ramp[lvl];
         // topographic contour lines on the high ground
@@ -273,9 +292,31 @@ function genChunk(kx, ky) {
     base[o] = col;
   }
 
+  // flat island decals (roads, plazas, fields, piers) are part of the ground
+  const dmask = new Uint8Array(CS * CS);
+  for (const I of islandsInRect(wx0, wy0, wx1, wy1)) {
+    const C = ensureContent(I);
+    for (const d of C.decals) {
+      if (d.x1 < wx0 || d.x0 > wx1 || d.y1 < wy0 || d.y0 > wy1) continue;
+      const i0 = Math.max(0, Math.ceil(d.x0 * R - 0.5) - ax0), i1 = Math.min(CS, Math.ceil(d.x1 * R - 0.5) - ax0);
+      const j0 = Math.max(0, Math.ceil(d.y0 * R - 0.5) - ay0), j1 = Math.min(CS, Math.ceil(d.y1 * R - 0.5) - ay0);
+      for (let j = j0; j < j1; j++) {
+        const ay = ay0 + j, ly = (ay + 0.5) * inv - C.y0;
+        for (let i = i0; i < i1; i++) {
+          const ax = ax0 + i, o = j * CS + i;
+          const col = d.fn((ax + 0.5) * inv - C.x0, ly, ax, ay, R);
+          if (!col) continue;
+          base[o] = col; dmask[o] = 1;
+          if (cls[o] <= T_SURF) cls[o] = T_DECK;
+        }
+      }
+    }
+  }
+
   const animated = animI.length > 0;
   const frames = [];
   const nfr = animated ? NF : 1;
+  const th1 = 0.5 * inv, th2 = 0.42 * inv;
   for (let f = 0; f < nfr; f++) {
     const buf = animated ? base.slice() : base;
     if (animated) {
@@ -283,36 +324,38 @@ function genChunk(kx, ky) {
       const ring1 = 6.6 * (1 - ph);
       const ring2 = 6.6 * (1 - ((ph + 0.5) % 1));
       for (let a = 0; a < animI.length; a++) {
-        const o = animI[a], cdw = animCd[a];
-        const wx = x0 + (o % CS), wy = y0 + ((o / CS) | 0);
+        const o = animI[a];
+        if (dmask[o]) continue;
+        const cdw = animCd[a];
+        const ax = ax0 + (o % CS), ay = ay0 + ((o / CS) | 0);
+        const wx = (ax + 0.5) * inv, wy = (ay + 0.5) * inv;
         let c = 0;
         if (cdw < 7.2) {
-          const gap = hash01(wx >> 2, wy >> 2, 17) < 0.22;
-          if (!gap && Math.abs(cdw - ring1) < 0.5) c = ring1 < 2.6 ? P_FOAM : P_FOAM2;
-          else if (!gap && ring2 > 2 && Math.abs(cdw - ring2) < 0.42 && hash01(wx >> 1, wy >> 1, 18) < 0.6) c = P_FOAM2;
+          const gap = hash01(Math.floor(wx / 4), Math.floor(wy / 4), 17) < 0.22;
+          if (!gap && Math.abs(cdw - ring1) < th1) c = ring1 < 2.6 ? P_FOAM : P_FOAM2;
+          else if (!gap && ring2 > 2 && Math.abs(cdw - ring2) < th2 && hash01(Math.floor(wx / 2), Math.floor(wy / 2), 18) < 0.6) c = P_FOAM2;
           if (cdw < 1.3 && ring1 < 1.8) c = P_FOAM;
         }
         if (!c && (animS[a] === 3 || animS[a] === 4)) {
-          const hs = hash01(wx, wy, 21);
-          if (hs < 0.022 && ((hash01(wx, wy, 22) * NF) | 0) === f) c = P_SPARK;
+          const hs = hash01(ax, ay, 21);
+          if (hs < 0.022 && ((hash01(ax, ay, 22) * NF) | 0) === f) c = P_SPARK;
         }
         if (c) buf[o] = c;
       }
     }
-    const cv = makeCanvas(CS, CS);
-    const g = cv.getContext('2d');
-    g.putImageData(new ImageData(new Uint8ClampedArray(buf.buffer.slice(0)), CS, CS), 0, 0);
-    frames.push(cv);
+    frames.push(bufToCanvas(animated ? buf : buf.slice(), CS, CS));
   }
-  return { kx, ky, frames, cls, animated, used: 0 };
+  return { R, kx, ky, frames, cls, animated, used: 0 };
 }
 
-// Terrain class at a world pixel (uses cached chunks when available).
+const T_DECK = 11; // decal over water (piers): not sailable, no surf
+
+// Terrain class at a world point (uses cached chunks at the render zoom when available).
 function terrainAt(x, y) {
-  x = Math.floor(x); y = Math.floor(y);
-  const kx = Math.floor(x / CS), ky = Math.floor(y / CS);
-  const c = chunks.get(chunkKey(kx, ky));
-  if (c) return c.cls[(y - ky * CS) * CS + (x - kx * CS)];
+  const ax = Math.floor(x * RZ), ay = Math.floor(y * RZ);
+  const kx = Math.floor(ax / CS), ky = Math.floor(ay / CS);
+  const c = chunks.get(chunkKey(RZ, kx, ky));
+  if (c) return c.cls[(ay - ky * CS) * CS + (ax - kx * CS)];
   const h = fieldPoint(x, y);
   return classify(h, F_cd, x, y);
 }
@@ -320,7 +363,7 @@ function terrainAt(x, y) {
 function evictCaches(camx, camy) {
   if (chunks.size > 110) {
     const arr = [...chunks.values()].sort((a, b) => a.used - b.used);
-    for (let i = 0; i < arr.length - 80; i++) chunks.delete(chunkKey(arr[i].kx, arr[i].ky));
+    for (let i = 0; i < arr.length - 80; i++) chunks.delete(chunkKey(arr[i].R, arr[i].kx, arr[i].ky));
   }
   if (cellCache.size > 260) {
     const ccx = camx / CELL, ccy = camy / CELL;
