@@ -51,20 +51,15 @@ addEventListener('pointerup', () => { touch.active = false; });
 addEventListener('pointercancel', () => { touch.active = false; });
 addEventListener('contextmenu', e => e.preventDefault());
 
-// Swap the player's boat; the camera zooms to suit its size.
-function setBoat(kind, instant) {
-  const cls = BOAT_CLASSES[kind];
-  if (!cls) return;
-  const from = ZOOM;
-  boat.cls = cls;
-  if (hullHits(boat.x, boat.y, boat.a)) [boat.x, boat.y] = findWater(boat.x, boat.y, -0.05);
-  const to = zoomFor(cls);
-  if (instant || Math.abs(from - to) < 1e-6) { ZOOM = to; zoomTr = null; dropZoomCaches(to); }
-  else zoomTr = { from, to, t: 0, dur: 1.6 };
+// Animate the camera to a new zoom (or jump there).
+function zoomTo(to, instant, dur = 1.2) {
+  if (instant) { ZOOM = to; zoomTr = null; dropZoomCaches(to); return; }
+  if (Math.abs(ZOOM - to) < 1e-6) return;
+  zoomTr = { from: ZOOM, to, t: 0, dur };
 }
 
 function dropZoomCaches(R) {
-  dropBoatCaches(R);
+  dropBoatCaches();
   for (const k of [..._buoys.keys()]) if (k !== R + 'r' && k !== R + 'g') _buoys.delete(k);
   for (const k of [..._mills.keys()]) if (!k.startsWith(R + ':')) _mills.delete(k);
   for (const cl of CLOUD_SHAPES) cl.cache.clear();
@@ -182,6 +177,7 @@ function drawIslandAir(dyn, ox, oy, R) {
     G.fillRect(x - u + (k & 1) * 2 * u, y - (k === 2 ? u : 0), w, w);
   }
   for (const l of dyn.lamps) {
+    if (l.id && GONE.has(l.id)) continue;
     const x = Math.round(l.x * R) - ox, y = Math.round(l.y * R) - oy;
     if (l.small) {
       const on = ((T * 0.8 + l.seed) % 2) < 1;
@@ -238,19 +234,22 @@ function render(target, w, h, R) {
   const list = [];
   for (const I of visIslands) {
     const C = ensureContent(I);
-    for (const p of C.piers) activePiers.push(p);
+    for (const p of livePiers(C)) activePiers.push(p);
     for (const o of obstaclesOf(C)) activeObstacles.push(o);
     for (const o of C.objs) {
       if (o.wx1 + 2 < vx0 || o.wx0 - 2 > vx1 || o.wy1 + 2 < vy0 || o.wy0 - 2 > vy1) continue;
+      if (o.capt && GONE.has(o.capt.id)) continue;
       list.push({ y: o.by, d: () => { const s = objSprite(C, o, R); G.drawImage(s.cv, s.x - ox, s.y - oy); } });
     }
-    for (const b of C.dyn.buoys) list.push({ y: b.y, d: () => drawBuoy(b, ox, oy, R) });
+    for (const b of C.dyn.buoys) if (!GONE.has(b.id)) list.push({ y: b.y, d: () => drawBuoy(b, ox, oy, R) });
     for (const b of C.dyn.boats) {
+      if (GONE.has(b.id)) continue;
       const def = BOAT_DEFS[(b.kind === 'sail' ? 'sail' : 'motor') + b.v];
       const bob = Math.sin(T * 1.7 + b.seed) > 0.3 ? -1 : 0;
       list.push({ y: b.y, d: () => drawBoatDef(def, b.x, b.y, b.a, ox, oy, R, bob) });
     }
   }
+  if (R >= PARTS_MIN_ZOOM) for (const p of partsInRect(vx0 - 2, vy0 - 2, vx1 + 2, vy1 + 2)) list.push({ y: p.y, d: () => drawPart(p, ox, oy, R) });
   for (const n of npcs) list.push({ y: n.y, d: () => drawNPC(n, ox, oy, R) });
   list.push({ y: boat.y, d: () => drawPlayer(ox, oy, R) });
   list.sort((a, b) => a.y - b.y);
@@ -259,31 +258,30 @@ function render(target, w, h, R) {
   drawClouds(ox, oy, R, true);
   drawGullShadows(ox, oy, R);
   for (const it of list) it.d();
+  drawAbsorbing(ox, oy, R);
   for (const I of visIslands) drawIslandAir(I.content.dyn, ox, oy, R);
   drawAir(ox, oy, R);
   drawGulls(ox, oy, R);
   drawClouds(ox, oy, R, false);
 }
 
-// Durability: one pixel tall along the bottom edge, green fading to red by 10%.
-function drawHealthBar() {
-  const dpr = window.devicePixelRatio || 1;
-  const visW = (innerWidth * dpr) / SCALE, row = Math.floor((innerHeight * dpr) / SCALE) - 1;
-  const hp = boat.hp, w = hp > 0 ? Math.max(1, Math.round(visW * hp)) : 0;
-  if (!w) return;
-  const t = clamp((hp - 0.1) / 0.9, 0, 1);
-  ctx.fillStyle = boat.flash > 0 ? '#ffffff' : `hsl(${Math.round(t * 120)}, 80%, 52%)`;
-  ctx.fillRect(0, row, w, 1);
+// Are all terrain chunks covering the view at zoom R already built?
+function zoomReady(R) {
+  const ox = cam.x * R - VW / 2, oy = cam.y * R - VH / 2;
+  for (let ky = Math.floor(oy / CS); ky <= Math.floor((oy + VH) / CS); ky++)
+    for (let kx = Math.floor(ox / CS); kx <= Math.floor((ox + VW) / CS); kx++)
+      if (!chunks.has(chunkKey(R, kx, ky))) return false;
+  return true;
 }
 
 // Background generation: chunks, island layouts and object sprites just outside the view.
-function prefetch(R) {
+function prefetch(R, budget = 5) {
   const t0 = performance.now();
   const ox = cam.x * R - VW / 2, oy = cam.y * R - VH / 2, m = 96;
   const kx0 = Math.floor((ox - m) / CS), kx1 = Math.floor((ox + VW + m) / CS);
   const ky0 = Math.floor((oy - m) / CS), ky1 = Math.floor((oy + VH + m) / CS);
   for (let ky = ky0; ky <= ky1; ky++) for (let kx = kx0; kx <= kx1; kx++) {
-    if (!chunks.has(chunkKey(R, kx, ky))) { getChunk(R, kx, ky); if (performance.now() - t0 > 5) return; }
+    if (!chunks.has(chunkKey(R, kx, ky))) { getChunk(R, kx, ky); if (performance.now() - t0 > budget) return; }
   }
   const mw = 160 / R + 40;
   const vx0 = ox / R - mw, vy0 = oy / R - mw, vx1 = (ox + VW) / R + mw, vy1 = (oy + VH) / R + mw;
@@ -319,6 +317,13 @@ function frame(now) {
   cam.x += (tx - cam.x) * k;
   cam.y += (ty - cam.y) * k;
 
+  updateAbsorbing(dt);
+  // outgrew the view: warm up the next zoom in the background, then animate to it
+  const want = zoomFor(boat.len);
+  if (!zoomTr && want !== ZOOM) {
+    if (zoomReady(want)) zoomTo(want, false, 1.2);
+    else prefetch(want, 8);
+  }
   if (zoomTr) {
     zoomTr.t += dt;
     const p = Math.min(1, zoomTr.t / zoomTr.dur), e = p < 0.5 ? 2 * p * p : 1 - ((-2 * p + 2) ** 2) / 2;
@@ -340,15 +345,18 @@ function frame(now) {
     ctx.drawImage(off, 0, 0, w, h, VW / 2 - (w * s) / 2, VH / 2 - (h * s) / 2, w * s, h * s);
     prefetch(zoomTr.to);
   }
-  drawHealthBar();
-  if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); dropFarContent(); }
+  drawGrowthBar();
+  if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); dropFarContent(); pruneBoatCaches(); }
   requestAnimationFrame(frame);
 }
 
 function boot() {
   resize();
+  // ?boat=raft|tug|ship starts at that stage (handy for trying later forms)
   const m = /[?&]boat=(\w+)/.exec(location.search);
-  setBoat(m && BOAT_CLASSES[m[1]] ? m[1] : 'raft', true);
+  const st = m ? STAGES.findIndex(S => S.def === m[1]) : -1;
+  setStage(Math.max(0, st));
+  zoomTo(zoomFor(boat.len), true);
   placeBoatAtStart();
   cam.x = boat.x; cam.y = boat.y - 2 / ZOOM * 10;
   requestAnimationFrame(t => { last = t; frame(t); });

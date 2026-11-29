@@ -92,6 +92,7 @@ function rasterBoat(def, R, k) {
 function boatSprite(def, R, k) {
   let arr = def.cache.get(R);
   if (!arr) { arr = new Array(BOAT_DIRS).fill(null); def.cache.set(R, arr); }
+  arr.used = FRAME;
   if (arr[k]) return arr[k];
   if (SPRITE_BUDGET <= 0) {
     for (let d = 1; d <= BOAT_DIRS / 2; d++) {
@@ -105,9 +106,11 @@ function boatSprite(def, R, k) {
   return arr[k];
 }
 
-function dropBoatCaches(keepR) {
-  for (const d of Object.values(BOAT_DEFS)) for (const r of [...d.cache.keys()]) if (r !== keepR) d.cache.delete(r);
+// Forget sprite sets (per scale) that have not been drawn for a while.
+function pruneBoatCaches(age = 300) {
+  for (const d of Object.values(BOAT_DEFS)) for (const [r, arr] of [...d.cache]) if (FRAME - (arr.used || 0) > age) d.cache.delete(r);
 }
+function dropBoatCaches() { pruneBoatCaches(30); }
 
 function dirIndex(a) {
   let k = Math.round((a / (Math.PI * 2)) * BOAT_DIRS) % BOAT_DIRS;
@@ -318,6 +321,102 @@ function defBoat(name, d) { d.cache = new Map(); d.name = name; BOAT_DEFS[name] 
   [['#3f7fd1', '#f0b043'], ['#e2574c', '#3fa7a3'], ['#39a68e', '#e2574c']].forEach(([h, s], i) => defBoat('motor' + i, {
     rad: 7.2, zmax: 3, foot: (u, v) => Math.abs(v) < mHW(u), layers: motor(h, s),
   }));
+})();
+
+// ---- canoes (a paddler in a slim hull) ------------------------------------------------
+(function () {
+  const cHW = u => { const t = Math.abs(u) / 2.2; return t >= 1 ? -1 : 0.46 * Math.sqrt(1 - t ** 4); };
+  const SKIN = pk('#f0c9a0'), HAT = SS('#e8c86a'), WOOD = SS('#a5683c'), PADDLE = pk('#7a4e33');
+  [['#d8573f', '#3f7fd1'], ['#3aa58f', '#f0b043'], ['#f0b043', '#8b62d1']].forEach(([hull, shirt], i) => {
+    const H = SS(hull), SH = SS(shirt);
+    defBoat('canoe' + i, {
+      rad: 2.6, zmax: 1.5, foot: (u, v) => Math.abs(v) < cHW(u),
+      layers: [
+        { z0: 0, z1: 0.3, fn: (u, v, ca, sa, top) => Math.abs(v) < cHW(u) ? (top ? H.l1 : H.base) : 0 },
+        { z0: 0.3, z1: 0.38, fn(u, v, ca, sa, top, R) {
+          const w = cHW(u);
+          if (Math.abs(v) >= w) return 0;
+          return Math.abs(v) > w - Math.max(0.09, 0.6 / R) ? H.l2 : (Math.abs(u) > 1.6 ? H.base : WOOD.d1);
+        } },
+        { z0: 0.38, z1: 0.85, fn: (u, v, ca, sa, top) => (u + 0.3) ** 2 + v * v < 0.05 ? (top ? SH.l1 : SH.base) : 0 },
+        { z0: 0.85, z1: 1.1, fn: (u, v, ca, sa, top) => (u + 0.3) ** 2 + v * v < 0.025 ? (top ? HAT.base : SKIN) : 0 },
+        { z0: 1.1, z1: 1.16, fn: (u, v) => (u + 0.3) ** 2 + v * v < 0.045 ? HAT.l1 : 0 },
+      ],
+      extra(set, R) {
+        const st = 0.4 / R;
+        for (let v = -0.8; v <= 0.8; v += st) set(-0.3, v, 0.62 + v * 0.1, PADDLE);
+        for (let v = 0.62; v <= 0.86; v += st) for (let u = -0.4; u <= -0.2; u += st) set(u, v, 0.7, WOOD.base);
+      },
+    });
+  });
+})();
+
+// ---- the small ship: a little coastal freighter --------------------------------------
+(function () {
+  const hw = u => {
+    if (u < -11.5 || u > 12.5) return -1;
+    if (u > 6) { const t = (u - 6) / 6.5; return 3.5 * Math.sqrt(Math.max(0, 1 - t * t)); }
+    if (u < -10) return 3.5 - (-10 - u) * 0.9;
+    return 3.5;
+  };
+  const inBridge = (u, v) => u > -10.2 && u < -4.6 && Math.abs(v) < 3.0;
+  const inWheel = (u, v) => u > -8.6 && u < -5.3 && Math.abs(v) < 2.5;
+  const funnel = (u, v) => (u + 9.3) ** 2 + v * v < 1.15;
+  const RED = SS('#b8393c'), NAVY = SS('#2c4a86'), WHITE = SS('#f2efe6'), DECK = SS('#6f8a78');
+  const GLASS = SS('#3d5488'), FUN = SS('#f2c14e'), SOOT = pk('#2a2340'), POST = SS('#f3b833');
+  const BOXC = ['#e0473f', '#3f7fd1', '#39a68e', '#f0b043', '#8b62d1', '#e2e0ea'].map(c => SS(c));
+  // container grid on the foredeck: 5 bays x 3 rows, 1-2 high
+  const rr = rng(777), box = [];
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) {
+    box.push({ u0: -3.6 + i * 2.6, u1: -3.6 + i * 2.6 + 2.45, v0: -2.6 + j * 1.75, v1: -2.6 + j * 1.75 + 1.6, C: pick(rr, BOXC), C2: pick(rr, BOXC), two: rr() < 0.55 });
+  }
+  const boxAt = (u, v) => { for (const b of box) if (u >= b.u0 && u < b.u1 && v >= b.v0 && v < b.v1) return b; return null; };
+  const ribbed = (C, u, R) => (R >= 2 && Math.floor(u * R * 0.8) % 2 === 0) ? C.d1 : C.base;
+  defBoat('ship', {
+    rad: 13, zmax: 8,
+    foot: (u, v) => Math.abs(v) < hw(u),
+    layers: [
+      { z0: 0, z1: 1, fn: (u, v) => Math.abs(v) < hw(u) ? RED.base : 0 },
+      { z0: 1, z1: 2.2, fn: (u, v, ca, sa, top) => Math.abs(v) < hw(u) ? (top ? WHITE.base : NAVY.base) : 0 },
+      { z0: 2.2, z1: 2.5, fn(u, v, ca, sa, top, R) {
+        const w = hw(u);
+        if (Math.abs(v) >= w) return 0;
+        if (!top) return NAVY.d1;
+        if (Math.abs(v) > w - Math.max(0.35, 1 / R) || u > 9.6) return WHITE.base;
+        return DECK.base;
+      } },
+      { z0: 2.5, z1: 3.7, fn(u, v, ca, sa, top, R) {
+        const b = boxAt(u, v);
+        if (b) return top ? b.C.l1 : ribbed(b.C, u + v, R);
+        return 0;
+      } },
+      { z0: 3.7, z1: 4.9, fn(u, v, ca, sa, top, R) {
+        const b = boxAt(u, v);
+        if (b && b.two) return top ? b.C2.l1 : ribbed(b.C2, u + v, R);
+        return 0;
+      } },
+      // superstructure: two decks with window bands, then the wheelhouse
+      { z0: 2.5, z1: 4.1, zdep: true, fn(u, v, ca, sa, top, R, z) {
+        if (!inBridge(u, v)) return 0;
+        if (top) return WHITE.l1;
+        return (z > 3.1 && z < 3.6) ? GLASS.base : WHITE.base;
+      } },
+      { z0: 4.1, z1: 5.5, zdep: true, fn(u, v, ca, sa, top, R, z) {
+        if (!inWheel(u, v)) return 0;
+        if (top) return WHITE.l2;
+        return (z > 4.6 && z < 5.2) ? (u > -5.9 ? GLASS.l1 : GLASS.base) : WHITE.base;
+      } },
+      { z0: 4.1, z1: 7.4, zdep: true, fn(u, v, ca, sa, top, R, z) {
+        if (!funnel(u, v)) return 0;
+        if (top) return SOOT;
+        return z > 6.9 ? SOOT : (z > 5.6 && z < 6.2) ? RED.base : FUN.base;
+      } },
+      { z0: 2.5, z1: 6.4, fn(u, v, ca, sa, top, R) {
+        const r = Math.max(0.25, 0.55 / R);
+        return (u - 10.4) ** 2 + v * v < r * r ? (top ? POST.l1 : POST.base) : 0;
+      } },
+    ],
+  });
 })();
 
 // ---- small sprites ----------------------------------------------------------------

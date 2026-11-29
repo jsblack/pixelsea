@@ -38,7 +38,7 @@ function buildIsland(I) {
     I, x0, y0, W, H, HH, CD,
     occ: new Uint8Array(N), road: new Uint8Array(N),
     R: rng(I.seed),
-    decals: [], objs: [], piers: [],
+    decals: [], objs: [], piers: [], pierInfo: [],
     dyn: { smoke: [], lamps: [], mills: [], flags: [], boats: [], buoys: [], fountains: [] },
     cd(x, y) {
       x |= 0; y |= 0;
@@ -68,8 +68,8 @@ function buildIsland(I) {
       S.objs.push({ by: by + y0, x, y, w, h, wx0: x + x0, wy0: y + y0, wx1: x + w + x0, wy1: y + h + y0, paint, spr: null, sprR: 0 });
     },
     // local-coordinate decal; fn(lx, ly, ax, ay, R) -> packed colour or 0
-    decal(x, y, w, h, fn) {
-      S.decals.push({ x0: x + x0, y0: y + y0, x1: x + w + x0, y1: y + h + y0, fn });
+    decal(x, y, w, h, fn, id) {
+      S.decals.push({ x0: x + x0, y0: y + y0, x1: x + w + x0, y1: y + h + y0, fn, id });
     },
   };
 
@@ -86,10 +86,11 @@ function buildIsland(I) {
   }
   if ((city && S.R() < 0.65) || (!city && I.r > 8 && S.R() < 0.16)) genLighthouse(S, city);
   genRocks(S);
+  genSeaRocks(S);
   genTrees(S, city);
   roadDecal(S);
   S.objs.sort((a, b) => a.by - b.by);
-  return { x0, y0, W, H, objs: S.objs, decals: S.decals, dyn: S.dyn, piers: S.piers };
+  return { x0, y0, W, H, objs: S.objs, decals: S.decals, dyn: S.dyn, piers: S.piers, pierInfo: S.pierInfo };
 }
 
 // ---- city -------------------------------------------------------------------
@@ -271,7 +272,7 @@ function roadDecal(S) {
 }
 
 // ---- harbour ----------------------------------------------------------------
-function pierDecal(S, rx, ry, rw, rh, horiz) {
+function pierDecal(S, rx, ry, rw, rh, horiz, id) {
   const WD = SS(PAL.wood), post = pk('#4a3326');
   const lx0 = rx - S.x0, ly0 = ry - S.y0;
   S.decal(lx0 - 1, ly0 - 1, rw + 2, rh + 3, (lx, ly, ax, ay, Z) => {
@@ -296,7 +297,7 @@ function pierDecal(S, rx, ry, rw, rh, horiz) {
     const across = horiz ? j : i, span = horiz ? rh : rw;
     if (Z >= 5 && fa > 0.5 - e && fa < 0.5 && (Math.abs(across - 0.5) < e || Math.abs(across - (span - 0.5)) < e)) return pk('#4a4458');
     return hash01(Math.floor(along), Math.floor(across * Z / 3), 66) < 0.3 ? WD.d1 : WD.base;
-  });
+  }, id);
 }
 
 function genHarbour(S, city) {
@@ -346,18 +347,21 @@ function genHarbour(S, city) {
   if (dx !== 0) { rx = dx > 0 ? sx : sx - len + 1; ry = sy - 1; rw = len; rh = 4; }
   else { rx = sx - 1; ry = dy > 0 ? sy : sy - len + 1; rw = 4; rh = len; }
   const horiz = dx !== 0;
-  S.piers.push({ x: rx, y: ry, w: rw, h: rh });
-  pierDecal(S, rx, ry, rw, rh, horiz);
+  const pid = S.I.id + ':pier';
+  S.piers.push({ x: rx, y: ry, w: rw, h: rh, id: pid });
+  pierDecal(S, rx, ry, rw, rh, horiz, pid);
   let tw = 0;
   const endX = sx + dx * (len - 1), endY = sy + dy * (len - 1);
   if (len > 13) {
     let tx, ty, th;
     if (horiz) { tw = 3; th = 12; tx = endX - (dx > 0 ? 2 : 0); ty = endY - 6; }
     else { tw = 12; th = 3; tx = endX - 5; ty = endY - (dy > 0 ? 2 : 0); }
-    S.piers.push({ x: tx, y: ty, w: tw, h: th });
-    pierDecal(S, tx, ty, tw, th, !horiz);
+    S.piers.push({ x: tx, y: ty, w: tw, h: th, id: pid });
+    pierDecal(S, tx, ty, tw, th, !horiz, pid);
   }
-  S.dyn.lamps.push({ x: endX + (horiz ? 0.5 : 1.5), y: endY + (horiz ? -0.5 : 0.5), small: true, seed: R() * 6 });
+  // a short jetty is a "pier" (tug food); one with a T-head is a "dock" (ship food)
+  S.pierInfo.push({ id: pid, kind: tw ? 'dock' : 'pier', fit: len + (tw ? 6 : 0), mass: 4 * len + (tw ? 36 : 0), rects: S.piers.filter(p => p.id === pid) });
+  S.dyn.lamps.push({ x: endX + (horiz ? 0.5 : 1.5), y: endY + (horiz ? -0.5 : 0.5), small: true, seed: R() * 6, id: pid });
   // moored boats along the pier
   const nb = 1 + ((R() * 3) | 0);
   for (let i = 0; i < nb; i++) {
@@ -367,12 +371,12 @@ function genHarbour(S, city) {
     const bx = sx + dx * t + (horiz ? 0.5 : side * 6 + 1.5);
     const by = sy + dy * t + (horiz ? side * 6 + 1.5 : 0.5);
     if (fieldPoint(bx, by) > -0.03) continue;
-    S.dyn.boats.push({ x: bx, y: by, a: Math.atan2(dy, dx) + (R() < 0.5 ? Math.PI : 0), kind: R() < 0.6 ? 'motor' : 'sail', v: (R() * 3) | 0, seed: R() * 6 });
+    S.dyn.boats.push({ x: bx, y: by, a: Math.atan2(dy, dx) + (R() < 0.5 ? Math.PI : 0), kind: R() < 0.6 ? 'motor' : 'sail', v: (R() * 3) | 0, seed: R() * 6, id: S.I.id + ':m' + i });
   }
   // channel buoys
   for (const side of [-1, 1]) {
     const bx = endX + dx * 6 + (horiz ? 0.5 : side * 9 + 1), by = endY + dy * 6 + (horiz ? side * 9 + 1 : 0.5);
-    if (fieldPoint(bx, by) < -0.05) S.dyn.buoys.push({ x: bx, y: by, red: side < 0, seed: R() * 6 });
+    if (fieldPoint(bx, by) < -0.05) S.dyn.buoys.push({ x: bx, y: by, red: side < 0, seed: R() * 6, id: S.I.id + ':u' + side });
   }
   // harbour dressing: containers + crane on the quay
   const qx = ccx + dx * (L - 7), qy = ccy + dy * (L - 7);
@@ -495,7 +499,29 @@ function genRocks(S) {
     if (!S.free(x - 3, y - 3, 7, 5, 0.5, 0.9)) continue;
     S.mark(x - 3, y - 3, 7, 5);
     placeTree(S, pick(R, ROCKS), x, y);
+    S.objs[S.objs.length - 1].capt = { kind: 'rock', id: S.I.id + ':r' + tries, x: S.x0 + x + 0.5, y: S.y0 + y - 0.6, r: 1.8, fit: 4, mass: 10 };
     if (tries > n * 6) break;
+  }
+}
+
+// Rocks standing in the shallows: obstacles for the raft, food for the tug.
+function genSeaRocks(S) {
+  const { W, H, R, I } = S;
+  const want = I.kind === 'main' ? 2 + ((R() * 4) | 0) : (R() * 2.5) | 0;
+  const placed = [];
+  for (let tries = 0; tries < 80 && placed.length < want; tries++) {
+    const x = 3 + R() * (W - 6), y = 3 + R() * (H - 6);
+    const cd = S.cd(x, y);
+    if (cd > -1.8 || cd < -7) continue;
+    const r = I.kind === 'main' ? 1 + R() * 1.3 : 0.8 + R() * 0.8;
+    const wx = S.x0 + x, wy = S.y0 + y;
+    if (fieldPoint(wx, wy) > -0.05) continue;
+    if (placed.some(([px, py]) => Math.hypot(px - x, py - y) < 7)) continue;
+    if (S.piers.some(p => wx > p.x - r - 3 && wx < p.x + p.w + r + 3 && wy > p.y - r - 3 && wy < p.y + p.h + r + 3)) continue;
+    placed.push([x, y]);
+    const seed = (R() * 1e6) | 0;
+    S.obj(y + r * 0.4, x - r * 1.4 - 1, y - r * 1.8 - 1, r * 2.8 + 2, r * 2.4 + 2, P => paintSeaRock(P, x, y, r, seed));
+    S.objs[S.objs.length - 1].capt = { kind: 'rock', id: I.id + ':s' + tries, x: wx, y: wy, r, fit: 2 * r + 0.6, mass: r * r * 4 + 3, sea: true };
   }
 }
 

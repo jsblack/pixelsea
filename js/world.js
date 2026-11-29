@@ -298,6 +298,7 @@ function genChunk(R, kx, ky) {
     const C = ensureContent(I);
     for (const d of C.decals) {
       if (d.x1 < wx0 || d.x0 > wx1 || d.y1 < wy0 || d.y0 > wy1) continue;
+      if (d.id && GONE.has(d.id)) continue;
       const i0 = Math.max(0, Math.ceil(d.x0 * R - 0.5) - ax0), i1 = Math.min(CS, Math.ceil(d.x1 * R - 0.5) - ax0);
       const j0 = Math.max(0, Math.ceil(d.y0 * R - 0.5) - ay0), j1 = Math.min(CS, Math.ceil(d.y1 * R - 0.5) - ay0);
       for (let j = j0; j < j1; j++) {
@@ -349,6 +350,14 @@ function genChunk(R, kx, ky) {
 }
 
 const T_DECK = 11; // decal over water (piers): not sailable, no surf
+
+// Forget cached chunks overlapping a world rect (e.g. after a pier is eaten).
+function invalidateChunks(x0, y0, x1, y1) {
+  for (const [k, c] of chunks) {
+    const R = c.R, cx0 = c.kx * CS / R, cy0 = c.ky * CS / R, cx1 = cx0 + CS / R, cy1 = cy0 + CS / R;
+    if (cx1 > x0 && cx0 < x1 && cy1 > y0 && cy0 < y1) chunks.delete(k);
+  }
+}
 
 // Terrain class at a world point (uses cached chunks at the render zoom when available).
 function terrainAt(x, y) {

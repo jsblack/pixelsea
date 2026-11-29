@@ -505,6 +505,24 @@ function paintRock(P, t, x, y) {
   P.outline(P_OUT);
 }
 
+// A rock out in the water, wet at the base, with a collar of foam.
+function paintSeaRock(P, x, y, r, seed) {
+  const R = P.R, hi = R >= 3;
+  const F1 = pk('#e8fbff'), F2 = pk('#a6e6ef');
+  P.ellipse(x, y, r * 1.35, r * 0.7, (nx, ny, ax, ay) => (nx * nx + ny * ny > 0.6 || hash01(ax, ay, seed) < 0.3) ? F1 : F2, P.s);
+  const L = pk('#c3baad'), B = pk('#968e84'), D = pk('#6f6862'), DD = pk('#4f4946'), WET = pk('#3f3b44');
+  const cy = y - r * 0.55;
+  P.ellipse(x, cy, r, r * 1.05, (nx, ny, ax, ay) => {
+    if (ny > 0.62) return WET;
+    if (!hi) return (nx + ny < -0.4) ? L : (nx > 0.1 && ny > 0.1) ? D : B;
+    const sector = Math.floor((Math.atan2(ny, nx) + Math.PI) / (Math.PI * 2) * 6 + (seed % 6)) % 6;
+    let l = -(nx + ny * 1.2) * 0.6 + [0.2, -0.1, 0.1, -0.25, 0, 0.15][sector] + (hash01(ax, ay, seed) - 0.5) * 0.25;
+    if (Math.hypot(nx, ny) < 0.35) l += 0.2;
+    return l > 0.45 ? L : l > -0.05 ? B : l > -0.5 ? D : DD;
+  });
+  P.outline(P_OUT);
+}
+
 function paintTree(P, t, x, y) {
   switch (t.kind) {
     case 'round': return paintRoundTree(P, t, x, y);

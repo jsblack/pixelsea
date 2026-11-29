@@ -1,0 +1,311 @@
+'use strict';
+// ---------------------------------------------------------------------------
+// Katamari-style growth. Sail into things you are allowed to eat and that are
+// not too big for you: they are absorbed and you grow. Grow enough and you
+// evolve into the next boat, which can eat bigger things.
+//
+//   raft  - derelict ship parts floating at sea
+//   tug   - + rocks, short piers, rafts and canoes
+//   ship  - + sailboats, motorboats, moored boats, buoys and docks
+// ---------------------------------------------------------------------------
+
+const STAGES = [
+  { def: 'raft', len0: 2.3, evolveAt: 4.6 },
+  { def: 'tug', len0: 8, evolveAt: 20 },
+  { def: 'ship', len0: 24, evolveAt: Infinity, maxLen: 45 },
+];
+// first stage that can eat each kind of thing
+const EAT_STAGE = { part: 0, rock: 1, pier: 1, raft: 1, canoe: 1, buoy: 2, dock: 2, moored: 2, sail: 2, motor: 2 };
+const GROW_K = 1.35;      // length^2 gained per unit of eaten mass
+const FIT_SLACK = 1.15;   // you can eat things up to this many times your length
+
+const GONE = new Set();   // ids of eaten world things (piers, rocks, buoys, parts...)
+const absorbing = [];     // eaten things flying into the boat
+
+function canEat(kind, fit) {
+  return EAT_STAGE[kind] <= boat.stage && fit <= boat.lenTarget * FIT_SLACK;
+}
+
+function setStage(i, len) {
+  boat.stage = i;
+  boat.len = boat.lenTarget = len || STAGES[i].len0;
+  boat.cls = makeClass();
+}
+
+function grow(mass) {
+  const S = STAGES[boat.stage];
+  boat.lenTarget = Math.min(S.maxLen || Infinity, Math.sqrt(boat.lenTarget * boat.lenTarget + GROW_K * mass));
+  boat.flash = 0.12;
+  if (boat.lenTarget >= S.evolveAt && boat.stage < STAGES.length - 1) evolve();
+}
+
+function evolve() {
+  setStage(boat.stage + 1);
+  if (hullHits(boat.x, boat.y, boat.a)) [boat.x, boat.y] = findWater(boat.x, boat.y, -0.05);
+  const L = boat.cls.len;
+  sparkle(boat.x, boat.y, 40, L * 0.9, L * 1.6);
+  splash(boat.x, boat.y, 14, L);
+  boat.flash = 0.6;
+}
+
+// Growth toward the next evolution, 0..1 (by area, matching how you grow).
+function growthProgress() {
+  const S = STAGES[boat.stage], top = isFinite(S.evolveAt) ? S.evolveAt : S.maxLen;
+  return clamp((boat.lenTarget ** 2 - S.len0 ** 2) / (top ** 2 - S.len0 ** 2), 0, 1);
+}
+
+// Sprite + pixel offset from the eaten thing's world point, at zoom RZ.
+function relSpr(cv, ox, oy) { return { cv, x: ox, y: oy }; }
+function boatRel(s) { return relSpr(s.cv, -s.ax, -s.ay); }
+function objRel(spr, wx, wy) { return relSpr(spr.cv, spr.x - wx * RZ, spr.y - wy * RZ); }
+
+// Something gets eaten: remember it, fly its sprite into the boat, grow.
+function absorb(id, x, y, mass, spr, quiet) {
+  if (id) GONE.add(id);
+  if (spr) absorbing.push({ spr, x, y, t: 0, R: RZ });
+  if (!quiet) sparkle(x, y, 6, boat.cls.len * 0.2, boat.cls.len * 0.8);
+  grow(mass);
+}
+
+// Parts are too small to see (or bother with) once you are zoomed far out.
+const PARTS_MIN_ZOOM = 2;
+
+// ---- derelict ship parts ---------------------------------------------------------
+const PART_TYPES = [
+  { t: 'plank', fit: 1.3, mass: 0.42, w: 6 },
+  { t: 'barrel', fit: 0.9, mass: 0.5, w: 4 },
+  { t: 'crate', fit: 0.85, mass: 0.6, w: 4 },
+  { t: 'ring', fit: 0.75, mass: 0.35, w: 3 },
+  { t: 'spar', fit: 1.7, mass: 0.4, w: 3 },
+  { t: 'wheel', fit: 0.95, mass: 0.45, w: 2 },
+  { t: 'oar', fit: 1.5, mass: 0.28, w: 2 },
+  { t: 'bottle', fit: 0.45, mass: 0.12, w: 2 },
+];
+const PART_W = PART_TYPES.reduce((a, p) => a + p.w, 0);
+const PART_CELL = 20, WRECK_CELL = 150;
+const partCells = new Map();
+
+function makePart(id, x, y, h) {
+  if (fieldPoint(x, y) > -0.08) return null;
+  let r = h * PART_W, T = PART_TYPES[0];
+  for (const p of PART_TYPES) { if (r < p.w) { T = p; break; } r -= p.w; }
+  return { id, x, y, t: T.t, fit: T.fit, mass: T.mass, ang: (hash01(x * 7 | 0, y * 7 | 0, 210) * 8) | 0, seed: hash01(x | 0, y | 0, 211) * 6 };
+}
+
+// Lone pieces scattered on a fine grid, plus wreck fields of 6-12 pieces.
+function partsInCell(kind, cx, cy) {
+  const key = kind + cx + ',' + cy;
+  let c = partCells.get(key);
+  if (c) return c;
+  c = [];
+  if (kind === 'p') {
+    if (hash01(cx, cy, 201) < 0.38) {
+      const p = makePart('p' + cx + ',' + cy, (cx + 0.1 + hash01(cx, cy, 202) * 0.8) * PART_CELL, (cy + 0.1 + hash01(cx, cy, 203) * 0.8) * PART_CELL, hash01(cx, cy, 204));
+      if (p) c.push(p);
+    }
+  } else if (hash01(cx, cy, 221) < 0.35) {
+    const wx = (cx + 0.2 + hash01(cx, cy, 222) * 0.6) * WRECK_CELL, wy = (cy + 0.2 + hash01(cx, cy, 223) * 0.6) * WRECK_CELL;
+    const n = 6 + ((hash01(cx, cy, 224) * 7) | 0);
+    for (let k = 0; k < n; k++) {
+      const a = hash01(cx * 31 + k, cy, 225) * Math.PI * 2, d = 2 + hash01(cx, cy * 31 + k, 226) * 12;
+      const p = makePart('w' + cx + ',' + cy + ',' + k, wx + Math.cos(a) * d, wy + Math.sin(a) * d, hash01(cx + k, cy - k, 227));
+      if (p) c.push(p);
+    }
+  }
+  partCells.set(key, c);
+  if (partCells.size > 4000) partCells.clear();
+  return c;
+}
+
+function partsInRect(x0, y0, x1, y1, out = []) {
+  for (let cy = Math.floor(y0 / PART_CELL); cy <= Math.floor(y1 / PART_CELL); cy++)
+    for (let cx = Math.floor(x0 / PART_CELL); cx <= Math.floor(x1 / PART_CELL); cx++)
+      for (const p of partsInCell('p', cx, cy)) if (!GONE.has(p.id) && p.x >= x0 && p.x < x1 && p.y >= y0 && p.y < y1) out.push(p);
+  for (let cy = Math.floor((y0 - 16) / WRECK_CELL); cy <= Math.floor((y1 + 16) / WRECK_CELL); cy++)
+    for (let cx = Math.floor((x0 - 16) / WRECK_CELL); cx <= Math.floor((x1 + 16) / WRECK_CELL); cx++)
+      for (const p of partsInCell('w', cx, cy)) if (!GONE.has(p.id) && p.x >= x0 && p.x < x1 && p.y >= y0 && p.y < y1) out.push(p);
+  return out;
+}
+
+// Part sprites: painted in world units around the origin, cached per zoom.
+const _partSpr = new Map();
+function partSprite(t, ang, R) {
+  const key = t + ang + ':' + R;
+  let s = _partSpr.get(key);
+  if (s) return s;
+  const P = new Painter(R, -1.2, -1.2, 1.2, 1.2);
+  const hi = R >= 3, a = (ang / 8) * Math.PI, ca = Math.cos(a), sa = Math.sin(a);
+  const rot = (u, v) => [u * ca - v * sa, u * sa + v * ca];
+  const box = (u0, v0, u1, v1) => [rot(u0, v0), rot(u1, v0), rot(u1, v1), rot(u0, v1)];
+  const W = SS('#b98d5a'), WL = SS('#d4b07c'), RED = SS('#e0473f'), WHITE = SS('#f7f2e8');
+  // a faint ripple where it sits in the water
+  P.ellipse(0, 0.1, 0.75, 0.42, pk('#cfeefa', 70), P.s);
+  const shade = (lx, ly, S) => (lx * ca + ly * sa < 0) === (sa > 0) ? S.base : S.l1;
+  switch (t) {
+    case 'plank':
+      P.poly(box(-0.62, -0.15, 0.62, 0.15), (lx, ly, ax, ay) => {
+        const along = lx * ca + ly * sa, across = -lx * sa + ly * ca;
+        if (hi && Math.abs(across) < 0.04) return W.d1;
+        return across < 0 ? WL.base : WL.d1;
+      });
+      if (hi) P.poly(box(0.5, -0.15, 0.65, 0.02), W.d2);
+      break;
+    case 'barrel':
+      P.poly(box(-0.42, -0.26, 0.42, 0.26), (lx, ly) => {
+        const along = lx * ca + ly * sa, across = -lx * sa + ly * ca;
+        if (Math.abs(Math.abs(along) - 0.24) < 0.06) return pk('#5a5470');
+        return across < -0.08 ? SS('#b0703f').l1 : across > 0.12 ? SS('#b0703f').d1 : SS('#b0703f').base;
+      });
+      break;
+    case 'crate':
+      P.poly(box(-0.34, -0.34, 0.34, 0.34), (lx, ly) => {
+        const u = lx * ca + ly * sa, v = -lx * sa + ly * ca;
+        if (Math.abs(u) > 0.27 || Math.abs(v) > 0.27) return W.d1;
+        if (hi && (Math.abs(u - v) < 0.06 || Math.abs(u + v) < 0.06)) return W.d1;
+        return W.base;
+      });
+      break;
+    case 'ring':
+      P.ellipse(0, 0, 0.37, 0.37, (nx, ny) => {
+        if (nx * nx + ny * ny < 0.28) return 0;
+        return (Math.floor((Math.atan2(ny, nx) + Math.PI) / (Math.PI / 2)) & 1) ? RED.base : WHITE.base;
+      });
+      break;
+    case 'spar': {
+      const [x0, y0] = rot(-0.85, 0), [x1, y1] = rot(0.85, 0);
+      P.line(x0, y0, x1, y1, 0.17, SS('#8a5a3a').base);
+      const [c0, c1, c2] = [rot(-0.3, 0.05), rot(0.35, 0.05), rot(0.05, 0.45)];
+      P.poly([c0, c1, c2], WHITE.d1);
+      break;
+    }
+    case 'wheel':
+      for (let k = 0; k < 8; k++) {
+        const b = (k / 8) * Math.PI * 2 + a;
+        P.line(0, 0, Math.cos(b) * 0.48, Math.sin(b) * 0.48, 0.07, W.d2);
+      }
+      P.ellipse(0, 0, 0.36, 0.36, (nx, ny) => nx * nx + ny * ny > 0.62 ? W.base : 0);
+      P.ellipse(0, 0, 0.09, 0.09, W.d2);
+      break;
+    case 'oar': {
+      const [x0, y0] = rot(-0.72, 0), [x1, y1] = rot(0.3, 0);
+      P.line(x0, y0, x1, y1, 0.09, WL.base);
+      P.poly(box(0.25, -0.12, 0.75, 0.12), WL.l1);
+      break;
+    }
+    default: { // a bottle with a note inside
+      P.poly(box(-0.18, -0.07, 0.16, 0.07), (lx, ly) => (-lx * sa + ly * ca) < 0 ? pk('#8fd0a8') : pk('#5fa47c'));
+      P.poly(box(0.16, -0.035, 0.24, 0.035), pk('#b98d5a'));
+      if (hi) P.poly(box(-0.1, -0.03, 0.08, 0.03), pk('#f7f2e8'));
+    }
+  }
+  P.outline(P_OUT);
+  s = P.sprite();
+  _partSpr.set(key, s);
+  if (_partSpr.size > 600) _partSpr.clear();
+  return s;
+}
+
+function drawPart(p, ox, oy, R) {
+  const s = partSprite(p.t, p.ang, R);
+  const bob = Math.sin(T * 2 + p.seed) > 0.4 ? -1 : 0;
+  G.drawImage(s.cv, Math.round(p.x * R) - ox + s.x, Math.round(p.y * R) - oy + s.y + bob);
+}
+
+// ---- eating -----------------------------------------------------------------------
+function tryCaptures() {
+  const C = boat.cls;
+  const [ax, ay, bx, by, rb] = hullCapsule();
+  const reach = rb * 1.08 + C.len * 0.04;
+  const near = (x, y, r) => segDist2(x, y, ax, ay, bx, by) < (reach + r) * (reach + r);
+  const pad = C.len + 3;
+  // floating parts
+  for (const p of partsInRect(boat.x - pad, boat.y - pad, boat.x + pad, boat.y + pad)) {
+    if (!near(p.x, p.y, p.fit * 0.45) || !canEat('part', p.fit)) continue;
+    if (RZ < PARTS_MIN_ZOOM) absorb(p.id, p.x, p.y, p.mass, null, true);
+    else absorb(p.id, p.x, p.y, p.mass, partSprite(p.t, p.ang, RZ));
+  }
+  // island things
+  for (const I of visIslands) {
+    const Ct = I.content;
+    if (!Ct) continue;
+    for (const o of Ct.objs) {
+      const c = o.capt;
+      if (!c || GONE.has(c.id) || !near(c.x, c.y, c.r) || !canEat(c.kind, c.fit)) continue;
+      absorb(c.id, c.x, c.y, c.mass, objRel(objSprite(Ct, o, RZ), c.x, c.y));
+    }
+    for (const b of Ct.dyn.buoys) {
+      if (GONE.has(b.id) || !near(b.x, b.y - 0.3, 0.6) || !canEat('buoy', 1.6)) continue;
+      absorb(b.id, b.x, b.y, 6, relSpr(buoySprite(RZ, b.red).cv, buoySprite(RZ, b.red).x, buoySprite(RZ, b.red).y));
+    }
+    for (const b of Ct.dyn.boats) {
+      if (GONE.has(b.id) || !canEat('moored', 12)) continue;
+      const ca = Math.cos(b.a), sa = Math.sin(b.a);
+      if (segDist2(b.x, b.y, ax, ay, bx, by) > (reach + 9) ** 2) continue;
+      const [px, py, qx, qy] = closestSegSeg(ax, ay, bx, by, b.x - ca * 3.8, b.y - sa * 3.8, b.x + ca * 3.8, b.y + sa * 3.8);
+      if (Math.hypot(px - qx, py - qy) > reach + 2.7) continue;
+      const def = BOAT_DEFS[(b.kind === 'sail' ? 'sail' : 'motor') + b.v];
+      absorb(b.id, b.x, b.y, 60, boatRel(boatSprite(def, RZ, dirIndex(b.a))));
+    }
+    for (const pi of Ct.pierInfo) {
+      if (GONE.has(pi.id) || !canEat(pi.kind, pi.fit)) continue;
+      let hit = false;
+      for (const r of pi.rects) {
+        for (let k = 0; k <= 4 && !hit; k++) {
+          const sx = ax + (bx - ax) * k / 4, sy = ay + (by - ay) * k / 4;
+          const dx = Math.max(r.x - sx, 0, sx - (r.x + r.w)), dy = Math.max(r.y - sy, 0, sy - (r.y + r.h));
+          if (dx * dx + dy * dy < reach * reach) hit = true;
+        }
+      }
+      if (!hit) continue;
+      // the pier comes apart plank by plank
+      for (const r of pi.rects) {
+        const n = Math.max(2, Math.round((r.w + r.h) / 3));
+        for (let k = 0; k < n; k++) {
+          const x = r.x + r.w * (r.w > r.h ? (k + 0.5) / n : 0.5), y = r.y + r.h * (r.w > r.h ? 0.5 : (k + 0.5) / n);
+          absorbing.push({ spr: partSprite('plank', (k * 3) % 8, RZ), x, y, t: -k * 0.04, R: RZ });
+        }
+        invalidateChunks(r.x - 2, r.y - 2, r.x + r.w + 2, r.y + r.h + 3);
+      }
+      absorb(pi.id, pi.rects[0].x, pi.rects[0].y, pi.mass, null);
+    }
+  }
+  // NPC craft
+  for (let i = npcs.length - 1; i >= 0; i--) {
+    const n = npcs[i];
+    if (!canEat(n.kind, n.len)) continue;
+    const [cx, cy, dx, dy] = npcSegment(n);
+    const [px, py, qx, qy] = closestSegSeg(ax, ay, bx, by, cx, cy, dx, dy);
+    if (Math.hypot(px - qx, py - qy) > reach + n.beam * 0.48) continue;
+    npcs.splice(i, 1);
+    absorb(null, n.x, n.y, n.mass, boatRel(boatSprite(n.def, RZ, dirIndex(n.a))));
+  }
+}
+
+function updateAbsorbing(dt) {
+  for (let i = absorbing.length - 1; i >= 0; i--) {
+    absorbing[i].t += dt / 0.4;
+    if (absorbing[i].t >= 1) absorbing.splice(i, 1);
+  }
+}
+
+function drawAbsorbing(ox, oy, R) {
+  for (const a of absorbing) {
+    if (a.t < 0) continue;
+    const e = a.t * a.t;
+    const x = a.x + (boat.x - a.x) * e, y = a.y + (boat.y - a.y) * e - Math.sin(a.t * Math.PI) * boat.cls.len * 0.3;
+    G.globalAlpha = 1 - a.t * 0.6;
+    const sc = R / a.R;
+    if (a.spr.cv.width) G.drawImage(a.spr.cv, Math.round(x * R) - ox + Math.round(a.spr.x * sc), Math.round(y * R) - oy + Math.round(a.spr.y * sc), Math.round(a.spr.cv.width * sc), Math.round(a.spr.cv.height * sc));
+  }
+  G.globalAlpha = 1;
+}
+
+// One pixel tall along the bottom edge: how close you are to evolving.
+function drawGrowthBar() {
+  const dpr = window.devicePixelRatio || 1;
+  const visW = (innerWidth * dpr) / SCALE, row = Math.floor((innerHeight * dpr) / SCALE) - 1;
+  const w = Math.round(visW * growthProgress());
+  if (w <= 0) return;
+  ctx.fillStyle = boat.flash > 0 ? '#ffffff' : '#ffd86a';
+  ctx.fillRect(0, row, w, 1);
+}
