@@ -5,6 +5,7 @@
 //   Shift+D  stats panel: stage, progress to the next evolution, run time, fps
 //   H        hitboxes: hull, eat reach, obstacles, piers, and everything that
 //            can (cyan) or can't (red) be eaten right now
+//   Shift+C  jump to the nearest port city on a continent
 // (Plain D steers, hence Shift+D.)
 // ---------------------------------------------------------------------------
 
@@ -12,7 +13,7 @@ const DEV = {
   enabled: true,
   panel: false, hit: false, el: null,
   last: 0, frames: 0, acc: 0, fps: 0, worst: 0, worstWin: 0,
-  stage: -1, stageT0: 0,
+  stage: -1, stageT0: 0, coast: null, coastT: -9,
 };
 
 addEventListener('keydown', e => {
@@ -25,6 +26,9 @@ addEventListener('keydown', e => {
   } else if (e.code === 'KeyH' && !e.shiftKey) {
     DEV.hit = !DEV.hit;
     devPanel();
+  } else if (e.code === 'KeyC' && e.shiftKey) {
+    devJumpToCity();
+    DEV.coastT = -9;
   }
 }, true);
 
@@ -54,7 +58,60 @@ function devPanel() {
     `time     ${fmtTime(T)}   this stage ${fmtTime(T - DEV.stageT0)}`,
     `fps      ${Math.round(DEV.fps)}   worst frame ${Math.round(DEV.worst)} ms`,
     `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]`,
+    `coast    ${DEV.coast ? (DEV.coast.r / 1000 * 1.4).toFixed(1) + ' km ' + compass(DEV.coast.a) : 'none within 170 km'}   [Shift+C: jump to a port city]`,
   ].join('\n');
+}
+
+function compass(a) {
+  return ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'][Math.round(((a % (2 * Math.PI)) + 2 * Math.PI) / (Math.PI / 4)) % 8];
+}
+
+// Nearest continent land along 24 rays (coarse; refreshed every couple of seconds).
+function nearestCoast(x, y) {
+  let best = null;
+  const keep = CONT_FINEST;
+  CONT_FINEST = 64;
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+    for (let r = 0; r < 120000 && (!best || r < best.r); r += Math.max(60, r * 0.03)) {
+      if (contDist(x + ca * r, y + sa * r) > 0) { best = { r, a }; break; }
+    }
+  }
+  CONT_FINEST = keep;
+  return best;
+}
+
+// Park the boat in the water off the nearest metro, parallel to the shore.
+function devJumpToCity() {
+  const cx0 = Math.floor(boat.x / CITY.METRO), cy0 = Math.floor(boat.y / CITY.METRO), ms = [];
+  for (let cy = cy0 - 8; cy <= cy0 + 8; cy++) for (let cx = cx0 - 8; cx <= cx0 + 8; cx++) {
+    const m = centreOf(cx, cy, true);
+    if (m) ms.push(m);
+  }
+  ms.sort((a, b) => Math.hypot(a.x - boat.x, a.y - boat.y) - Math.hypot(b.x - boat.x, b.y - boat.y));
+  const keep = CONT_FINEST;
+  CONT_FINEST = 4;
+  for (const m of ms) {
+    let best = null;
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      for (let r = 0; r < 3000 && (!best || r < best.r); r += 25) {
+        if (contDist(m.x + Math.cos(a) * r, m.y + Math.sin(a) * r) < -1) { best = { r, a }; break; }
+      }
+    }
+    if (!best) continue;
+    const ha = best.a + Math.PI / 2;
+    for (let r = best.r; r < best.r + 1200; r += 4) {
+      const x = m.x + Math.cos(best.a) * r, y = m.y + Math.sin(best.a) * r;
+      if (fieldPoint(x, y) < 0 && F_cd < -boat.cls.len * 2 && !hullHits(x, y, ha)) {
+        CONT_FINEST = keep;
+        boat.x = x; boat.y = y; boat.a = ha; boat.vx = boat.vy = 0;
+        cam.x = x; cam.y = y;
+        return;
+      }
+    }
+  }
+  CONT_FINEST = keep;
 }
 
 // Called once per frame from main.js with the rAF timestamp.
@@ -67,6 +124,7 @@ function devTick(now) {
   if (DEV.acc >= 500) {
     DEV.fps = (DEV.frames * 1000) / DEV.acc; DEV.worst = DEV.worstWin;
     DEV.frames = 0; DEV.acc = 0; DEV.worstWin = 0;
+    if (DEV.panel && T - DEV.coastT > 2) { DEV.coast = nearestCoast(boat.x, boat.y); DEV.coastT = T; }
     if (DEV.panel) devPanel();
   }
   if (DEV.hit && !zoomTr && lastView) drawHitboxes();
@@ -130,9 +188,7 @@ function drawHitboxes() {
     for (const I of visIslands) hbWorldCircle(I.cx, I.cy, I.Rmax, col(canEat('island', 2 * I.Rmax * 0.85)));
   }
   // piers / docks (solid unless edible)
-  for (const I of visIslands) {
-    const C = I.content;
-    if (!C) continue;
+  for (const C of visContents) {
     for (const pi of C.pierInfo) {
       if (GONE.has(pi.id)) continue;
       ctx.fillStyle = canEat(pi.kind, pi.fit) ? HB.eat : HB.pier;

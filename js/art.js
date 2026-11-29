@@ -213,6 +213,112 @@ function paintTower(P, b) {
   P.line(cx, apex + 0.3, cx, apex - 1.5, hi ? 0.22 : 0.5, P_OUT);
 }
 
+// ---- city buildings ----------------------------------------------------------------
+const SKY_GLASS = ['#5f8fd0', '#4fa9c4', '#7f9fd8', '#62b0a8', '#8a9cc4', '#6a7fc0'];
+const SKY_STONE = ['#e2d6bf', '#d6c3a1', '#cfd3dc', '#e8dfd2', '#d9b9a4'];
+
+// One box of a tower: roof face, then a curtain wall (glass) or a stone face with windows.
+function skyBox(P, b, x, y, w, d, hgt) {
+  const R = P.R, hi = R >= 3, yw = y + d;
+  const WS = SS(b.wall), RC = SS(mix(b.glass ? '#9aa3b8' : b.wall, '#b8b3c9', 0.5));
+  P.rect(x, y, w, d, (i, j, iw, ih, ax, ay) => {
+    if (i === 0 || j === 0 || i === iw - 1) return RC.l2;
+    if (j === ih - 1) return RC.d2;
+    if (hi && (i === 1 || j === 1)) return RC.d1;
+    return hi && hash01(ax, ay, 35) < 0.1 ? RC.l1 : RC.base;
+  });
+  const shadeW = Math.max(1, Math.round(R * 0.5));
+  const fl = Math.max(2, Math.round(R * 1.25)), col = Math.max(2, Math.round(R * (b.glass ? 1.6 : 1.1)));
+  P.rect(x, yw, w, hgt, (i, j, iw, ih, ax, ay) => {
+    const right = i >= iw - shadeW;
+    if (j === 0) return WS.l2;
+    if (b.glass) {
+      if (j % fl === 0) return right ? WS.d3 : WS.d2;            // floor slabs
+      if (hi && i % col === 0) return right ? WS.d2 : WS.d1;     // mullions
+      const refl = ((ax - ay * 0.6 + (b.seed % 29)) % 19 + 19) % 19 < 3; // sky reflection streak
+      if (right) return refl ? WS.base : WS.d1;
+      return refl ? WS.l2 : (j % fl === 1 && hi ? WS.l1 : WS.base);
+    }
+    if (right) return (j % fl === 0) ? WS.d2 : WS.d1;
+    if (j % fl === 0 || i % col === 0) return WS.base;
+    const lit = hash01(Math.floor(i / col) + (b.seed % 1013), Math.floor(j / fl), 36) < 0.1;
+    return lit ? GLASS_LIT.base : (hi && i % col === 1 && j % fl === 1 ? GLASS.l2 : GLASS.base);
+  });
+}
+
+function paintSkyscraper(P, b) {
+  const R = P.R, hi = R >= 3, px = P.px;
+  const { x, y, w, d, hgt } = b, yb = y + d + hgt;
+  P.shadowRect(x + w, y + d + 1, Math.min(7, 2 + hgt * 0.12), hgt);
+  P.shadowRect(x + 1, yb, w + 2, 1);
+  skyBox(P, b, x, y, w, d, hgt);
+  let top = y, cx = x + w / 2;
+  if (b.tier) {
+    const m = b.tier.m, h2 = b.tier.h;
+    skyBox(P, b, x + m, y + m - h2, w - 2 * m, d - 2 * m, h2);
+    top = y + m - h2;
+  }
+  // rooftop plant room
+  const AC = SS('#d9d6e2');
+  P.rect(cx - 1.5, top + 1, 3, 1.5, (i, j, iw, ih) => j === ih - 1 ? AC.d2 : AC.l1);
+  P.outline(P_OUT);
+  if (b.antenna) {
+    const aw = hi ? Math.max(px, 0.25) : 1;
+    P.rect(cx, top - 6, aw, 6.5, ANT);
+    P.rect(cx - (hi ? 0.1 : 0), top - 6 - (hi ? 0.4 : 1), hi ? 0.45 : 1, hi ? 0.45 : 1, RED);
+  }
+}
+
+function paintWarehouse(P, b) {
+  const R = P.R, hi = R >= 3;
+  const { x, y, w, d, hgt } = b, yw = y + d, yb = yw + hgt;
+  P.shadowRect(x + w, yw + 1, 2, hgt);
+  P.shadowRect(x + 1, yb, w + 2, 1);
+  const RS = SS(b.roof), WS = SS(b.wall), DR = SS('#8a8798');
+  const rib = Math.max(2, Math.round(R * 1.1));
+  P.rect(x, y, w, d, (i, j, iw, ih) => {
+    if (j === ih - 1) return RS.d2;
+    if (i % rib === 0) return RS.d1;
+    if (hi && i % rib === 1) return RS.l2;
+    return j < Math.max(1, ih * 0.25) ? RS.l1 : RS.base;
+  });
+  const shadeW = Math.max(1, Math.round(R * 0.35)), cor = Math.max(2, Math.round(R * 0.4));
+  P.rect(x, yw, w, hgt, (i, j, iw) => {
+    if (i >= iw - shadeW) return WS.d1;
+    if (j === 0) return WS.d2;
+    return hi && i % cor === 0 ? WS.d1 : WS.base;
+  });
+  for (let k = x + 1.5; k + 2.2 < x + w - 0.5; k += 4) {
+    P.rect(k, yb - Math.min(2.4, hgt - 0.6), 2.2, Math.min(2.4, hgt - 0.6), (i, j) => hi && j % Math.max(2, Math.round(R * 0.35)) === 0 ? DR.d1 : DR.base);
+  }
+  P.outline(P_OUT);
+}
+
+// a cylindrical storage tank standing at (cx, by)
+function paintTank(P, cx, by, r, h, col) {
+  const TS = SS(col), ry = r * 0.5;
+  P.shadowEllipse(cx + r * 0.6, by - ry * 0.6, r * 1.05, ry * 0.9);
+  P.rect(cx - r, by - ry - h, 2 * r, h, (i, j, iw) => {
+    const t = i / iw;
+    return t > 0.8 ? TS.d2 : t > 0.55 ? TS.d1 : t < 0.2 ? TS.l1 : TS.base;
+  });
+  P.ellipse(cx, by - ry, r, ry, (nx, ny) => ny < 0 ? 0 : nx > 0.6 ? TS.d2 : nx > 0.1 ? TS.d1 : TS.base);
+  P.ellipse(cx, by - ry - h, r, ry, (nx, ny) => nx * nx + ny * ny > 0.55 ? TS.l1 : TS.l2);
+  P.outline(P_OUT);
+}
+
+// a striped factory smokestack, base at (x, y)
+function paintStack(P, x, y, h) {
+  const R = P.R, band = Math.max(1, Math.round(R * 1.2)), Rd = SS('#d8574a'), Wt = SS('#f2efe8');
+  P.shadowRect(x + 1.4, y - 0.4, 1.5, 0.8);
+  P.rect(x, y - h, 1.4, h, (i, j, iw, ih) => {
+    const red = Math.floor(j / band) % 3 === 0 && j < ih * 0.45;
+    const C = red ? Rd : Wt;
+    return i >= iw - Math.max(1, Math.round(R * 0.35)) ? C.d1 : C.base;
+  });
+  P.outline(P_OUT);
+}
+
 function paintStall(P, sx, sy, col) {
   const A = SS(col), R = P.R, hi = R >= 3, sw = Math.max(1, Math.round(R * 0.5));
   if (hi) { P.rect(sx + 0.1, sy + 1, 0.25, 1.5, WOOD.d2); P.rect(sx + 3.65, sy + 1, 0.25, 1.5, WOOD.d2); }

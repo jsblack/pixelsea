@@ -214,6 +214,7 @@ function drawIslandAir(dyn, ox, oy, R) {
 
 // ---- render ------------------------------------------------------------------------
 let visIslands = [];
+let visContents = []; // island contents plus continent city tiles in view
 
 function render(target, w, h, R) {
   G = target; GW = w; GH = h; RZ = R;
@@ -230,11 +231,12 @@ function render(target, w, h, R) {
 
   const vx0 = ox / R, vy0 = oy / R, vx1 = (ox + w) / R, vy1 = (oy + h) / R;
   visIslands = islandsInRect(vx0 - 4, vy0 - 4, vx1 + 4, vy1 + 4);
+  visContents = visIslands.map(ensureContent);
+  if (continentNear(vx0, vy0, vx1, vy1)) for (const t of tilesInRect(vx0 - 4, vy0 - 4, vx1 + 4, vy1 + 4)) visContents.push(t);
   activePiers = [];
   activeObstacles = [];
   const list = [];
-  for (const I of visIslands) {
-    const C = ensureContent(I);
+  for (const C of visContents) {
     for (const p of livePiers(C)) activePiers.push(p);
     for (const o of obstaclesOf(C)) activeObstacles.push(o);
     for (const o of C.objs) {
@@ -265,7 +267,7 @@ function render(target, w, h, R) {
   drawSkyShadows(ox, oy, R);
   for (const it of list) it.d();
   drawAbsorbing(ox, oy, R);
-  for (const I of visIslands) drawIslandAir(I.content.dyn, ox, oy, R);
+  for (const C of visContents) drawIslandAir(C.dyn, ox, oy, R);
   drawAir(ox, oy, R);
   drawGulls(ox, oy, R);
   drawBalloons();
@@ -358,7 +360,7 @@ function frame(now) {
   }
   drawGrowthBar();
   devTick(now);
-  if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); dropFarContent(); pruneBoatCaches(); }
+  if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); evictTiles(cam.x, cam.y, Math.max(1200, 600 / ZOOM + 600)); dropFarContent(); pruneBoatCaches(); }
   requestAnimationFrame(frame);
 }
 

@@ -33,7 +33,7 @@ function genCell(cx, cy) {
       I.cx = ox + 160; I.cy = oy + 150; I.mtn = null; I.landScale = 0.46;
       setBounds(I);
     }
-    islands.push(I);
+    if (origin || offshore(I)) islands.push(I);
   }
   const nIslets = R() < 0.45 ? 0 : 1 + Math.floor(R() * 3);
   for (let k = 0; k < nIslets; k++) {
@@ -47,10 +47,20 @@ function genCell(cx, cy) {
         const d = Math.hypot(J.cx - x, J.cy - y);
         if (d < J.Rmax + I.Rmax + 10) { ok = false; break; }
       }
-      if (ok) { islands.push(I); break; }
+      if (ok && offshore(I)) { islands.push(I); break; }
     }
   }
   return { cx, cy, islands };
+}
+
+// keep islands well clear of continents (coasts can wander by up to maxDetail)
+function offshore(I) {
+  const b = contBase(I.cx, I.cy);
+  if (b < CONT_REACH) return true;
+  const f = CONT_FINEST; CONT_FINEST = 64;
+  const s = contDist(I.cx, I.cy, b);
+  CONT_FINEST = f;
+  return s < -(I.Rmax + 40) * 2.4; // the coast can be up to ~2.4x closer than s says
 }
 
 function makeIsland(x, y, r, R, kind, id) {
@@ -87,6 +97,7 @@ function setBounds(I) {
 // ---- the field --------------------------------------------------------------
 let F_cd = 0;       // signed distance-to-coast (px, + inland) of last fieldAt call
 let F_isl = null;   // dominating island of last fieldAt call
+let F_cont = false; // last fieldAt point was continent land or shelf
 let islandR = 1;
 
 function islandF(I, x, y) {
@@ -123,17 +134,29 @@ function baseDepth(x, y) {
   return -1.3 + 0.9 * fbm(qx, qy, 999, 5);
 }
 
-function fieldAt(x, y, list) {
+// Chunks pass precomputed continent values: cb = contBase (or -9 for none),
+// cs = contDist, mm = mountainMask.
+function fieldAt(x, y, list, cb, cs, mm) {
+  // continents first: their land always wins
+  const b = cb === undefined ? contBase(x, y) : cb;
+  let cw = -9, s = 0;
+  F_cont = false;
+  if (b >= CONT_REACH) {
+    s = cs === undefined ? contDist(x, y, b) : cs;
+    if (s > 0) { F_cd = s; F_isl = null; F_cont = true; return contLand(x, y, s, mm); }
+    cw = s * CONT.shelf; // continental shelf
+  }
   let best = -9, bestI = null, bestR = 1;
   for (let i = 0; i < list.length; i++) {
     const f = islandF(list[i], x, y);
     if (f > best) { best = f; bestI = list[i]; bestR = islandR; }
   }
-  if (best > -0.45) { // islands dominate near their coasts; skip base noise
+  if (best > -0.45 && best >= cw) { // islands dominate near their coasts; skip base noise
     F_cd = best * bestR; F_isl = bestI;
     return best > 0 ? landHeight(bestI, best, x, y) : best;
   }
-  const base = baseDepth(x, y);
+  const base = cw > -0.45 ? -9 : baseDepth(x, y);
+  if (cw >= best && cw > base) { F_cd = s; F_isl = null; F_cont = true; return cw; }
   if (best > base) {
     F_cd = best * bestR; F_isl = bestI;
     return best;
@@ -173,7 +196,16 @@ function islandsInRect(x0, y0, x1, y1) {
 }
 
 function fieldPoint(x, y) {
-  return fieldAt(x, y, islandsNear(x, y, x, y));
+  CONT_FINEST = Math.max(0.5, 1.6 / RZ);
+  const list = islandsNear(x, y, x, y), h = fieldAt(x, y, list);
+  // continent distances are only roughly to scale: correct by the local slope near the coast
+  if (F_cont && Math.abs(F_cd) < 40) {
+    const s = F_cd, e = 0.5;
+    const gx = contDist(x + e, y) - contDist(x - e, y), gy = contDist(x, y + e) - contDist(x, y - e);
+    F_cd = s / Math.max(0.35, Math.hypot(gx, gy) / (2 * e));
+    F_cont = true;
+  }
+  return h;
 }
 
 // ---- terrain classes --------------------------------------------------------
@@ -226,14 +258,54 @@ function genChunk(R, kx, ky) {
   const wx0 = (ax0 - 1) * inv, wy0 = (ay0 - 1) * inv, wx1 = (ax0 + CS + 1) * inv, wy1 = (ay0 + CS + 1) * inv;
   const list = islandsNear(wx0, wy0, wx1, wy1);
   const Hf = new Float32Array(N * N), CDf = new Float32Array(N * N);
-  const B = new Uint8Array(N * N);
+  const B = new Uint8Array(N * N), CF = new Uint8Array(N * N);
+  // The continent's slow parts (base shape, long coastline octaves, mountain
+  // ranges) are sampled every 8px and interpolated; only short octaves run per pixel.
+  CONT_FINEST = Math.max(0.5, 1.6 / R);
+  const LC = 64 / R; // octaves at least this long go on the grid
+  const GS = 8, GN = Math.ceil(N / GS) + 1, GG = GN * GN;
+  const cg = new Float32Array(GG), cdg = new Float32Array(GG), mg = new Float32Array(GG);
+  let cmax = -9;
+  for (let gj = 0; gj < GN; gj++) for (let gi = 0; gi < GN; gi++) {
+    const x = (ax0 - 1 + gi * GS + 0.5) * inv, y = (ay0 - 1 + gj * GS + 0.5) * inv, g = gj * GN + gi;
+    const v = contBase(x, y);
+    cg[g] = v; cmax = Math.max(cmax, v);
+    if (v >= CONT_REACH - 0.02) { cdg[g] = contDetail(x, y, LC); mg[g] = mountainMask(x, y); }
+  }
+  const noCont = cmax < CONT_REACH - 0.02;
+  const lerp = (A, o, fx, fy) => (A[o] * (1 - fx) + A[o + 1] * fx) * (1 - fy) + (A[o + GN] * (1 - fx) + A[o + GN + 1] * fx) * fy;
+  for (let j = 0; j < N; j++) {
+    const wy = (ay0 - 1 + j + 0.5) * inv, gj = Math.min(GN - 2, (j / GS) | 0), fy = j / GS - gj;
+    for (let i = 0; i < N; i++) {
+      const wx = (ax0 - 1 + i + 0.5) * inv, k = j * N + i;
+      let cb = -9, cs, mm;
+      if (!noCont) {
+        const gi = Math.min(GN - 2, (i / GS) | 0), fx = i / GS - gi, o = gj * GN + gi;
+        cb = lerp(cg, o, fx, fy);
+        if (cb >= CONT_REACH) {
+          const s0 = (cb - CONT.thr) / CONT.G, w = contWeight(s0);
+          cs = w ? s0 + w * (lerp(cdg, o, fx, fy) + contDetail(wx, wy, CONT_FINEST, LC)) : s0;
+          mm = lerp(mg, o, fx, fy);
+        }
+      }
+      Hf[k] = fieldAt(wx, wy, list, cb, cs, mm); CDf[k] = F_cd; CF[k] = F_cont ? 1 : 0;
+    }
+  }
+  // continent distances are only roughly to scale: near the coast, divide by the local slope
+  if (!noCont) {
+    const CD0 = CDf.slice();
+    for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
+      const k = j * N + i;
+      if (!CF[k] || Math.abs(CD0[k]) > 40 || !CF[k - 1] || !CF[k + 1] || !CF[k - N] || !CF[k + N]) continue;
+      const g = Math.hypot(CD0[k + 1] - CD0[k - 1], CD0[k + N] - CD0[k - N]) * 0.5 * R;
+      CDf[k] = CD0[k] / Math.max(0.35, g);
+    }
+  }
   for (let j = 0; j < N; j++) {
     const wy = (ay0 - 1 + j + 0.5) * inv;
     for (let i = 0; i < N; i++) {
-      const wx = (ax0 - 1 + i + 0.5) * inv, k = j * N + i;
-      const h = fieldAt(wx, wy, list);
-      Hf[k] = h; CDf[k] = F_cd;
-      B[k] = classify(h, F_cd, wx, wy);
+      const k = j * N + i;
+      B[k] = classify(Hf[k], CDf[k], (ax0 - 1 + i + 0.5) * inv, wy);
     }
   }
 
@@ -294,10 +366,23 @@ function genChunk(R, kx, ky) {
     base[o] = col;
   }
 
-  // flat island decals (roads, plazas, fields, piers) are part of the ground
+  // continent cities: streets, lawns, paving, fields and forest floor
+  const city = noCont ? null : cityChunkCtx(wx0, wy0, wx1, wy1);
+  if (city) {
+    for (let j = 0; j < CS; j++) for (let i = 0; i < CS; i++) {
+      const o = j * CS + i, b = cls[o];
+      if (b !== 7 && b !== 8) continue;
+      const ax = ax0 + i, ay = ay0 + j;
+      const col = cityGround(city, (ax + 0.5) * inv, (ay + 0.5) * inv, ax, ay, R);
+      if (col) base[o] = col;
+    }
+  }
+
+  // flat decals (roads, plazas, fields, piers) are part of the ground
   const dmask = new Uint8Array(CS * CS);
-  for (const I of islandsInRect(wx0, wy0, wx1, wy1)) {
-    const C = ensureContent(I);
+  const contents = islandsInRect(wx0, wy0, wx1, wy1).map(ensureContent);
+  if (city) for (const t of city.tiles) contents.push(t);
+  for (const C of contents) {
     for (const d of C.decals) {
       if (d.x1 < wx0 || d.x0 > wx1 || d.y1 < wy0 || d.y0 > wy1) continue;
       if (d.id && GONE.has(d.id)) continue;
@@ -315,6 +400,8 @@ function genChunk(R, kx, ky) {
       }
     }
   }
+  // city buildings and trees, stamped back to front
+  if (city) stampCity(city, base, R, ax0, ay0, wx0, wy0, wx1, wy1);
 
   const animated = animI.length > 0;
   const frames = [];

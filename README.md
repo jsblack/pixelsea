@@ -1,6 +1,6 @@
 # Pixel Sea
 
-An endless, procedurally generated pixel-art ocean dotted with island towns.
+An endless, procedurally generated pixel-art ocean dotted with island towns, with whole continents and sprawling port cities further out.
 You start on a barely-floating raft of barrels and boards and grow by absorbing things, Katamari-style. There is no UI apart from a one-pixel progress line.
 
 ## Play
@@ -24,8 +24,9 @@ Every page load rolls a new world. Add `?seed=1234` to the URL to revisit a spec
 
 | Key | Shows |
 | --- | --- |
-| `Shift`+`D` | Stats panel: current stage, % to the next evolution, run time and time in this stage, frame rate (`D` alone steers) |
+| `Shift`+`D` | Stats panel: current stage, % to the next evolution, run time and time in this stage, frame rate, and the distance and direction to the nearest continent coast (`D` alone steers) |
 | `H` | Hitboxes: your hull (green), eat reach (faint green), collision probes (yellow); things you can eat now in cyan, things you can't (or that block you) in red, piers in orange |
+| `Shift`+`C` | Jump to the water off the nearest port city on a continent |
 
 ## Grow
 
@@ -36,7 +37,7 @@ Sail into things to absorb them and grow. Grow enough and you evolve into a bigg
 | Raft | 2.3 units | Derelict ship parts drifting at sea (planks, barrels, crates, life rings, broken spars, ship's wheels, oars, message bottles) and small fish in schools. Tuna and sharks are too big and bump you away. | 4.6 |
 | Tug | 8 | Everything above, plus tuna, sharks, sea and beach rocks, short piers, rafts and canoes | 20 |
 | Small ship | 24 | Everything above, plus sailboats, motorboats, moored boats, the red/green channel buoys, and docks (piers with a T-head) | 45 |
-| Aircraft carrier | 55 | Everything above, plus whole small islands (bigger ones as you grow) and gulls, which it's now tall enough to hit. Airliners and hot-air balloons fly overhead, out of reach. | Grows to 160 (next form not built yet) |
+| Aircraft carrier | 55 | Everything above, plus whole small islands (bigger ones as you grow) and gulls, which it's now tall enough to hit. Airliners and hot-air balloons fly overhead, out of reach. Continents are solid: it can only sail along their coasts, though their piers, moored boats and buoys are fair game. | Grows to 160 (next form not built yet) |
 
 For scale, a house is about 7 units wide. The one-pixel gold line along the bottom of the screen shows how far you are toward evolving, measured by length, and flashes white when you eat something. Eaten things stay gone for the rest of the session, islands included.
 
@@ -55,6 +56,8 @@ Everything is rasterised at the current zoom, never scaled up, so pixels stay th
 ## What's in the water
 
 * **Infinite sea.** The world is split into 320-unit cells, each holding up to one main island plus a few islets. Terrain is a deterministic noise field, so sailing back always shows the same place.
+* **Continents.** About a third of the map is continent, in landmasses roughly 50–150 km across. You start in an ocean basin; the nearest coasts are usually 20–35 km away, so a carrier reaches one within a minute or two of sailing straight. Coasts have beaches, a shallow continental shelf and bays and headlands at every scale. Inland there are rolling hills and long mountain ranges (about a sixth of the land) with snowy peaks.
+* **Sprawling cities.** Metros 4–10 km across and smaller towns sit on one continuous street grid with avenues every eighth street. Density decides each block: glass and stone skyscrapers downtown, apartments, terraces and shops in midtown, houses with lawns in the suburbs, warehouses, storage tanks, smokestacks and container yards in industrial districts, plus parks and fountain plazas. Outside town come patchwork farms with hedgerows and barns, forests (pines in the hills) and meadows, linked by country roads. Port cities line their shores with piers, moored boats and channel buoys.
 * **Nautical chart styling.** Depth bands have thin contour lines, and mountains get topographic contour lines and hillshading.
 * **Towns.** Street grids, plazas with clock towers, fountains and market stalls, gabled houses, flat-roofed apartments with rooftop gear, harbours with piers, cranes, shipping containers, moored boats and channel buoys. Outside town there are lighthouses, windmills, crop fields, palms, pines and rocks.
 * **Life.** Surf rolls into every beach, water glints, chimney and funnel smoke drifts, windmill sails turn, lighthouses blink, sailboats, motorboats, canoes and rafts wander, seagulls circle and clouds drift over with their shadows.
@@ -64,10 +67,12 @@ Everything is rasterised at the current zoom, never scaled up, so pixels stay th
 | File | Role |
 | --- | --- |
 | `js/util.js` | Hashing, noise, RNG, colours, palette and the `Painter`, which rasterises world-unit shapes at any zoom |
-| `js/world.js` | Island cells, the height/depth field, zoom-aware 128px terrain chunks with baked surf frames and ground decals |
-| `js/art.js` | Painters for island objects: buildings, landmarks, harbour gear, trees, rocks, sea rocks |
+| `js/continents.js` | The continent layer: base shape, coastline detail, continental shelf, hills and mountain ranges |
+| `js/world.js` | Island cells, the height/depth field (islands plus continents), zoom-aware 128px terrain chunks with baked surf frames, ground decals and stamped city buildings |
+| `js/art.js` | Painters for buildings (including skyscrapers, warehouses, tanks and smokestacks), landmarks, harbour gear, trees, rocks, sea rocks |
 | `js/sprites.js` | Boats (raft, tug, small ship, aircraft carrier, sailboats, motorboats and canoes as layered 3D hulls at 32 headings), buoys, smoke puffs, gulls, clouds, windmill sails |
 | `js/islands.js` | Per-island layout: city grid, buildings, harbour, fields, trees, plus roads, piers and fields as decals |
+| `js/cities.js` | Continent cities: metros and towns, block zoning, buildings, parks, farms, forests and ports, generated per 256-unit tile. Terrain chunks paint their ground per pixel and stamp the buildings and trees straight into the pixels |
 | `js/entities.js` | Hull handling, physics and collision, NPC craft (sailboats, motorboats, canoes, rafts), wake and smoke particles, gulls |
 | `js/growth.js` | Stages and eating rules, the fade-away rule, derelict ship parts, capturing (including whole islands), growth, evolution, the progress line |
 | `js/fish.js` | Fish schools, tuna and sharks: sprites, swimming, scattering, bumping |

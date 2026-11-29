@@ -1,6 +1,6 @@
 # Pixel Sea gameplan
 
-Status: draft, updated 2026-11-29. Forms 1–4 (raft to aircraft carrier) are built and live.
+Status: draft, updated 2026-11-29. Forms 1–4 (raft to aircraft carrier) are built and live. Milestone 1 (continents with sprawling port cities and mountain ranges) is built.
 
 ## Vision
 
@@ -108,7 +108,7 @@ The one-pixel bar stays for now. Each form should eventually show progress in th
 **A wrapped storybook planet** (decided 2026-11-29). The sea wraps around so that the planet you later see from orbit, and eat, is the same world you sailed on.
 
 - **Shape:** the map is a rectangle wrapped onto a globe. East–west wraps around; north and south end at polar ice, which becomes something to eat later. The circumference is about 6,000 km, much smaller than Earth, so the curve shows sooner and the whole planet fits in the orbit stage.
-- **Layout:** the run starts in an equatorial archipelago, like today. The first continent coastline sits within reach of a full-size carrier, roughly 50–100 km from the start.
+- **Layout:** the run starts in an equatorial archipelago, like today, inside an ocean basin. The nearest continent coasts are usually 20–35 km away, within reach of a carrier.
 - **Continents:** a continent-scale noise layer decides where ocean, archipelago and mainland go. On the mainland, further layers control:
   - city sprawl (suburbs, downtowns, industry, airports, stadiums)
   - farmland and forests
@@ -139,7 +139,11 @@ The one-pixel bar stays for now. Each form should eventually show progress in th
 
 Each milestone is playable and deployed before the next begins.
 
-1. **Continents:** continent layer, sprawling port cities and mountain ranges. The carrier reaches the coast and can't go further.
+1. **Continents** ✅ continent layer, sprawling port cities and mountain ranges. The carrier reaches the coast and can't go further.
+   - Continents cover about a third of the map in landmasses roughly 50–150 km across, with beaches, a continental shelf, hills, and mountain ranges on about a sixth of the land.
+   - Metros (4–10 km across) and towns share one street grid. Zoning by density: downtown towers, midtown, suburbs, industry, parks and plazas, then farms, forests and meadows with country roads. Port cities have piers, moored boats and buoys.
+   - Buildings and trees are painted straight into the terrain. Nothing overhangs the water, so boats still sort correctly. Eating city blocks arrives with the sky ship.
+   - Dev: `Shift`+`C` jumps to the nearest port city, and the `Shift`+`D` panel shows the distance to the nearest coast.
 2. **Sky ship and sky fortress:** flight, altitude bands, hoovering cities, mountain walls, first in-world progress cues.
 3. **Floating land mass and floating continent:** eating mountains, the curve of the earth, hurricanes.
 4. **Orbit:** realm handoff, the globe drawn from the real world, the moon, eating the home planet.
@@ -157,4 +161,6 @@ Each milestone is playable and deployed before the next begins.
 | 2026-11-29 | The one-pixel progress bar stays for now; replace it with in-world cues over time |
 | 2026-11-29 | The world wraps into a finite planet |
 | 2026-11-29 | Target run length: 60 minutes, mostly at human-comprehensible scales |
+| 2026-11-29 | First continent coasts 20–35 km from the start, closer than the 50–100 km first drafted, so a carrier finds one during its stage |
+| 2026-11-29 | City buildings are part of the terrain, not separate objects, so cities several km across stay fast to draw at every zoom |
 | Open | Ending |

@@ -242,9 +242,7 @@ function tryCaptures() {
     absorb(p.id, p.x, p.y, p.mass, partSprite(p.t, p.ang, RZ));
   }
   // island things
-  for (const I of visIslands) {
-    const Ct = I.content;
-    if (!Ct) continue;
+  for (const Ct of visContents) {
     for (const o of Ct.objs) {
       const c = o.capt;
       // beach rocks sit a little way up the sand: give them some extra pull
