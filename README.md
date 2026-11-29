@@ -39,6 +39,8 @@ For scale, a house is about 7 units wide. The one-pixel gold line along the bott
 * **Starting later:** add `?boat=tug`, `?boat=ship` or `?boat=carrier` to the URL to begin at that form.
 * **Tuning:** stage sizes and what each form eats live in `js/growth.js` (`STAGES`, `EAT_STAGE`). Hull handling per form is in `HULLS` in `js/entities.js`.
 
+The roadmap, from the raft to hoovering up galaxies, is in [`docs/GAMEPLAN.md`](docs/GAMEPLAN.md).
+
 ## Zoom
 
 Everything is rasterised at the current zoom, never scaled up, so pixels stay the same size. Zoomed in on the raft, the art gains detail: roof tiles, framed windows, cobbled streets, plank piers, clumped foliage, palm leaflets, crane trusses, barrel hoops.
