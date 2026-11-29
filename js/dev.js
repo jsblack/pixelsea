@@ -6,6 +6,8 @@
 //   H        hitboxes: hull, eat reach, obstacles, piers, and everything that
 //            can (cyan) or can't (red) be eaten right now
 //   Shift+C  jump to the nearest port city on a continent
+//   ] / [    up / down the evolution ladder (each form at its starting size;
+//            ] on the last form grows it to full size)
 // (Plain D steers, hence Shift+D.)
 // ---------------------------------------------------------------------------
 
@@ -29,6 +31,9 @@ addEventListener('keydown', e => {
   } else if (e.code === 'KeyC' && e.shiftKey) {
     devJumpToCity();
     DEV.coastT = -9;
+  } else if (e.code === 'BracketRight' || e.code === 'BracketLeft') {
+    devShiftStage(e.code === 'BracketRight' ? 1 : -1);
+    devPanel();
   }
 }, true);
 
@@ -57,7 +62,7 @@ function devPanel() {
     next ? `evolve   ${pct}% → ${next.def}` : `evolve   ${pct}% → max size (next form not built)`,
     `time     ${fmtTime(T)}   this stage ${fmtTime(T - DEV.stageT0)}`,
     `fps      ${Math.round(DEV.fps)}   worst frame ${Math.round(DEV.worst)} ms`,
-    `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]`,
+    `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]     evolve [ ] down / up`,
     `coast    ${DEV.coast ? (DEV.coast.r / 1000 * 1.4).toFixed(1) + ' km ' + compass(DEV.coast.a) : 'none within 170 km'}   [Shift+C: jump to a port city]`,
   ].join('\n');
 }
@@ -79,6 +84,25 @@ function nearestCoast(x, y) {
   }
   CONT_FINEST = keep;
   return best;
+}
+
+// Jump straight to the previous / next form at its starting size. Past the
+// last form, grow it to full size instead. The camera snaps to the new zoom.
+function devShiftStage(dir) {
+  const i = boat.stage + dir, S = STAGES[boat.stage];
+  if (i >= STAGES.length) {
+    if (!S.maxLen) return;
+    boat.len = boat.lenTarget = S.maxLen;
+    boat.cls = makeClass();
+  } else {
+    setStage(Math.max(0, i));
+  }
+  boat.vx = boat.vy = 0;
+  if (hullHits(boat.x, boat.y, boat.a)) [boat.x, boat.y] = findWater(boat.x, boat.y, -0.05);
+  zoomTo(zoomFor(boat.len), true);
+  const L = boat.cls.len;
+  sparkle(boat.x, boat.y, 24, L * 0.9, L * 1.6);
+  boat.flash = 0.4;
 }
 
 // Park the boat in the water off the nearest metro, parallel to the shore.
