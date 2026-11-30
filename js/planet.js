@@ -170,12 +170,12 @@ function moonGeom(w, h, P) {
 // Called every frame.
 function updateMoon(dt) {
   const S = STAGES[boat.stage];
-  if (MOON.state === 1 && !S.finale) { // already handed over to the next form: let it finish crossing
+  if (MOON.state === 1 && S.finale !== 'moon') { // already handed over to the next form: let it finish crossing
     MOON.t += dt;
     if (MOON.t >= MOON_RISE + MOON_PASS) MOON.state = 2;
     return;
   }
-  if (!S.finale) { MOON.state = 0; MOON.t = 0; return; }
+  if (S.finale !== 'moon') { MOON.state = 0; MOON.t = 0; return; }
   const P = PLANET.P && planetRadius(VW, VH);
   if (!P) return;
   const g = moonGeom(VW, VH, P), prog = growthProgress();
@@ -197,7 +197,7 @@ function updateMoon(dt) {
 
 // Behind the planet: the moon peeking out of the corner (called from planetWarp).
 function moonInSpace(dst, w, h, map) {
-  if (!STAGES[boat.stage].finale || MOON.state === 2 || growthProgress() < 0.75) return;
+  if (STAGES[boat.stage].finale !== 'moon' || MOON.state === 2 || growthProgress() < 0.75) return;
   if (MOON.state === 1 && MOON.t >= MOON_RISE) return;
   const g = moonGeom(w, h, PLANET.P), u = MOON.state === 1 ? MOON.t / MOON_RISE : 0;
   const D = g.P + g.rt * (0.25 + 0.77 * u * u * (3 - 2 * u)); // rising clear of the limb

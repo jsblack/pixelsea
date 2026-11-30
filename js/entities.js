@@ -46,7 +46,13 @@ const HULLS = {
   // the planetoid, in orbit (km): a ball of rock that drifts when it turns
   planetoid: {
     baseLen: 60, beam: 60, speed: 1.1, accel: 0.7, brake: 0.9, rev: 0.4, revMax: 0.3, turn0: 1.6, turn1: 0.6,
-    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: true, alt: 0, deck: 0, drag: 0.3, grip: 1.1,
+    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'orbit', alt: 0, deck: 0, drag: 0.3, grip: 1.1,
+    probes: [],
+  },
+  // the gas giant, in the star system (km): heavier, a little slower to turn
+  giant: {
+    baseLen: 60, beam: 60, speed: 1.05, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
+    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'system', alt: 0, deck: 0, drag: 0.3, grip: 1.0,
     probes: [],
   },
   ship: {
@@ -89,7 +95,7 @@ function makeClass() {
     sternU: H.sternU * s, half: H.half * s, spray: H.spray, fly: !!H.fly,
     alt: (H.alt ?? 0.32) * len,  // flying height (flyers only)
     deck: (H.deck ?? 4) * s,     // height of the deck / top surface above the hull's base
-    space: !!H.space, drag: H.drag, grip: H.grip, // in orbit: drag along the heading and grip across it (low: it drifts)
+    space: H.space || false, drag: H.drag, grip: H.grip, // its realm in space ('orbit', 'system'); drag along the heading and grip across it (low: it drifts)
     smoke: H.smoke && { u: H.smoke.u * s, z: H.smoke.z * s },
     radar: H.radar && { u: H.radar.u * s, z: H.radar.z * s },
     probes: H.probes.map(([u, v]) => [u * s, v * s]),

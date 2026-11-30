@@ -71,7 +71,13 @@ function devPanel() {
     `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]     evolve [ ] down / up`,
     `coast    ${DEV.coast ? (DEV.coast.r / 1000 * 1.4).toFixed(1) + ' km ' + compass(DEV.coast.a) : 'none within 170 km'}   [Shift+C: jump to a port city]`,
   ];
-  if (boat.cls.space) { // in orbit: what is left of the planet
+  if (boat.cls.space === 'system') { // the star system: what is left of it
+    lines.pop();
+    const left = k => SYS.bodies.filter(b => b.kind === k && !b.eaten).length;
+    lines.push(`system   ${left('rock')} rocky planets, ${left('moon')} moons, ${left('giant')} giants, ${SYS.belt.n - SYS.belt.gone.reduce((a, g) => a + g, 0)} belt rocks, ${SYS.comets.filter(c => !c.gone).length} comets left   sun ${['blazing', 'going', 'eaten'][SYS.sun.state]}`);
+    lines.push(`         swallows the Sun at ${SUN_PULL} km`);
+  }
+  if (boat.cls.space === 'orbit') { // in orbit: what is left of the planet
     lines.pop();
     const labs = GLOBE.labels.slice(1).filter(L => L.km2 > 400), left = k => labs.filter(L => L.kind === k && !L.eaten).length; // (not counting islets)
     lines.push(`planet   ${left(G_LAND)} of ${labs.filter(L => L.kind === G_LAND).length} continents left, ${left(G_ICE)} ice caps   moon ${['in orbit', 'coming in', 'eaten'][SPACE.moon.state]}   planet ${['whole', 'going', 'eaten'][SPACE.planet.state]}`);

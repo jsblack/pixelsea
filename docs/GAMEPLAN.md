@@ -1,6 +1,6 @@
 # Pixel Sea gameplan
 
-Status: draft, updated 2026-11-30. Forms 1–7 (raft to planetoid) are built. Milestone 1 (continents with sprawling port cities and mountain ranges) is built and live. The sky ship (form 5) is built, and so is the floating island (form 6, built as "milestone 6"), which eats whole cities and mountain ranges and first shows the curve of the planet. The sky fortress was dropped: the sky ship grows straight into the floating island. The floating continent was dropped too: the island hands over to the planetoid (form 7) in orbit, which eats the continents, ice caps and moon and finally the whole planet (taking over the ringed world's role). The run's target is now 70 minutes.
+Status: draft, updated 2026-11-30. Forms 1–8 (raft to gas giant) are built. Milestone 1 (continents with sprawling port cities and mountain ranges) is built and live. The sky ship (form 5) is built, and so is the floating island (form 6, built as "milestone 6"), which eats whole cities and mountain ranges and first shows the curve of the planet. The sky fortress was dropped: the sky ship grows straight into the floating island. The floating continent was dropped too: the island hands over to the planetoid (form 7) in orbit, which eats the continents, ice caps and moon and finally the whole planet (taking over the ringed world's role). The gas giant (form 8) is built: it eats its way through the star system with the Sun as its teaser, and ends by swallowing the Sun, which is what ignites the star (form 9). The run's target is now 70 minutes.
 
 ## Vision
 
@@ -65,8 +65,8 @@ Raising the target from 60 to 70 minutes (2026-11-30) mostly turns the space rea
 
 | # | Form | Size | Eats | Can't yet / wall | Time |
 |---|---|---|---|---|---|
-| 8 | Gas giant | 8,000–150,000 km | Rocky planets and their moons, the asteroid belt, ring systems, other gas giants | The sun | 7 min |
-| 9 | Star (it ignites) | 0.15–2 million km | Comets, the outer planets, the Oort cloud's edge, the sun, a companion star | Other stars | 7 min |
+| 8 | Gas giant ✅ | 300–9,000 km (storybook scale) | The planetoid's debris ring collapses into it, out on the home planet's old orbit. Drifting rocks sized to it, the asteroid belt, comets, the small rocky planets and their moons, a dwarf planet, then the four giants with their moons (a world goes with its moons). At 8,500 km it swallows **the Sun** | **The Sun** fills the sky from the first frame, too big, its heat throwing you back. The giants are walls until they fit | 7 min (about 6–8 by bot) |
+| 9 | Star (it ignites) | From 9,000 km (storybook scale) | Ignites from the eaten Sun. The Oort cloud's comets, rogue planets, a companion star, the planets of the nearest stars | Other stars | 7 min |
 
 ### Realm 5: The Galaxy
 
@@ -91,7 +91,7 @@ The "can't yet" moments are as important as the eating:
 - **Mountains (sky ship, floating island):** the sky ship flies in a height band, and peaks taller than it block it. Ranges split continents into basins, so you hunt for passes and valleys. The floating island tears out whole massifs once they fit, so the big ones stay walls a little longer.
 - **Big cities (sky ship, floating island):** downtowns are walls until a form can swallow the whole metro.
 - **The horizon (late Mainland):** the view curves and the edges fall away, showing there's a whole world below. That leads into orbit.
-- **Overhead teasers:** planes and balloons for the carrier, hurricanes and the moon (peeking out from behind the planet) for the floating island, the sun for the gas giant.
+- **Overhead teasers:** planes and balloons for the carrier, hurricanes and the moon (peeking out from behind the planet) for the floating island, the Sun for the gas giant (it fills the sky from the first frame and is the last thing it eats).
 
 ## Feedback without UI
 
@@ -105,7 +105,8 @@ The one-pixel bar stays for now. Each form should eventually show progress in th
 | Carrier | The deck fills with captured planes and palm trees |
 | Sky ship | You fly higher as you grow; eaten city blocks pile into the hull |
 | Floating island ✅ | Eaten towns, cities (as glass towers) and mountains visibly rebuild on its top |
-| Planetoid ✅ | A debris ring thickens round it |
+| Planetoid ✅ | A debris ring thickens round it, and collapses into the gas giant |
+| Gas giant ✅ | Its own ring thickens and widens; once it swallows the Sun it glows |
 | Later space forms | A debris ring thickens, then collapses into your next form |
 | Black hole and beyond | The glowing disk of matter around you brightens and widens |
 
@@ -177,6 +178,12 @@ Each milestone is playable and deployed before the next begins.
    - Set pieces: at 90 km the moon is pulled out of its orbit and spirals in, shedding chunks (the camera pulls back to watch). At 170 km, once the moon is in, the planet goes: the camera leans in, it swings out from under the planetoid, then spirals in stretched toward it (without turning, so its day side stays lit), its surface streaming off, and the planetoid grows to full size.
    - Tuned with a bot: about 2.5–6 minutes depending on the world (mostly how much small land there is to climb the ladder with); a person steering will be slower.
 5. **Star system:** gas giant, ignition, eating the sun.
+   - Gas giant ✅ (2026-11-30): the planetoid's ring collapses into it in a white flash, and it starts as a 300 km banded giant on the home planet's old orbit (a new realm in km, centred on the Sun), with the Sun up-sun of it, 6,000 km in radius, and the nearest rocky planets close by. The system: three small rocky planets (one with two moonlets), a dwarf planet, a belt of 1,300 rocks between them and the giants, six comets on long ellipses, and four giants (banded, two with storm spots, two ringed) with eight moons between them. Everything orbits (the home planet's year is 4 minutes) and is lit from the Sun, drawn as sprites cached by size and light direction.
+   - The Sun is drawn per pixel: granules, limb darkening, slowly turning sunspots, and a corona dithered thinner outward over a faint wash. It's a wall until the end.
+   - Eating: worlds go whole once they fit, with their moons; belt rocks and comets; and rocks drifting past sized to it (small ones drawn in by gravity, big ones knock it aside), so there's always something to eat between orbits. Too-big worlds knock it aside.
+   - The finale: at 8,500 km the camera pulls back and the Sun is drawn in, stretched toward the giant and drained into it in a storm of plasma; a white flash, and the giant ignites, glowing in a dithered halo, now the light of the system. This is the hook for the star (form 9).
+   - Tuned with a bot: about 6–8 minutes.
+   - Still to do: the star (form 9) and its realm.
 6. **Galaxy:** black hole pull, stars, nebulae, the core.
 7. **Cosmic web and the ending.**
 8. **Polish:** save and continue, audio, phone performance, tuning each form to its time budget (the floating island and the planetoid both run short of their 8 minutes today).
@@ -202,4 +209,5 @@ Each milestone is playable and deployed before the next begins.
 | 2026-11-30 | Form 7 is the planetoid, in orbit: the floating continent is dropped (the island already covers its ground) and the ringed world is folded in (the planetoid ends by eating the planet, its debris ring thick). The moon's pass is the realm handoff |
 | 2026-11-30 | The planet is a 134 km storybook world whose map is the stretch of the world round where the floating island flew; landmasses are eaten whole once they fit, so the planet is a Katamari ladder of its own |
 | 2026-11-30 | Target run length raised to 70 minutes (was 60): the space realms become proper stages (4–7 minutes per form instead of 1–2.5), the floating island and planetoid stretch to about 8 minutes each, and the ending gets 2 minutes; about half the run stays at human scales |
+| 2026-11-30 | The star system is storybook-scale like the planet (the Sun 6,000 km in radius, the gas giant 300–9,000 km), so its bodies stay big on screen. The Sun is the gas giant's teaser and its finale: it swallows the Sun, and that is how the star (form 9) ignites |
 | Open | Ending |

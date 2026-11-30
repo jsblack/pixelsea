@@ -53,9 +53,20 @@ function spaceEnter(wx, wy) {
   zoomTo(zoomFor(boat.len), true);
 }
 
-function spaceLeave() {
+// Leaving orbit: back down to the world (dev keys), or on to the star system.
+function spaceLeave(to) {
   SPACE.on = false;
-  if (SPACE.home) { boat.x = SPACE.home.x; boat.y = SPACE.home.y; cam.x = boat.x; cam.y = boat.y; }
+  if (!to && SPACE.home) { boat.x = SPACE.home.x; boat.y = SPACE.home.y; cam.x = boat.x; cam.y = boat.y; }
+  else SPACE.resume = { x: boat.x, y: boat.y };
+}
+// Back from the star system (dev keys): orbit as it was left.
+function spaceResume() {
+  if (!SPACE.planet) { spaceEnter(boat.x, boat.y); return; }
+  SPACE.on = true;
+  boat.x = SPACE.resume ? SPACE.resume.x : 0; boat.y = SPACE.resume ? SPACE.resume.y : 0; boat.vx = boat.vy = 0;
+  cam.x = boat.x; cam.y = boat.y;
+  if (SPACE.planet.state === 2) SPACE.planet.after = 0;
+  zoomTo(zoomFor(boat.len), true);
 }
 
 // ---- sprites ------------------------------------------------------------------------------
@@ -131,8 +142,9 @@ function drawPlanetoid(cx, cy, R) {
 const DEBRIS_COLS = ['#c9a77a', '#9b938c', '#e6edf8', '#7cc15a', '#8a7f74', '#f0b043'];
 function drawRing(cx, cy, R, front) {
   const n = Math.round(14 + growthProgress() * 150), spread = 0.15 + growthProgress() * 0.5;
+  const p = SPACE.planet, fall = p && p.state === 2 ? clamp(1 - (p.after || 0) / 1.6, 0, 1) : 1; // collapsing at the end
   for (let i = 0; i < n; i++) {
-    const a = hash01(i, 0, 8930) * Math.PI * 2 + T * (0.4 + hash01(i, 1, 8931) * 0.3), rr = R * (1.35 + hash01(i, 2, 8932) * spread * 1.6);
+    const a = hash01(i, 0, 8930) * Math.PI * 2 + T * (0.4 + hash01(i, 1, 8931) * 0.3), rr = R * (1 + (0.35 + hash01(i, 2, 8932) * spread * 1.6) * fall);
     const s = Math.sin(a);
     if ((s > 0) !== front) continue;
     ctx.fillStyle = DEBRIS_COLS[i % DEBRIS_COLS.length];
@@ -146,8 +158,9 @@ function spaceFrame(dt) {
   const lead = 0.55, k = 1 - Math.exp(-dt * 3.2);
   cam.x += (boat.x + boat.vx * lead - cam.x) * k;
   cam.y += (boat.y + boat.vy * lead - cam.y) * k;
-  stepZoom(dt, true);
+  stepZoom(dt, true, SPACE.zoomK);
   updateSpace(dt);
+  if (boat.cls.space !== 'orbit') return; // just left for the star system
   updateMoon(dt); // the moon's pass from the floating island's finale may still be going
   renderSpace();
   drawMoonPass();
@@ -195,6 +208,11 @@ function updateSpace(dt) {
       boat.flash = 1;
       for (let i = 0; i < 80; i++) spaceBit(boat.x + (Math.random() - 0.5) * L * 3, boat.y + (Math.random() - 0.5) * L * 3, rpick(['#3ea7d8', '#66b552', '#e6edf8', '#f1d79e']));
     }
+  }
+  // the planet gone, its debris ring collapses into the planetoid, and it flares into the next form
+  if (p.state === 2) {
+    p.after = (p.after || 0) + dt;
+    if (p.after > 1.8 && STAGES[boat.stage].finale === 'planet' && boat.stage < STAGES.length - 1) { evolve(); return; }
   }
   // ring stations circling in low orbit
   for (const st of S.stations) { st.a += st.w * dt; st.x = p.x + Math.cos(st.a) * st.r * (p.state ? 1 - p.k : 1); st.y = p.y + Math.sin(st.a) * st.r * (p.state ? 1 - p.k : 1); }

@@ -375,8 +375,8 @@ function frame(now) {
   T += dt;
   FRAME++;
   SPRITE_BUDGET = ZOOM > 3 ? 1 : 2;
-  if (boat.cls.space) { // in orbit: its own update and drawing (space.js)
-    spaceFrame(dt);
+  if (boat.cls.space) { // in space: its own update and drawing (orbit: space.js, the star system: system.js)
+    (boat.cls.space === 'system' ? systemFrame : spaceFrame)(dt);
     drawGrowthBar();
     devTick(now);
     requestAnimationFrame(frame);
@@ -427,8 +427,8 @@ function frame(now) {
 
 // Outgrew the view: warm up the next zoom in the background (not needed in
 // orbit), then animate to it.
-function stepZoom(dt, space) {
-  const want = zoomFor(boat.len) * (space ? SPACE.zoomK : 1);
+function stepZoom(dt, space, k = 1) {
+  const want = zoomFor(boat.len) * k;
   if (!zoomTr && want !== ZOOM) {
     if (space || zoomReady(want)) zoomTo(want, false, 1.2);
     else prefetch(want, 8);
