@@ -202,7 +202,9 @@ function zoneRule(cx, cy, sc, hc, dc, minS, maxH, bi, bj) {
 // ---- far zoom: quick per-cell zoning, and what the sky ship has eaten ----------------
 // A cell is one block plus its left and top road bands (SX x SY units).
 const cellKey = (bi, bj) => (bi + 65536) * 131072 + (bj + 65536);
-const EATEN = new Set(); // cellKey of every hoovered cell
+// cellKey of every hoovered cell -> the gouge that tore it up: the sky ship's
+// track at that moment { x, y, dx, dy (heading), hw (half width), per (chevron spacing) }
+const EATEN = new Map();
 const _cellZ = new Map();
 
 // Zone of a cell from point samples at its centre (no tiles needed).
@@ -242,9 +244,23 @@ const ZONE_COL = {
   [Z_IND]: '#b9c3cc', [Z_PARK]: '#5fb24c', [Z_PLAZA]: '#e5d8bb', [Z_DOWN]: '#5f8fd0',
 };
 
+// Carved ground: a V-shaped trench along the ship's track, deepest in the
+// middle, cut across by big chevron gouges pointing the way it was going.
+const DIRT_SH = [0.45, 0.28, 0.13, 0, -0.16, -0.38].map(t => t > 0 ? dark('#a07a52', t) : t < 0 ? light('#a07a52', -t) : '#a07a52');
+const DIRT_PK = DIRT_SH.map(c => pk(c));
+function gougeShade(g, wx, wy) {
+  const rx = wx - g.x, ry = wy - g.y, across = Math.abs(-rx * g.dy + ry * g.dx), q = across / g.hw;
+  let ph = ((wx * g.dx + wy * g.dy + across * 0.9) / g.per) % 1;
+  if (ph < 0) ph += 1;
+  let s = q < 0.3 ? 1 : q < 0.65 ? 2 : 3;
+  if (ph < 0.12) s = Math.min(5, s + 2);        // ridge catching the light
+  else if (ph < 0.26) s = Math.max(0, s - 1);   // the furrow behind it
+  return s;
+}
+
 // Paint a freshly eaten cell into every cached chunk (land pixels only), so
 // nothing has to be regenerated; genChunk paints EATEN cells the same way.
-function patchEatenCell(bi, bj) {
+function patchEatenCell(bi, bj, g) {
   const x0 = bi * CITY.SX, y0 = bj * CITY.SY, x1 = x0 + CITY.SX, y1 = y0 + CITY.SY;
   for (const c of chunks.values()) {
     const R = c.R, ax0 = c.kx * CS, ay0 = c.ky * CS;
@@ -252,20 +268,25 @@ function patchEatenCell(bi, bj) {
     if (i1 <= i0) continue;
     const j0 = Math.max(0, Math.ceil(y0 * R - 0.5) - ay0), j1 = Math.min(CS, Math.ceil(y1 * R - 0.5) - ay0);
     if (j1 <= j0) continue;
-    const runs = [];
+    // runs of same-shade land pixels: [x, y, w, shade]
+    const runs = [], inv = 1 / R;
     for (let j = j0; j < j1; j++) {
-      let s = -1;
+      const wy = (ay0 + j + 0.5) * inv;
+      let s = -1, sh = -1;
       for (let i = i0; i <= i1; i++) {
         const b = i < i1 ? c.cls[j * CS + i] : 0, land = b >= 6 && b <= 8;
-        if (land && s < 0) s = i;
-        else if (!land && s >= 0) { runs.push(s, j, i - s); s = -1; }
+        const shade = land ? gougeShade(g, (ax0 + i + 0.5) * inv, wy) : -1;
+        if (s >= 0 && shade !== sh) { runs.push(s, j, i - s, sh); s = -1; }
+        if (land && s < 0) { s = i; sh = shade; }
       }
     }
     if (!runs.length) continue;
     for (const cv of c.frames) {
-      const g = cv.getContext('2d');
-      g.fillStyle = '#a07a52';
-      for (let r = 0; r < runs.length; r += 3) g.fillRect(runs[r], runs[r + 1], runs[r + 2], 1);
+      const ctx2 = cv.getContext('2d');
+      for (let r = 0; r < runs.length; r += 4) {
+        ctx2.fillStyle = DIRT_SH[runs[r + 3]];
+        ctx2.fillRect(runs[r], runs[r + 1], runs[r + 2], 1);
+      }
     }
   }
 }

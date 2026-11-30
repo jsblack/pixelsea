@@ -331,7 +331,7 @@ function captureCells(ax, ay, bx, by, reach) {
   const x0 = Math.min(ax, bx) - reach, x1 = Math.max(ax, bx) + reach, y0 = Math.min(ay, by) - reach, y1 = Math.max(ay, by) + reach;
   if (!continentNear(x0, y0, x1, y1)) return;
   const r2 = reach * reach;
-  let mass = 0;
+  let mass = 0, g = null;
   for (let bj = Math.floor(y0 / SY); bj <= Math.floor(y1 / SY); bj++) {
     const cy = (bj + 0.5) * SY;
     for (let bi = Math.floor(x0 / SX); bi <= Math.floor(x1 / SX); bi++) {
@@ -341,8 +341,10 @@ function captureCells(ax, ay, bx, by, reach) {
       if (EATEN.has(k)) continue;
       const z = cellZone(bi, bj), E = z && CELL_EAT[z];
       if (!E || EAT_STAGE[E.kind] > boat.stage) continue;
-      EATEN.add(k);
-      patchEatenCell(bi, bj);
+      // everything torn up this frame shares one gouge: the ship's track right now
+      if (!g) g = { x: boat.x, y: boat.y, dx: Math.cos(boat.a), dy: Math.sin(boat.a), hw: reach, per: reach * 0.6 };
+      EATEN.set(k, g);
+      patchEatenCell(bi, bj, g);
       mass += E.mass;
       ripCell(z, cx, cy);
     }
