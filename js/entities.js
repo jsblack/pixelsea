@@ -250,7 +250,7 @@ function updateBoat(dt) {
   boat.alt += ((boat.cls.fly ? boat.len * 0.32 : 0) - boat.alt) * (1 - Math.exp(-dt * 1.1));
   boat.flash = Math.max(0, boat.flash - dt);
   const C = boat.cls;
-  tryCaptures();
+  tryCaptures(dt);
   const { turn, throttle } = controls();
   let fx = Math.cos(boat.a), fy = Math.sin(boat.a);
   let fwd = boat.vx * fx + boat.vy * fy, lat = -boat.vx * fy + boat.vy * fx;

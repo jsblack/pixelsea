@@ -149,6 +149,8 @@ Each milestone is playable and deployed before the next begins.
    - It hoovers every continent cell (one block and its streets) that passes under its hull, leaving bare earth. Mass per cell depends on what was there: midtown is worth most and meadow least, and islands, airliners and balloons are also food.
    - Rock and snow above the flight band are walls. So are downtown blocks, until the sky fortress can eat them.
    - Zoomed far out, cities are drawn per pixel from their zoning and islands lose their buildings, so views several km across stay fast.
+   - Suction (2026-11-30, after playtesting): wider reach. Ripped-up ground throws earth, trees, roofs and walls spiralling up into the ship, with dust bursts and a slight shake while feeding. Over the sea it drinks the water (a swirl of spray and rings drawn in on the surface, plus a little growth), and every island under or near the hull is eaten.
+   - Skylines (2026-11-30, after playtesting): downtowns looked flat zoomed out, so each metro now has a colossal tiered megastructure (1–2 km) and a ring of supertall towers. They're live sprites that hide the ship when it's behind them, and they're the sky fortress's eventual main course.
    - Still to do: cars and trains, then the sky fortress, then the in-world progress cues.
 3. **Floating land mass and floating continent:** eating mountains, the curve of the earth, hurricanes.
 4. **Orbit:** realm handoff, the globe drawn from the real world, the moon, eating the home planet.
@@ -169,4 +171,5 @@ Each milestone is playable and deployed before the next begins.
 | 2026-11-29 | First continent coasts 20–35 km from the start, closer than the 50–100 km first drafted, so a carrier finds one during its stage |
 | 2026-11-29 | City buildings are part of the terrain, not separate objects, so cities several km across stay fast to draw at every zoom |
 | 2026-11-30 | The sky ship eats land cell by cell and leaves bare earth; downtowns are walls for it as well as mountains |
+| 2026-11-30 | Sky ship timing (about 5–6 minutes) confirmed by playtest; downtowns get megastructures and supertall towers; suction made more violent and extended to the sea |
 | Open | Ending |

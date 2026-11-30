@@ -234,9 +234,10 @@ function drawPart(p, ox, oy, R) {
 
 // ---- eating -----------------------------------------------------------------------
 // How far past the hull things get scooped in.
-function eatReach(rb) { return rb * 1.08 + boat.cls.len * 0.04; }
+// (the sky ship's suction reaches further)
+function eatReach(rb) { return boat.cls.fly ? rb * 1.2 + boat.cls.len * 0.08 : rb * 1.08 + boat.cls.len * 0.04; }
 
-function tryCaptures() {
+function tryCaptures(dt = 1 / 60) {
   const C = boat.cls;
   const [ax, ay, bx, by, rb] = hullCapsule();
   const reach = eatReach(rb);
@@ -292,7 +293,7 @@ function tryCaptures() {
     }
   }
   captureFish(near, ax, ay, bx, by, reach);
-  if (boat.stage >= EAT_STAGE.island) captureIslands();
+  if (boat.stage >= EAT_STAGE.island) captureIslands(ax, ay, bx, by, reach);
   if (boat.stage >= EAT_STAGE.bird) {
     for (let i = gulls.length - 1; i >= 0; i--) {
       const g = gulls[i];
@@ -302,7 +303,13 @@ function tryCaptures() {
       gulls.splice(i, 1);
     }
   }
-  if (C.fly) { captureCells(ax, ay, bx, by, reach); captureSky(near); }
+  if (C.fly) {
+    captureCells(ax, ay, bx, by, reach);
+    captureSky(near);
+    suctionField(dt, ax, ay, bx, by, reach);
+    // over the sea it drinks the water too (slowly: islands and land are the real meal)
+    if (terrainAt(boat.x, boat.y) <= T_SURF) boat.lenTarget = Math.min(STAGES[boat.stage].maxLen || Infinity, boat.lenTarget * Math.sqrt(1 + 0.0017 * dt));
+  }
   // NPC craft
   for (let i = npcs.length - 1; i >= 0; i--) {
     const n = npcs[i];
@@ -319,19 +326,6 @@ function tryCaptures() {
 // Every continent cell (a block and its streets) whose centre passes within
 // reach of the hull is eaten, unless it is still too big (downtown). The
 // ground underneath turns to bare earth, painted straight into the chunks.
-const _debris = new Map();
-function debrisSprite(z) {
-  let s = _debris.get(z);
-  if (!s) {
-    const C = SS(ZONE_COL[z]), cv = makeCanvas(2, 2), g = cv.getContext('2d');
-    g.fillStyle = ZONE_COL[z]; g.fillRect(0, 0, 2, 2);
-    g.fillStyle = PAL.outline; g.fillRect(1, 1, 1, 1);
-    s = relSpr(cv, -1, -1);
-    _debris.set(z, s);
-  }
-  return s;
-}
-
 function captureCells(ax, ay, bx, by, reach) {
   const { SX, SY } = CITY;
   const x0 = Math.min(ax, bx) - reach, x1 = Math.max(ax, bx) + reach, y0 = Math.min(ay, by) - reach, y1 = Math.max(ay, by) + reach;
@@ -350,7 +344,7 @@ function captureCells(ax, ay, bx, by, reach) {
       EATEN.add(k);
       patchEatenCell(bi, bj);
       mass += E.mass;
-      if (absorbing.length < 240 && Math.random() < 0.3) absorbing.push({ spr: debrisSprite(z), x: cx, y: cy, t: -Math.random() * 0.25, R: RZ });
+      ripCell(z, cx, cy);
     }
   }
   if (mass > 0) grow(mass);
@@ -358,13 +352,11 @@ function captureCells(ax, ay, bx, by, reach) {
 
 // ---- the carrier mows down islands ------------------------------------------------
 // The hull probes, pushed out a little: any land they touch belongs to an island.
-function captureIslands() {
-  const C = boat.cls, ca = Math.cos(boat.a), sa = Math.sin(boat.a), k = 1.12;
-  for (const [u, v] of C.probes) {
-    const x = boat.x + (u * ca - v * sa) * k, y = boat.y + (u * sa + v * ca) * k;
-    if (fieldPoint(x, y) <= -0.02 || !F_isl || GONE.has(F_isl.id)) continue;
-    const I = F_isl, fit = 2 * I.Rmax * 0.85;
-    if (!canEat('island', fit)) continue;
+// The sky ship takes every island under or near its hull.
+function captureIslands(ax, ay, bx, by, reach) {
+  const eat = I => {
+    const fit = 2 * I.Rmax * 0.85;
+    if (!canEat('island', fit)) return;
     const spr = islandSnapshot(I);
     GONE.add(I.id);
     I.content = null;
@@ -372,6 +364,21 @@ function captureIslands() {
     absorb(null, I.cx, I.cy, I.Rmax * I.Rmax * 0.35, spr);
     sparkle(I.cx, I.cy, 30, I.Rmax, I.Rmax * 1.5);
     splash(I.cx, I.cy, 16, I.Rmax);
+    if (boat.cls.fly) ripIsland(I);
+  };
+  if (boat.cls.fly) {
+    const pad = reach * 1.2 + 90;
+    for (const I of islandsNear(Math.min(ax, bx) - pad, Math.min(ay, by) - pad, Math.max(ax, bx) + pad, Math.max(ay, by) + pad)) {
+      const r = reach * 1.15 + I.Rmax * 0.6;
+      if (!GONE.has(I.id) && segDist2(I.cx, I.cy, ax, ay, bx, by) < r * r) eat(I);
+    }
+    return;
+  }
+  const C = boat.cls, ca = Math.cos(boat.a), sa = Math.sin(boat.a), k = 1.12;
+  for (const [u, v] of C.probes) {
+    const x = boat.x + (u * ca - v * sa) * k, y = boat.y + (u * sa + v * ca) * k;
+    if (fieldPoint(x, y) <= -0.02 || !F_isl || GONE.has(F_isl.id)) continue;
+    eat(F_isl);
   }
 }
 
@@ -406,7 +413,11 @@ function drawAbsorbing(ox, oy, R) {
   for (const a of absorbing) {
     if (a.t < 0) continue;
     const e = a.t * a.t;
-    const x = a.x + (boat.x - a.x) * e, y = a.y + (boat.y - boat.alt - a.y) * e - Math.sin(a.t * Math.PI) * boat.cls.len * 0.3;
+    let x = a.x + (boat.x - a.x) * e, y = a.y + (boat.y - boat.alt - a.y) * e - Math.sin(a.t * Math.PI) * boat.cls.len * 0.3;
+    if (boat.cls.fly) { // spiral up into the sky ship
+      const th = 2.2 * a.t, c = Math.cos(th), s = Math.sin(th), dx = a.x - boat.x, dy = a.y - boat.y, k = 1 - e;
+      x = boat.x + (dx * c - dy * s) * k; y = boat.y + (dx * s + dy * c) * k - boat.alt * Math.pow(a.t, 0.7);
+    }
     G.globalAlpha = 1 - a.t * 0.6;
     const sc = R / a.R;
     if (a.spr.cv.width) G.drawImage(a.spr.cv, Math.round(x * R) - ox + Math.round(a.spr.x * sc), Math.round(y * R) - oy + Math.round(a.spr.y * sc), Math.round(a.spr.cv.width * sc), Math.round(a.spr.cv.height * sc));

@@ -267,6 +267,15 @@ function render(target, w, h, R) {
   fishFins(list, ox, oy, R);
   const flying = boat.cls.fly || boat.alt > 0.5;
   if (!flying) list.push({ y: boat.y, d: () => drawPlayer(ox, oy, R) });
+  // downtown megastructures and supertall towers: sorted with everything on the
+  // ground, except that the ones in front of a flyer are drawn over it
+  const front = [];
+  if (R <= SKYLINE_MAX_R && continentNear(vx0, vy0, vx1, vy1)) {
+    for (const t of skylineInRect(vx0, vy0, vx1, vy1)) {
+      if (flying && t.yb > boat.y) front.push(t);
+      else list.push({ y: t.yb, d: () => drawTower(t, ox, oy, R) });
+    }
+  }
   list.sort((a, b) => a.y - b.y);
 
   drawWater(ox, oy, R);
@@ -274,6 +283,7 @@ function render(target, w, h, R) {
   drawGullShadows(ox, oy, R);
   drawSkyShadows(ox, oy, R);
   for (const it of list) it.d();
+  drawSuctionGround(ox, oy, R);
   if (flying) drawPlayerShadow(ox, oy, R);
   drawAbsorbing(ox, oy, R);
   for (const C of visContents) drawIslandAir(C.dyn, ox, oy, R);
@@ -281,7 +291,15 @@ function render(target, w, h, R) {
   drawGulls(ox, oy, R);
   drawBalloons();
   drawPlanes(true);
+  drawSuctionAir(ox, oy, R);
   if (flying) drawFlyer(ox, oy, R);
+  for (const t of front) drawTower(t, ox, oy, R);
+  // hidden behind a tower: show a ghost of the ship so it's never lost
+  if (flying && front.some(t => t.x0 < boat.x + boat.len / 2 && t.x1 > boat.x - boat.len / 2 && t.top < boat.y - boat.alt + boat.len / 2)) {
+    G.globalAlpha = 0.35;
+    drawFlyer(ox, oy, R);
+    G.globalAlpha = 1;
+  }
   drawClouds(ox, oy, R, false);
   drawPlanes(false);
   if (target === ctx) lastView = { ox, oy, R };
@@ -358,6 +376,10 @@ function frame(now) {
   updateSky(dt);
   updateGulls(dt);
   updateParts(dt);
+  updateSuction(dt);
+  // a little shake while the sky ship feeds
+  const jx = shake > 0.3 ? Math.round((Math.random() * 2 - 1) * shake) / ZOOM : 0, jy = shake > 0.3 ? Math.round((Math.random() * 2 - 1) * shake) / ZOOM : 0;
+  cam.x += jx; cam.y += jy;
   if (!zoomTr) {
     render(ctx, VW, VH, ZOOM);
     prefetch(ZOOM);
@@ -370,6 +392,7 @@ function frame(now) {
     ctx.drawImage(off, 0, 0, w, h, VW / 2 - (w * s) / 2, VH / 2 - (h * s) / 2, w * s, h * s);
     prefetch(zoomTr.to);
   }
+  cam.x -= jx; cam.y -= jy;
   drawGrowthBar();
   devTick(now);
   if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); evictTiles(cam.x, cam.y, Math.max(1200, 600 / ZOOM + 600)); dropFarContent(); pruneBoatCaches(); }
