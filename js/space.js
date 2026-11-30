@@ -6,7 +6,7 @@
 // planetoid in orbit over the very spot it was flying above. This realm has
 // its own coordinates, in km, with the planet (globe.js) at the origin,
 // spinning so every continent comes round. The planetoid drifts in space
-// (W/S thrust, A/D turn) and in front of the planet when over it:
+// (push the way you want to go) and in front of the planet when over it:
 //   - it tears whole landmasses off the planet as it passes over them, once
 //     they fit: islets first, then small continents, then the great ones
 //     (ice caps give a little sooner); the rest is too big and stays put
@@ -232,7 +232,7 @@ function updateSpace(dt) {
   for (let i = S.bits.length - 1; i >= 0; i--) { const b = S.bits[i]; b.t += dt / b.dur; if (b.t >= 1) S.bits.splice(i, 1); }
   for (let i = S.flies.length - 1; i >= 0; i--) { const f = S.flies[i]; f.t += dt / 0.7; if (f.t >= 1) S.flies.splice(i, 1); }
   // a puff of dust behind it while it thrusts
-  if ((keys.KeyW || keys.ArrowUp || touch.active) && Math.random() < dt * 25) {
+  if (boat.thrust && Math.random() < dt * 25) {
     const ca = Math.cos(boat.a), sa = Math.sin(boat.a);
     S.bits.push({ dx: -ca * L * 0.55 + (Math.random() - 0.5) * L * 0.3, dy: -sa * L * 0.55 + (Math.random() - 0.5) * L * 0.3, col: '#c9a77a', t: 0, dur: 0.5, out: true });
   }

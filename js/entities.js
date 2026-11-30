@@ -43,16 +43,18 @@ const HULLS = {
     sternU: 28, half: 4, smoke: null, radar: null, spray: false, fly: true, alt: 0.2, deck: 58.6,
     probes: [[0, 0], ...Array.from({ length: 16 }, (_, k) => [Math.cos(k * Math.PI / 8) * 28, Math.sin(k * Math.PI / 8) * 20])],
   },
-  // the planetoid, in orbit (km): a ball of rock that drifts when it turns
+  // the planetoid, in orbit (km): a ball of rock. In space there's no rudder: you push the way
+  // you want to go, and its velocity swings toward that at `push` per second (and coasts to a
+  // stop at `drag` per second when you let go)
   planetoid: {
     baseLen: 60, beam: 60, speed: 1.1, accel: 0.7, brake: 0.9, rev: 0.4, revMax: 0.3, turn0: 1.6, turn1: 0.6,
-    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'orbit', alt: 0, deck: 0, drag: 0.3, grip: 1.1,
+    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'orbit', alt: 0, deck: 0, push: 2.4, drag: 0.6,
     probes: [],
   },
-  // the gas giant, in the star system (km): heavier, a little slower to turn
+  // the gas giant, in the star system (km): heavier, a little slower to answer
   giant: {
     baseLen: 60, beam: 60, speed: 1.05, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
-    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'system', alt: 0, deck: 0, drag: 0.3, grip: 1.0,
+    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'system', alt: 0, deck: 0, push: 1.9, drag: 0.5,
     probes: [],
   },
   ship: {
@@ -76,7 +78,7 @@ function zoomFor(len) {
 }
 
 const boat = {
-  x: 0, y: 0, vx: 0, vy: 0, a: -Math.PI / 2, wakeAcc: 0, smokeT: 0, bump: 0,
+  x: 0, y: 0, vx: 0, vy: 0, a: -Math.PI / 2, wakeAcc: 0, smokeT: 0, bump: 0, thrust: 0,
   stage: 0,       // index into STAGES (growth.js)
   len: 2.3,       // current length (eases toward lenTarget)
   lenTarget: 2.3,
@@ -95,7 +97,7 @@ function makeClass() {
     sternU: H.sternU * s, half: H.half * s, spray: H.spray, fly: !!H.fly,
     alt: (H.alt ?? 0.32) * len,  // flying height (flyers only)
     deck: (H.deck ?? 4) * s,     // height of the deck / top surface above the hull's base
-    space: H.space || false, drag: H.drag, grip: H.grip, // its realm in space ('orbit', 'system'); drag along the heading and grip across it (low: it drifts)
+    space: H.space || false, drag: H.drag, grip: H.grip, push: H.push, // its realm in space ('orbit', 'system'); drag along the heading and grip across it; in space, how fast it answers a push
     smoke: H.smoke && { u: H.smoke.u * s, z: H.smoke.z * s },
     radar: H.radar && { u: H.radar.u * s, z: H.radar.z * s },
     probes: H.probes.map(([u, v]) => [u * s, v * s]),
@@ -255,6 +257,32 @@ function controls() {
   return { turn, throttle };
 }
 
+// In space: push the way you want to go. W/A/S/D (or the arrows) are up/left/down/right on
+// screen, diagonals included; holding the pointer pushes toward it. A unit vector, or 0,0.
+function spaceControls() {
+  let x = 0, y = 0;
+  if (keys.KeyA || keys.ArrowLeft) x -= 1;
+  if (keys.KeyD || keys.ArrowRight) x += 1;
+  if (keys.KeyW || keys.ArrowUp) y -= 1;
+  if (keys.KeyS || keys.ArrowDown) y += 1;
+  if (!x && !y && touch.active) { x = touch.x - innerWidth / 2; y = touch.y - innerHeight / 2; if (Math.hypot(x, y) <= 12) x = y = 0; }
+  const d = Math.hypot(x, y);
+  return d ? [x / d, y / d] : [0, 0];
+}
+
+// Moving in space: velocity swings toward the push (no rudder, no keel), and drifts to a
+// stop when you let go. The body turns to face the push (its dust puffs out behind).
+function spaceMove(dt) {
+  const C = boat.cls, [px, py] = spaceControls();
+  boat.thrust = px || py ? 1 : 0;
+  const k = 1 - Math.exp(-dt * (boat.thrust ? C.push : C.drag));
+  boat.vx += (px * C.maxSpd - boat.vx) * k;
+  boat.vy += (py * C.maxSpd - boat.vy) * k;
+  if (boat.thrust) boat.a += angDiff(Math.atan2(py, px), boat.a) * (1 - Math.exp(-dt * 8));
+  boat.x += boat.vx * dt; boat.y += boat.vy * dt;
+  boat.bump = Math.max(0, boat.bump - dt);
+}
+
 // Rotate the hull, shuffling it slightly away from the coast if the swing
 // would clip land, so the boat can always turn its way out.
 function rotateBoat(na, stuck) {
@@ -276,6 +304,7 @@ function updateBoat(dt) {
   boat.flash = Math.max(0, boat.flash - dt);
   const C = boat.cls;
   tryCaptures(dt);
+  if (C.space) { spaceMove(dt); return; }
   const { turn, throttle } = controls();
   let fx = Math.cos(boat.a), fy = Math.sin(boat.a);
   let fwd = boat.vx * fx + boat.vy * fy, lat = -boat.vx * fy + boat.vy * fx;

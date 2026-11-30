@@ -8,8 +8,12 @@
 //   H        hitboxes: hull, eat reach, obstacles, piers, and everything that
 //            can (cyan) or can't (red) be eaten right now
 //   Shift+C  jump to the nearest port city on a continent
-//   ] / [    up / down the evolution ladder (each form at its starting size;
-//            ] on the last form grows it to full size)
+//   ]        step up, for testing evolutions and set pieces: in the first
+//            half of a form it grows it to 99% (eat a little to evolve, or
+//            watch its set piece start); in the second half it evolves into
+//            the next form at its starting size (0%). So presses alternate
+//            99%, next form, 99%, ... On the last form, full size
+//   [        down the ladder, to the previous form at its starting size
 // (Plain D steers, hence Shift+D.)
 // ---------------------------------------------------------------------------
 
@@ -37,8 +41,12 @@ addEventListener('keydown', e => {
   } else if (e.code === 'KeyC' && e.shiftKey) {
     devJumpToCity();
     DEV.coastT = -9;
-  } else if (e.code === 'BracketRight' || e.code === 'BracketLeft') {
-    devShiftStage(e.code === 'BracketRight' ? 1 : -1);
+  } else if (e.code === 'BracketRight') {
+    if (growthProgress() < 0.5) devGrowTo(0.99); // early in a form (it may already be eating) → 99% of it
+    else devShiftStage(1);                       // late in it → the next form at 0%
+    devPanel();
+  } else if (e.code === 'BracketLeft') {
+    devShiftStage(-1);
     devPanel();
   }
 }, true);
@@ -68,7 +76,7 @@ function devPanel() {
     next ? `evolve   ${pct}% → ${next.def}` : `evolve   ${pct}% → max size (next form not built)`,
     `time     ${fmtTime(T)}   this stage ${fmtTime(T - DEV.stageT0)}`,
     `fps      ${Math.round(DEV.fps)}   worst frame ${Math.round(DEV.worst)} ms`,
-    `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]     evolve [ ] down / up`,
+    `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]     step ] 99% / next form   [ back`,
     `coast    ${DEV.coast ? (DEV.coast.r / 1000 * 1.4).toFixed(1) + ' km ' + compass(DEV.coast.a) : 'none within 170 km'}   [Shift+C: jump to a port city]`,
   ];
   if (boat.cls.space === 'system') { // the star system: what is left of it
@@ -117,6 +125,8 @@ function devShiftStage(dir) {
     if (!S.maxLen) return;
     boat.len = boat.lenTarget = S.maxLen;
     boat.cls = makeClass();
+  } else if (dir > 0 && !S.finale) {
+    evolve(); // the real thing (the sky ship tears its hillside out, and so on)
   } else {
     setStage(Math.max(0, i));
   }
@@ -126,6 +136,17 @@ function devShiftStage(dir) {
   zoomTo(zoomFor(boat.len), true);
   const L = boat.cls.len;
   sparkle(boat.x, boat.y, 24, L * 0.9, L * 1.6);
+  boat.flash = 0.4;
+}
+
+// Grow the current form to a fraction of the way to its evolution (or full size).
+function devGrowTo(f) {
+  const S = STAGES[boat.stage], top = isFinite(S.evolveAt) ? S.evolveAt : S.maxLen;
+  if (!top) return;
+  boat.len = boat.lenTarget = S.len0 + (top - S.len0) * f;
+  boat.cls = makeClass();
+  if (!boat.cls.space && hullHits(boat.x, boat.y, boat.a)) [boat.x, boat.y] = findWater(boat.x, boat.y, -0.05);
+  zoomTo(zoomFor(boat.len), true);
   boat.flash = 0.4;
 }
 

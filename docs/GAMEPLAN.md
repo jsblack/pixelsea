@@ -134,7 +134,7 @@ The one-pixel bar stays for now. Each form should eventually show progress in th
 - **Performance:** the fade-out rule caps how many things are ever on screen. On top of that, each realm gets its own simplified versions of distant objects, and generation runs in the background on a time budget. The target is 60 fps on phones.
 - **Save and continue:** a 70-minute run needs it. Save your form, size, position and what's been eaten to the browser's local storage.
 - **Audio** (later): creaks, gulps, a horn at each evolution, wind once you're airborne, and a cosmic hum in space.
-- **Controls stay the same:** W/S throttle, A/D turn, with more drift in space.
+- **Controls:** W/S throttle, A/D turn on the water and in the air. In space the boat metaphor is dropped (2026-11-30, after playtesting): you push the way you want to go (W/A/S/D as screen directions, or the pointer), velocity swings toward it, and you drift to a stop when you let go.
 
 ## Ending (undecided)
 
@@ -210,4 +210,5 @@ Each milestone is playable and deployed before the next begins.
 | 2026-11-30 | The planet is a 134 km storybook world whose map is the stretch of the world round where the floating island flew; landmasses are eaten whole once they fit, so the planet is a Katamari ladder of its own |
 | 2026-11-30 | Target run length raised to 70 minutes (was 60): the space realms become proper stages (4–7 minutes per form instead of 1–2.5), the floating island and planetoid stretch to about 8 minutes each, and the ending gets 2 minutes; about half the run stays at human scales |
 | 2026-11-30 | The star system is storybook-scale like the planet (the Sun 6,000 km in radius, the gas giant 300–9,000 km), so its bodies stay big on screen. The Sun is the gas giant's teaser and its finale: it swallows the Sun, and that is how the star (form 9) ignites |
+| 2026-11-30 | Space controls are "push the direction you want to go" (screen directions), not throttle and rudder, which was hard to steer a planet with. Dev `]` alternates 99% of the current form and 0% of the next, to test evolutions and set pieces |
 | Open | Ending |
