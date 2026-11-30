@@ -29,7 +29,8 @@ const EAT_STAGE = {
   buoy: 2, dock: 2, moored: 2, sail: 2, motor: 2,
   island: 3, bird: 3,
   meadow: 4, forest: 4, farm: 4, suburb: 4, midtown: 4, industry: 4, park: 4, plane: 4, balloon: 4,
-  downtown: 5,
+  drone: 4, airship: 4, cloud: 4, // (clouds only from 30% grown: see weather.js)
+  downtown: 5, storm: 5,
 };
 const GROW_K = 1.35;      // length^2 gained per unit of eaten mass
 const FIT_SLACK = 1.15;   // you can eat things up to this many times your length
@@ -306,6 +307,7 @@ function tryCaptures(dt = 1 / 60) {
   if (C.fly) {
     captureCells(ax, ay, bx, by, reach);
     captureSky(near);
+    captureWeather(near);
     suctionField(dt, ax, ay, bx, by, reach);
     // over the sea it drinks the water too (slowly: islands and land are the real meal)
     if (terrainAt(boat.x, boat.y) <= T_SURF) boat.lenTarget = Math.min(STAGES[boat.stage].maxLen || Infinity, boat.lenTarget * Math.sqrt(1 + 0.0008 * dt));

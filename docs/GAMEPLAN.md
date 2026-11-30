@@ -151,6 +151,7 @@ Each milestone is playable and deployed before the next begins.
    - Zoomed far out, cities are drawn per pixel from their zoning and islands lose their buildings, so views several km across stay fast.
    - Suction (2026-11-30, after playtesting): wider reach. Ripped-up ground throws earth, trees, roofs and walls spiralling up into the ship, with dust bursts. A second pass removed the feeding shake, centred the vortex on the ship and thinned it out. Over the sea it drinks the water (a swirl of spray and rings drawn in on the surface, plus a little growth), and every island under or near the hull is eaten.
    - Skylines (2026-11-30, after playtesting): downtowns looked flat zoomed out, so each metro now has a colossal tiered megastructure (1–2 km) and a ring of supertall towers. They're live sprites that hide the ship when it's behind them, and they're the sky fortress's eventual main course.
+   - Second playtest round (2026-11-30): torn-up ground is carved into a V-shaped trench with chevron gouges along the ship's track; the arcologies come from a grammar (podium; monolith, twins threaded by a hoop, or a triad in a halo; box or cylinder shafts with hanging gardens, garden terraces or helix gardens; rings; crowns); the sky fills with cargo drones and airships (food), thunderstorms and supercells with tornadoes (too big: the sky fortress's), and from 30% grown the sky ship eats small clouds.
    - Still to do: cars and trains, then the sky fortress, then the in-world progress cues.
 3. **Floating land mass and floating continent:** eating mountains, the curve of the earth, hurricanes.
 4. **Orbit:** realm handoff, the globe drawn from the real world, the moon, eating the home planet.
@@ -173,4 +174,5 @@ Each milestone is playable and deployed before the next begins.
 | 2026-11-30 | The sky ship eats land cell by cell and leaves bare earth; downtowns are walls for it as well as mountains |
 | 2026-11-30 | Sky ship timing (about 5–6 minutes) confirmed by playtest; downtowns get megastructures and supertall towers; suction made more violent and extended to the sea |
 | 2026-11-30 | The view is anchored on the player's pixel (no more 1px flicker against the world, in any form); no screen shake |
+| 2026-11-30 | The sky ship eats small clouds from 30% grown; storms and supercells wait for the sky fortress |
 | Open | Ending |

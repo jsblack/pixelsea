@@ -93,26 +93,35 @@ function drawGlints(ox, oy, R) {
 }
 
 // ---- clouds (world-scale; bodies only show when zoomed out) -------------------
-function drawClouds(ox, oy, R, shadows) {
-  if (!shadows && R > 2) return;
+// Clouds sit on a 380-unit grid and drift with the wind. (wx, wy) is the
+// top-left of a cloud's shadow; its body floats up and to the left of it.
+// The sky ship can eat them (growth/weather.js), so each has an id.
+function forEachCloud(x0, y0, x1, y1, fn) {
   const C = 380, shift = T * WIND;
-  const x0 = ox / R, y0 = oy / R, x1 = (ox + GW) / R, y1 = (oy + GH) / R;
-  const k = shadows ? Math.ceil(R / 3) : 1, Rs = R / k;
   for (let cy = Math.floor((y0 - 140) / C); cy <= Math.floor((y1 + 100) / C); cy++) {
     for (let cx = Math.floor((x0 - shift - 160) / C); cx <= Math.floor((x1 - shift + 60) / C); cx++) {
       if (hash01(cx, cy, 81) > 0.34) continue;
+      const id = 'cl' + cx + ',' + cy;
+      if (GONE.has(id)) continue;
       const cl = CLOUD_SHAPES[(hash01(cx, cy, 82) * CLOUD_SHAPES.length) | 0];
-      const wx = cx * C + hash01(cx, cy, 83) * (C - 100) + shift, wy = cy * C + hash01(cx, cy, 84) * (C - 60);
-      const s = cloudSprite(cl, Rs);
-      if (shadows) {
-        G.globalAlpha = 0.11;
-        G.drawImage(s.sh, Math.round(wx * R) - ox, Math.round(wy * R) - oy, s.sh.width * k, s.sh.height * k);
-      } else {
-        G.globalAlpha = 0.88;
-        G.drawImage(s.cv, Math.round((wx - 34) * R) - ox, Math.round((wy - 86) * R) - oy);
-      }
+      fn(id, cl, cx * C + hash01(cx, cy, 83) * (C - 100) + shift, cy * C + hash01(cx, cy, 84) * (C - 60));
     }
   }
+}
+
+function drawClouds(ox, oy, R, shadows) {
+  if (!shadows && R > 2) return;
+  const k = shadows ? Math.ceil(R / 3) : 1, Rs = R / k;
+  forEachCloud(ox / R, oy / R, (ox + GW) / R, (oy + GH) / R, (id, cl, wx, wy) => {
+    const s = cloudSprite(cl, Rs);
+    if (shadows) {
+      G.globalAlpha = 0.11;
+      G.drawImage(s.sh, Math.round(wx * R) - ox, Math.round(wy * R) - oy, s.sh.width * k, s.sh.height * k);
+    } else {
+      G.globalAlpha = 0.88;
+      G.drawImage(s.cv, Math.round((wx - 34) * R) - ox, Math.round((wy - 86) * R) - oy);
+    }
+  });
   G.globalAlpha = 1;
 }
 
@@ -287,6 +296,7 @@ function render(target, w, h, R) {
   drawClouds(ox, oy, R, true);
   drawGullShadows(ox, oy, R);
   drawSkyShadows(ox, oy, R);
+  drawWeatherGround(ox, oy, R);
   for (const it of list) it.d();
   drawSuctionGround(ox, oy, R);
   if (flying) drawPlayerShadow(ox, oy, R);
@@ -296,16 +306,21 @@ function render(target, w, h, R) {
   drawGulls(ox, oy, R);
   drawBalloons();
   drawPlanes(true);
+  drawAirTraffic(ox, oy, R);
+  // once the sky ship flies above cloud height, the clouds pass beneath it
+  const overClouds = flying && boat.alt > 90;
+  if (overClouds) drawClouds(ox, oy, R, false);
   drawSuctionAir(ox, oy, R);
   if (flying) drawFlyer(ox, oy, R);
   for (const t of front) drawTower(t, ox, oy, R);
-  // hidden behind a tower: show a ghost of the ship so it's never lost
-  if (flying && front.some(t => t.x0 < boat.x + boat.len / 2 && t.x1 > boat.x - boat.len / 2 && t.top < boat.y - boat.alt + boat.len / 2)) {
+  const stormy = drawStorms(ox, oy, R);
+  // hidden behind a tower or a storm: show a ghost of the ship so it's never lost
+  if (flying && (stormy || front.some(t => t.x0 < boat.x + boat.len / 2 && t.x1 > boat.x - boat.len / 2 && t.top < boat.y - boat.alt + boat.len / 2))) {
     G.globalAlpha = 0.35;
     drawFlyer(ox, oy, R);
     G.globalAlpha = 1;
   }
-  drawClouds(ox, oy, R, false);
+  if (!overClouds) drawClouds(ox, oy, R, false);
   drawPlanes(false);
   if (target === ctx) lastView = { ox, oy, R };
 }
@@ -379,6 +394,7 @@ function frame(now) {
   updateNPCs(dt);
   updateFish(dt);
   updateSky(dt);
+  updateWeather(dt);
   updateGulls(dt);
   updateParts(dt);
   updateSuction(dt);
