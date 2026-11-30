@@ -1,6 +1,6 @@
 # Pixel Sea gameplan
 
-Status: draft, updated 2026-11-29. Forms 1–4 (raft to aircraft carrier) are built and live. Milestone 1 (continents with sprawling port cities and mountain ranges) is built.
+Status: draft, updated 2026-11-30. Forms 1–4 (raft to aircraft carrier) are built and live. Milestone 1 (continents with sprawling port cities and mountain ranges) is built and live. Milestone 2 is under way: the sky ship (form 5) is built.
 
 ## Vision
 
@@ -45,7 +45,7 @@ Forms get shorter as the scales become cosmic, which is the "gradually speeds up
 
 | # | Form | Size | Eats | Can't yet / wall | Time |
 |---|---|---|---|---|---|
-| 5 | Sky ship | 0.3–1 km | The carrier lifts off and can now fly over land. Eats suburbs, villages, farms, forests, cars, trains, harbours, planes and balloons. | **Mountain ranges block it.** Downtown skyscrapers are still too big. | 6 min |
+| 5 | Sky ship ✅ | 0.3–1 km | The carrier lifts off and can now fly over land. Eats suburbs, villages, farms, forests, cars, trains, harbours, planes and balloons. | **Mountain ranges block it.** Downtown skyscrapers are still too big. | 6 min |
 | 6 | Sky fortress | 1–4 km | Downtowns and skyscrapers, stadiums, airports, bridges, dams, lakes, hills, clouds and storms | Mountains still block it. Snow peaks tower overhead. | 6 min |
 | 7 | Floating land mass | 4–25 km | Mountains, volcanoes, glaciers, whole cities, river systems | **The curve of the earth starts to show** at the edges of the screen | 6 min |
 | 8 | Floating continent | 25–150 km | Mountain ranges, whole regions, inland seas, hurricanes, archipelagos | The curve is obvious and the atmosphere glows at the horizon. The moon rises, out of reach. | 6 min |
@@ -145,6 +145,11 @@ Each milestone is playable and deployed before the next begins.
    - Buildings and trees are painted straight into the terrain. Nothing overhangs the water, so boats still sort correctly. Eating city blocks arrives with the sky ship.
    - Dev: in dev mode (`Shift`+`D`), the panel shows the distance to the nearest coast and `Shift`+`C` jumps to the nearest port city.
 2. **Sky ship and sky fortress:** flight, altitude bands, hoovering cities, mountain walls, first in-world progress cues.
+   - Sky ship ✅ (2026-11-30): a full-size carrier lifts off on four ducted rotors. It flies at about a third of its length up, with its shadow on the ground.
+   - It hoovers every continent cell (one block and its streets) that passes under its hull, leaving bare earth. Mass per cell depends on what was there: midtown is worth most and meadow least, and islands, airliners and balloons are also food.
+   - Rock and snow above the flight band are walls. So are downtown blocks, until the sky fortress can eat them.
+   - Zoomed far out, cities are drawn per pixel from their zoning and islands lose their buildings, so views several km across stay fast.
+   - Still to do: cars and trains, then the sky fortress, then the in-world progress cues.
 3. **Floating land mass and floating continent:** eating mountains, the curve of the earth, hurricanes.
 4. **Orbit:** realm handoff, the globe drawn from the real world, the moon, eating the home planet.
 5. **Star system:** gas giant, ignition, eating the sun.
@@ -163,4 +168,5 @@ Each milestone is playable and deployed before the next begins.
 | 2026-11-29 | Target run length: 60 minutes, mostly at human-comprehensible scales |
 | 2026-11-29 | First continent coasts 20–35 km from the start, closer than the 50–100 km first drafted, so a carrier finds one during its stage |
 | 2026-11-29 | City buildings are part of the terrain, not separate objects, so cities several km across stay fast to draw at every zoom |
+| 2026-11-30 | The sky ship eats land cell by cell and leaves bare earth; downtowns are walls for it as well as mountains |
 | Open | Ending |

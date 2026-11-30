@@ -29,6 +29,13 @@ const HULLS = {
     sternU: 28, half: 3.8, smoke: null, radar: { u: 1.2, z: 15.4 }, spray: true,
     probes: [[31, 0], [26, -3.2], [26, 3.2], [15, -4.8], [15, 4.8], [0, -5], [0, 5], [-15, -4.8], [-15, 4.8], [-28, -4], [-28, 4], [-29.5, 0]],
   },
+  // the sky ship flies: no wake, and only mountains and downtown towers stop it
+  sky: {
+    baseLen: 60, beam: 28, speed: 2.4, accel: 0.8, brake: 1.0, rev: 0.3, revMax: 0.2, turn0: 0.85, turn1: 0.5,
+    sternU: 28, half: 4, smoke: null, radar: null, spray: false, fly: true,
+    probes: [[31, 0], [24, -4.5], [24, 4.5], [0, -5.2], [0, 5.2], [-27, 0], [-24, -4], [-24, 4],
+      [17, -14.2], [17, 14.2], [20.6, -10.5], [20.6, 10.5], [-15, -14.2], [-15, 14.2], [-18.6, -10.5], [-18.6, 10.5]],
+  },
   ship: {
     baseLen: 24, beam: 7, speed: 2.6, accel: 0.8, brake: 1.2, rev: 0.3, revMax: 0.2, turn0: 0.9, turn1: 0.7,
     sternU: 11, half: 3, smoke: { u: -9.3, z: 7.6 }, radar: { u: -7, z: 5.7 }, spray: true,
@@ -40,7 +47,7 @@ const HULLS = {
 // the view zooms out as you grow. Zoom moves along a ladder of gentle ~12%
 // steps (rasterising everything per zoom), never below the form's minZoom.
 const ZOOM_LADDER = [];
-for (let k = -19; k <= 16; k++) { const z = Math.pow(0.885, k); if (z <= 9.1) ZOOM_LADDER.push(+z.toFixed(4)); }
+for (let k = -19; k <= 30; k++) { const z = Math.pow(0.885, k); if (z <= 9.1) ZOOM_LADDER.push(+z.toFixed(4)); }
 function zoomFor(len) {
   const S = STAGES[boat.stage];
   const ideal = clamp(S.screen / len, S.minZoom || 0.1, 9.1);
@@ -55,6 +62,7 @@ const boat = {
   len: 2.3,       // current length (eases toward lenTarget)
   lenTarget: 2.3,
   flash: 0,       // growth bar flash after a pickup
+  alt: 0,         // flying height in units (the sky ship lifts off; boats sit at 0)
   cls: null,
 };
 
@@ -65,7 +73,7 @@ function makeClass() {
     def, len, s, beam: H.beam * s, maxSpd,
     accel: maxSpd * H.accel, brake: maxSpd * H.brake, rev: maxSpd * H.rev, revMax: maxSpd * H.revMax,
     turn0: H.turn0, turn1: H.turn1, turnRef: maxSpd * 0.5,
-    sternU: H.sternU * s, half: H.half * s, spray: H.spray,
+    sternU: H.sternU * s, half: H.half * s, spray: H.spray, fly: !!H.fly,
     smoke: H.smoke && { u: H.smoke.u * s, z: H.smoke.z * s },
     radar: H.radar && { u: H.radar.u * s, z: H.radar.z * s },
     probes: H.probes.map(([u, v]) => [u * s, v * s]),
@@ -129,18 +137,45 @@ function obstaclesOf(C) {
 
 function livePiers(C) { return C.piers.filter(p => !GONE.has(p.id)); }
 
+// What stops a flyer: mountains above its flight band, and downtown towers
+// (too tall to fly through, too big to eat yet).
+const MTN_WALL = 0.68;
+function flySolidAt(x, y) {
+  const h = fieldPoint(x, y);
+  if (!F_cont || h <= 0) return false;
+  if (h > MTN_WALL) return true;
+  const bi = Math.floor(x / CITY.SX), bj = Math.floor(y / CITY.SY);
+  return cellZone(bi, bj) === Z_DOWN && !EATEN.has(cellKey(bi, bj));
+}
+
 function hullHits(x, y, a, pts = boat.cls.probes) {
-  const ca = Math.cos(a), sa = Math.sin(a);
+  const ca = Math.cos(a), sa = Math.sin(a), fly = boat.cls.fly;
   for (const [u, v] of pts) {
-    if (solidAt(x + u * ca - v * sa, y + u * sa + v * ca)) return true;
+    const px = x + u * ca - v * sa, py = y + u * sa + v * ca;
+    if (fly ? flySolidAt(px, py) : solidAt(px, py)) return true;
   }
-  if (activeObstacles.length) {
+  if (!fly && activeObstacles.length) {
     const [ax, ay, bx, by, rb] = hullCapsule(x, y, a);
     for (const [ox, oy, r] of activeObstacles) {
       if (segDist2(ox, oy, ax, ay, bx, by) < (r + rb) * (r + rb)) return true;
     }
   }
   return false;
+}
+
+// How badly the hull overlaps solid things (probes inside walls, plus obstacles touched).
+function hullHitCount(x, y, a) {
+  const ca = Math.cos(a), sa = Math.sin(a), fly = boat.cls.fly;
+  let n = 0;
+  for (const [u, v] of boat.cls.probes) {
+    const px = x + u * ca - v * sa, py = y + u * sa + v * ca;
+    if (fly ? flySolidAt(px, py) : solidAt(px, py)) n++;
+  }
+  if (!fly && activeObstacles.length) {
+    const [ax, ay, bx, by, rb] = hullCapsule(x, y, a);
+    for (const [ox, oy, r] of activeObstacles) if (segDist2(ox, oy, ax, ay, bx, by) < (r + rb) * (r + rb)) n++;
+  }
+  return n;
 }
 
 // Nearest open water to (sx, sy) that fits the current hull.
@@ -211,6 +246,8 @@ function updateBoat(dt) {
   // ease toward the grown length; physics follow the current size
   boat.len += (boat.lenTarget - boat.len) * (1 - Math.exp(-dt * 4));
   boat.cls = makeClass();
+  // lift off (or settle back onto the water)
+  boat.alt += ((boat.cls.fly ? boat.len * 0.32 : 0) - boat.alt) * (1 - Math.exp(-dt * 1.1));
   boat.flash = Math.max(0, boat.flash - dt);
   const C = boat.cls;
   tryCaptures();
@@ -234,9 +271,13 @@ function updateBoat(dt) {
   boat.vx = fwd * fx - lat * fy;
   boat.vy = fwd * fy + lat * fx;
   const nx = boat.x + boat.vx * dt, ny = boat.y + boat.vy * dt;
-  if (stuck || !hullHits(nx, ny, boat.a)) { boat.x = nx; boat.y = ny; }
-  else if (!hullHits(nx, boat.y, boat.a)) { boat.x = nx; boat.vy *= 0.4; }
-  else if (!hullHits(boat.x, ny, boat.a)) { boat.y = ny; boat.vx *= 0.4; }
+  // Already overlapping something (e.g. grown into a wall): any move that
+  // doesn't push in deeper is fine, so you can always back out but never through.
+  const depth = stuck ? hullHitCount(boat.x, boat.y, boat.a) : 0;
+  const ok = (x, y) => stuck ? hullHitCount(x, y, boat.a) <= depth : !hullHits(x, y, boat.a);
+  if (ok(nx, ny)) { boat.x = nx; boat.y = ny; }
+  else if (ok(nx, boat.y)) { boat.x = nx; boat.vy *= 0.4; }
+  else if (ok(boat.x, ny)) { boat.y = ny; boat.vx *= 0.4; }
   else {
     if (Math.hypot(boat.vx, boat.vy) > C.maxSpd * 0.2) { boat.bump = 0.25; splash(boat.x + fx * C.len * 0.5, boat.y + fy * C.len * 0.5, 6, C.len); }
     boat.vx *= -0.25; boat.vy *= -0.25;
@@ -244,6 +285,7 @@ function updateBoat(dt) {
   boat.bump = Math.max(0, boat.bump - dt);
 
   const spd = Math.hypot(boat.vx, boat.vy);
+  if (C.fly) return; // no wake, spray or smoke in the air
   // wake
   const spacing = C.len * 0.113;
   boat.wakeAcc += spd * dt;
@@ -369,6 +411,47 @@ function drawBoatDef(def, x, y, a, ox, oy, R, bob, Rs = R) {
 // Sprite scale for the player: whole pixels of boat length at this zoom.
 function playerSpriteScale(R) { return Math.max(1, Math.round(R * boat.len)) / HULLS[boat.cls.def].baseLen; }
 
+// A sprite's silhouette, for shadows cast on the ground.
+function spriteShadow(s) {
+  if (s.sh) return s.sh;
+  const c = makeCanvas(s.cv.width, s.cv.height), g = c.getContext('2d');
+  g.drawImage(s.cv, 0, 0);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = '#0c1646';
+  g.fillRect(0, 0, c.width, c.height);
+  s.sh = c;
+  return c;
+}
+
+// The flyer's shadow on the ground, directly below it (drawn before anything airborne).
+function drawPlayerShadow(ox, oy, R) {
+  const s = boatSprite(BOAT_DEFS[boat.cls.def], playerSpriteScale(R), dirIndex(boat.a));
+  const dx = Math.round(boat.alt * R * 0.18);
+  G.globalAlpha = 0.28 * clamp(boat.alt / (boat.len * 0.1), 0, 1);
+  G.drawImage(spriteShadow(s), Math.round(boat.x * R - s.ax) - ox + dx, Math.round(boat.y * R - s.ay) - oy + Math.round(dx * 0.5));
+  G.globalAlpha = 1;
+}
+
+function drawFlyer(ox, oy, R) {
+  const C = boat.cls, Rs = playerSpriteScale(R), s = boatSprite(BOAT_DEFS[C.def], Rs, dirIndex(boat.a));
+  const bob = Math.sin(T * 1.3) > 0.5 ? -1 : 0;
+  const cx = Math.round(boat.x * R) - ox, cy = Math.round((boat.y - boat.alt) * R) - oy + bob;
+  G.drawImage(s.cv, Math.round(boat.x * R - s.ax) - ox, Math.round((boat.y - boat.alt) * R - s.ay) - oy + bob);
+  if (C.def !== 'sky') return;
+  // spinning fans inside the four rotor ducts
+  const ca = Math.cos(boat.a), sa = Math.sin(boat.a), r = SKY_POD_IN * Rs * 0.9;
+  G.fillStyle = 'rgba(232,240,250,0.9)';
+  SKY_PODS.forEach(([u, v], i) => {
+    const px = cx + Math.round((u * ca - v * sa) * Rs), py = cy + Math.round((u * sa + v * ca - SKY_POD_Z) * Rs);
+    if (r < 1.5) { if ((Math.floor(T * 20) + i) & 1) G.fillRect(px, py, 1, 1); return; }
+    const th = T * 19 + i * 0.8;
+    for (const b of [0, Math.PI / 2]) {
+      const bx = Math.cos(th + b), by = Math.sin(th + b);
+      for (let t = -r; t <= r; t += 0.7) G.fillRect(Math.round(px + bx * t), Math.round(py + by * t), 1, 1);
+    }
+  });
+}
+
 function drawPlayer(ox, oy, R) {
   const C = boat.cls;
   const bob = (Math.sin(T * 2.6) > 0.55 ? -1 : 0) + (boat.bump > 0 ? 1 : 0);
@@ -468,6 +551,7 @@ function updateNPCs(dt) {
 
 // Hull-to-hull contact with a craft too big to eat: separate and bounce.
 function collideNPC(n) {
+  if (boat.cls.fly) return;
   const [ax, ay, bx, by, rb] = hullCapsule();
   const [cx, cy, dx2, dy2] = npcSegment(n);
   const [px, py, qx, qy] = closestSegSeg(ax, ay, bx, by, cx, cy, dx2, dy2);

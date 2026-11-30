@@ -23,6 +23,9 @@ const CITY = {
   REACH_UP: 96,                  // a stamp reaches at most this far above its base
   REACH_X: 10,                   // and this far sideways
 };
+// Below CITY_LOD (art px per unit) cities are drawn per pixel from their zones
+// instead of building by building.
+const CITY_LOD = 0.3;
 const Z_NONE = 0, Z_MEADOW = 1, Z_FOREST = 2, Z_FARM = 3,
   Z_SUB = 4, Z_MID = 5, Z_DOWN = 6, Z_IND = 7, Z_PARK = 8, Z_PLAZA = 9;
 
@@ -171,21 +174,165 @@ function zoneBlock(t, bi, bj) {
     minS = Math.min(minS, zsamp(t, t.ZS, px, py));
     maxH = Math.max(maxH, zsamp(t, t.ZH, px, py));
   }
+  return [zoneRule(cx, cy, sc, hc, dc, minS, maxH, bi, bj), dc];
+}
+
+// The zoning decision for a block centred at (cx, cy): coast distance sc,
+// height hc and density dc there, and the worst coast distance / height over
+// the block (minS, maxH; equal to sc, hc for the quick far-zoom version).
+function zoneRule(cx, cy, sc, hc, dc, minS, maxH, bi, bj) {
+  if (sc < 2) return Z_NONE;
   const r = hash01(bi, bj, 7500);
   if (dc >= 0.16 && minS > 5 && maxH < 0.47) {
     const indN = vnoise(bi / 7, bj / 7, 7510);
-    if ((sc < 70 && dc > 0.22 && dc < 0.75 && r < 0.3) || (indN > 0.76 && dc < 0.6)) return [Z_IND, dc];
-    if (dc >= 0.7) return [r < 0.025 ? Z_PLAZA : r < 0.05 ? Z_PARK : Z_DOWN, dc];
-    if (dc >= 0.42) return [r < 0.012 ? Z_PLAZA : r < 0.07 ? Z_PARK : Z_MID, dc];
-    return [r < 0.04 ? Z_PARK : Z_SUB, dc];
+    if ((sc < 70 && dc > 0.22 && dc < 0.75 && r < 0.3) || (indN > 0.76 && dc < 0.6)) return Z_IND;
+    if (dc >= 0.7) return r < 0.025 ? Z_PLAZA : r < 0.05 ? Z_PARK : Z_DOWN;
+    if (dc >= 0.42) return r < 0.012 ? Z_PLAZA : r < 0.07 ? Z_PARK : Z_MID;
+    return r < 0.04 ? Z_PARK : Z_SUB;
   }
+  if (hc > 0.66) return Z_NONE; // bare rock and snow
+  if (dc >= 0.16 && hc < 0.47) return Z_MEADOW; // in town but no room for a block: leafy waterfront
   const fN = fbm(cx / 900, cy / 900, 7520, 3);
-  if (hc > 0.66) return [Z_NONE, 0]; // bare rock and snow
-  if (dc >= 0.16 && hc < 0.47) return [Z_MEADOW, dc]; // in town but no room for a block: leafy waterfront
-  if (hc > 0.47 || maxH > 0.55) return [fN > 0.4 ? Z_FOREST : Z_MEADOW, dc];
-  if (fN > 0.6) return [Z_FOREST, dc];
-  if (minS < 3) return [Z_MEADOW, dc];
-  return [fN < 0.5 || dc > 0.03 ? Z_FARM : Z_MEADOW, dc];
+  if (hc > 0.47 || maxH > 0.55) return fN > 0.4 ? Z_FOREST : Z_MEADOW;
+  if (fN > 0.6) return Z_FOREST;
+  if (minS < 3) return Z_MEADOW;
+  return fN < 0.5 || dc > 0.03 ? Z_FARM : Z_MEADOW;
+}
+
+// ---- far zoom: quick per-cell zoning, and what the sky ship has eaten ----------------
+// A cell is one block plus its left and top road bands (SX x SY units).
+const cellKey = (bi, bj) => (bi + 65536) * 131072 + (bj + 65536);
+const EATEN = new Set(); // cellKey of every hoovered cell
+const _cellZ = new Map();
+
+// Zone of a cell from point samples at its centre (no tiles needed).
+function cellZone(bi, bj) {
+  const k = cellKey(bi, bj);
+  let z = _cellZ.get(k);
+  if (z !== undefined) return z;
+  const cx = bi * CITY.SX + CITY.RW + (CITY.SX - CITY.RW) / 2, cy = bj * CITY.SY + CITY.RW + (CITY.SY - CITY.RW) / 2;
+  z = Z_NONE;
+  const b = contBase(cx, cy);
+  if (b >= CONT_REACH) {
+    const keep = CONT_FINEST;
+    CONT_FINEST = 8;
+    const s = contDist(cx, cy, b);
+    CONT_FINEST = keep;
+    if (s >= 2) {
+      const h = contLand(cx, cy, s);
+      const d = cityDensity(cx, cy, centresNear(cx, cy, cx, cy));
+      z = zoneRule(cx, cy, s, h, d, s, h, bi, bj);
+    }
+  }
+  if (_cellZ.size > 250000) _cellZ.clear();
+  _cellZ.set(k, z);
+  return z;
+}
+
+// What hoovered ground looks like, and how much each kind of cell is worth.
+const DIRT = SS('#a07a52');
+const CELL_EAT = {
+  [Z_MEADOW]: { kind: 'meadow', mass: 0.25 }, [Z_FOREST]: { kind: 'forest', mass: 0.7 }, [Z_FARM]: { kind: 'farm', mass: 0.5 },
+  [Z_SUB]: { kind: 'suburb', mass: 1.6 }, [Z_MID]: { kind: 'midtown', mass: 2.4 }, [Z_IND]: { kind: 'industry', mass: 2 },
+  [Z_PARK]: { kind: 'park', mass: 0.8 }, [Z_PLAZA]: { kind: 'park', mass: 0.8 }, [Z_DOWN]: { kind: 'downtown', mass: 6 },
+};
+const ZONE_COL = {
+  [Z_MEADOW]: '#7cc15a', [Z_FOREST]: '#3f8743', [Z_FARM]: '#d9b85a', [Z_SUB]: '#e2574c', [Z_MID]: '#d8d0c4',
+  [Z_IND]: '#b9c3cc', [Z_PARK]: '#5fb24c', [Z_PLAZA]: '#e5d8bb', [Z_DOWN]: '#5f8fd0',
+};
+
+// Paint a freshly eaten cell into every cached chunk (land pixels only), so
+// nothing has to be regenerated; genChunk paints EATEN cells the same way.
+function patchEatenCell(bi, bj) {
+  const x0 = bi * CITY.SX, y0 = bj * CITY.SY, x1 = x0 + CITY.SX, y1 = y0 + CITY.SY;
+  for (const c of chunks.values()) {
+    const R = c.R, ax0 = c.kx * CS, ay0 = c.ky * CS;
+    const i0 = Math.max(0, Math.ceil(x0 * R - 0.5) - ax0), i1 = Math.min(CS, Math.ceil(x1 * R - 0.5) - ax0);
+    if (i1 <= i0) continue;
+    const j0 = Math.max(0, Math.ceil(y0 * R - 0.5) - ay0), j1 = Math.min(CS, Math.ceil(y1 * R - 0.5) - ay0);
+    if (j1 <= j0) continue;
+    const runs = [];
+    for (let j = j0; j < j1; j++) {
+      let s = -1;
+      for (let i = i0; i <= i1; i++) {
+        const b = i < i1 ? c.cls[j * CS + i] : 0, land = b >= 6 && b <= 8;
+        if (land && s < 0) s = i;
+        else if (!land && s >= 0) { runs.push(s, j, i - s); s = -1; }
+      }
+    }
+    if (!runs.length) continue;
+    for (const cv of c.frames) {
+      const g = cv.getContext('2d');
+      g.fillStyle = '#a07a52';
+      for (let r = 0; r < runs.length; r += 3) g.fillRect(runs[r], runs[r + 1], runs[r + 2], 1);
+    }
+  }
+}
+
+// Ground colour at far zoom (R < CITY_LOD), where blocks are a few pixels or
+// less: little roofs, lawns, fields and canopy drawn straight from the zone.
+function cityFar(z, bi, bj, wx, wy, ax, ay, R) {
+  const { SX, SY, RW } = CITY;
+  const u = wx - bi * SX, v = wy - bj * SY, cellPx = SX * R, e = 1 / R;
+  if (z >= Z_SUB) {
+    if (cellPx >= 4 && (u < Math.max(RW, e) || v < Math.max(RW, e))) return isAve(u < Math.max(RW, e) ? bi : bj) ? AVEC.base : ASPH.base;
+    if (cellPx < 4 && cellPx * CITY.AVE >= 10 && ((u < e && isAve(bi)) || (v < e && isAve(bj)))) return ASPH.base;
+  }
+  const h = ihash(bi, bj, 7800);
+  switch (z) {
+    case Z_SUB: {
+      const lot = u < RW + 7 ? 0 : 1, roofs = hoodRoofs(bi, bj);
+      if (v > RW + 3 && v < RW + 7 && (lot ? u > RW + 8 && u < SX - 1 : u > RW + 1 && u < RW + 6)) return pk(roofs[((h >>> (lot * 3)) & 7) % 3]);
+      if (v >= RW + 7 && v < RW + 10 && (lot ? u > RW + 8 && u < SX - 1 : u > RW + 1 && u < RW + 6)) return pk(PAL.walls[(h >>> 6) % PAL.walls.length]);
+      return hash01(ax, ay, 7730) < 0.12 ? LAWN.d1 : LAWN.base;
+    }
+    case Z_MID: {
+      const split = (h & 4) && u > RW + 7 && u < RW + 8; // two buildings or one
+      if (v > RW + 1 && v < RW + 6 && u > RW + 1 && u < SX - 1 && !split) return (h & 1) ? pk(PAL.roofs[(h >>> 2) % PAL.roofs.length]) : pk('#b8b3c9');
+      if (v >= RW + 6 && v < SY - 1 && u > RW + 1 && u < SX - 1 && !split) return u > SX - 2.5 ? SS(PAL.walls[(h >>> 5) % PAL.walls.length]).d2 : pk(PAL.walls[(h >>> 5) % PAL.walls.length]);
+      return PAVE.d2;
+    }
+    case Z_DOWN: {
+      const G = SS(SKY_GLASS[h % SKY_GLASS.length]);
+      if (u > RW + 1 && u < SX - 3 && v > RW && v < RW + 4) return pk('#c9cdd8');
+      if (u >= SX - 3) return DPAVE.d2; // cast shadow
+      if (u > RW + 1 && v >= RW + 4) return ((ay & 1) ? G.base : G.d1);
+      return DPAVE.base;
+    }
+    case Z_IND: {
+      if (v > RW + 1 && v < RW + 7 && u > RW + 1 && u < SX - 1) return ((ax & 1) ? SS('#9fb2c4').d1 : pk('#9fb2c4'));
+      if (v >= RW + 7 && v < SY - 2 && u > RW + 1 && u < SX - 1) return pk('#d9d4c7');
+      return CONC.base;
+    }
+    case Z_PARK: case Z_PLAZA: {
+      if (z === Z_PLAZA) return Math.hypot(u - SX / 2 - 1, v - SY / 2 - 1) < 2.5 ? pk('#7fd8ee') : PLZ.base;
+      const tx = Math.floor(wx / 4), ty = Math.floor(wy / 4);
+      return hash01(tx, ty, 7810) < 0.45 && Math.hypot(wx - tx * 4 - 2, wy - ty * 4 - 2) < 1.6 ? FLOOR.base : PARKG.base;
+    }
+    case Z_FARM: {
+      // close enough, the same 2x2-block fields as up close; further out, bigger quieter patches
+      const big = cellPx * 2 < 5, g = big ? 4 : 2;
+      const fi = Math.floor(bi / g), fj = Math.floor(bj / g), fh = ihash(fi, fj, big ? 7711 : 7710);
+      if (!big && (wx - fi * g * SX < e || wy - fj * g * SY < e)) return HEDGE.base;
+      if (big) {
+        const A = SS(FAR_CROPS[fh % FAR_CROPS.length]);
+        return hash01(ax, ay, 7830) < 0.18 ? A.d1 : A.base;
+      }
+      const A = SS(FAR_CROPS[(fh >>> 4) % FAR_CROPS.length]);
+      return ((((fh >>> 9) & 1 ? ax : ay) >> 1) & 1) ? A.d1 : A.base;
+    }
+    case Z_FOREST: {
+      if (3.5 * R < 2.5) { // trees smaller than a few pixels: canopy speckle
+        const n = hash01(ax, ay, 7821);
+        return n < 0.22 ? FLOOR.d2 : n < 0.5 ? FLOOR.d1 : n > 0.9 ? FLOOR.l1 : FLOOR.base;
+      }
+      const tx = Math.floor(wx / 3.5), ty = Math.floor(wy / 3.5), dx = wx - tx * 3.5 - 1.75, dy = wy - ty * 3.5 - 1.75;
+      const n = hash01(tx, ty, 7820), r2 = dx * dx + dy * dy;
+      if (r2 < 1.4) return dx + dy < -0.6 ? FLOOR.l2 : n < 0.5 ? FLOOR.l1 : FLOOR.base;
+      return r2 < 2.6 ? FLOOR.d1 : FLOOR.d2;
+    }
+  }
+  return 0;
 }
 
 function blockZone(bi, bj) {
@@ -237,13 +384,13 @@ function fillTile(t) {
 
 // stamps keep their screen-space bounding box (world units) for culling
 function addStamp(B, by, x0, y0, x1, y1, paint) {
-  B.t.stamps.push({ by, x0, y0, x1, y1, paint });
+  B.t.stamps.push({ by, x0, y0, x1, y1, paint, ck: cellKey(B.bi, B.bj) });
 }
 function addTree(B, spec, x, y) {
   // never let a crown hang out over the water
   if (citySample(x, y, 's') < 2 || citySample(x, y - 8, 's') < 1) return;
   const [bx, by, bw, bh] = treeBox(spec, x, y);
-  B.t.stamps.push({ by: y + 1, x0: bx, y0: by, x1: bx + bw, y1: by + bh, tree: spec, tx: x, ty: y });
+  B.t.stamps.push({ by: y + 1, x0: bx, y0: by, x1: bx + bw, y1: by + bh, tree: spec, tx: x, ty: y, ck: cellKey(B.bi, B.bj) });
 }
 function addHouse(B, b, kind) {
   const R = B.R;
@@ -495,6 +642,7 @@ const ASPH = SS('#85829a'), AVEC = SS('#76738c'), KERB = pk('#c4bfcc'), LINE_W =
 const LAWN = SS('#73c157'), PAVE = SS('#ddd5c3'), DPAVE = SS('#d0ccd8'), CONC = SS('#bfb8a8'), WALK = SS('#d9d3c8');
 const PARKG = SS('#5fb24c'), PATH = SS(PAL.road), FLOOR = SS('#3f8743'), PLZ = SS(PAL.plaza), PLZD = SS(PAL.plazaDark);
 const PASTURE = ['#9ad06a', '#7fbf5c'];
+const FAR_CROPS = ['#a9cf6a', '#c6d27a', '#d9c26a', '#8fbf5c', '#b9a06a', '#9ad06a', '#d6b85e', '#b7c96e'];
 
 function cityRoad(C, bi, bj, onV, onH) {
   const zone = (i, j) => C.z[(j - C.bj0) * C.nbi + (i - C.bi0)];
@@ -639,7 +787,7 @@ function blitStamp(buf, c, sh, W, H, dx, dy) {
 function stampCity(C, buf, R, ax0, ay0, wx0, wy0, wx1, wy1) {
   const list = [];
   for (const t of C.tiles) for (const s of t.stamps) {
-    if (s.x1 > wx0 && s.x0 < wx1 && s.y1 > wy0 && s.y0 < wy1) list.push(s);
+    if (s.x1 > wx0 && s.x0 < wx1 && s.y1 > wy0 && s.y0 < wy1 && !EATEN.has(s.ck)) list.push(s);
   }
   list.sort((a, b) => a.by - b.by || a.x0 - b.x0);
   for (const s of list) {

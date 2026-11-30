@@ -8,6 +8,9 @@
 //   tug   - + rocks, short piers, rafts and canoes
 //   ship  - + sailboats, motorboats, moored boats, buoys and docks
 //   carrier - + whole small islands and the birds it is now tall enough to hit
+//   sky ship - lifts off: + everything on continent land beneath it (suburbs,
+//              industry, farms, forests...), planes and balloons. Mountains
+//              and downtown towers stop it.
 // ---------------------------------------------------------------------------
 
 // screen: how long (px) the form likes to look; minZoom: the camera never
@@ -16,7 +19,8 @@ const STAGES = [
   { def: 'raft', len0: 2.3, evolveAt: 4.6, screen: 20, minZoom: 1 },
   { def: 'tug', len0: 8, evolveAt: 20, screen: 22, minZoom: 1 },
   { def: 'ship', len0: 24, evolveAt: 45, screen: 24, minZoom: 1 },
-  { def: 'carrier', len0: 55, evolveAt: Infinity, maxLen: 160, screen: 44, minZoom: 0.1 },
+  { def: 'carrier', len0: 55, evolveAt: 160, screen: 44, minZoom: 0.1 },
+  { def: 'sky', len0: 200, evolveAt: Infinity, maxLen: 700, screen: 48, minZoom: 0.02 },
 ];
 // first stage that can eat each kind of thing
 const EAT_STAGE = {
@@ -24,6 +28,8 @@ const EAT_STAGE = {
   rock: 1, pier: 1, raft: 1, canoe: 1, bigfish: 1,
   buoy: 2, dock: 2, moored: 2, sail: 2, motor: 2,
   island: 3, bird: 3,
+  meadow: 4, forest: 4, farm: 4, suburb: 4, midtown: 4, industry: 4, park: 4, plane: 4, balloon: 4,
+  downtown: 5,
 };
 const GROW_K = 1.35;      // length^2 gained per unit of eaten mass
 const FIT_SLACK = 1.15;   // you can eat things up to this many times your length
@@ -296,6 +302,7 @@ function tryCaptures() {
       gulls.splice(i, 1);
     }
   }
+  if (C.fly) { captureCells(ax, ay, bx, by, reach); captureSky(near); }
   // NPC craft
   for (let i = npcs.length - 1; i >= 0; i--) {
     const n = npcs[i];
@@ -306,6 +313,47 @@ function tryCaptures() {
     npcs.splice(i, 1);
     absorb(null, n.x, n.y, n.mass, boatRel(boatSprite(n.def, RZ, dirIndex(n.a))));
   }
+}
+
+// ---- the sky ship hoovers the land -------------------------------------------------
+// Every continent cell (a block and its streets) whose centre passes within
+// reach of the hull is eaten, unless it is still too big (downtown). The
+// ground underneath turns to bare earth, painted straight into the chunks.
+const _debris = new Map();
+function debrisSprite(z) {
+  let s = _debris.get(z);
+  if (!s) {
+    const C = SS(ZONE_COL[z]), cv = makeCanvas(2, 2), g = cv.getContext('2d');
+    g.fillStyle = ZONE_COL[z]; g.fillRect(0, 0, 2, 2);
+    g.fillStyle = PAL.outline; g.fillRect(1, 1, 1, 1);
+    s = relSpr(cv, -1, -1);
+    _debris.set(z, s);
+  }
+  return s;
+}
+
+function captureCells(ax, ay, bx, by, reach) {
+  const { SX, SY } = CITY;
+  const x0 = Math.min(ax, bx) - reach, x1 = Math.max(ax, bx) + reach, y0 = Math.min(ay, by) - reach, y1 = Math.max(ay, by) + reach;
+  if (!continentNear(x0, y0, x1, y1)) return;
+  const r2 = reach * reach;
+  let mass = 0;
+  for (let bj = Math.floor(y0 / SY); bj <= Math.floor(y1 / SY); bj++) {
+    const cy = (bj + 0.5) * SY;
+    for (let bi = Math.floor(x0 / SX); bi <= Math.floor(x1 / SX); bi++) {
+      const cx = (bi + 0.5) * SX;
+      if (segDist2(cx, cy, ax, ay, bx, by) > r2) continue;
+      const k = cellKey(bi, bj);
+      if (EATEN.has(k)) continue;
+      const z = cellZone(bi, bj), E = z && CELL_EAT[z];
+      if (!E || EAT_STAGE[E.kind] > boat.stage) continue;
+      EATEN.add(k);
+      patchEatenCell(bi, bj);
+      mass += E.mass;
+      if (absorbing.length < 240 && Math.random() < 0.3) absorbing.push({ spr: debrisSprite(z), x: cx, y: cy, t: -Math.random() * 0.25, R: RZ });
+    }
+  }
+  if (mass > 0) grow(mass);
 }
 
 // ---- the carrier mows down islands ------------------------------------------------
@@ -358,7 +406,7 @@ function drawAbsorbing(ox, oy, R) {
   for (const a of absorbing) {
     if (a.t < 0) continue;
     const e = a.t * a.t;
-    const x = a.x + (boat.x - a.x) * e, y = a.y + (boat.y - a.y) * e - Math.sin(a.t * Math.PI) * boat.cls.len * 0.3;
+    const x = a.x + (boat.x - a.x) * e, y = a.y + (boat.y - boat.alt - a.y) * e - Math.sin(a.t * Math.PI) * boat.cls.len * 0.3;
     G.globalAlpha = 1 - a.t * 0.6;
     const sc = R / a.R;
     if (a.spr.cv.width) G.drawImage(a.spr.cv, Math.round(x * R) - ox + Math.round(a.spr.x * sc), Math.round(y * R) - oy + Math.round(a.spr.y * sc), Math.round(a.spr.cv.width * sc), Math.round(a.spr.cv.height * sc));

@@ -29,13 +29,13 @@ function rasterBoat(def, R, k) {
   const cx = W / 2, cy = H - rpx - 3;
   const c = new Uint32Array(W * H), s = new Uint32Array(W * H);
   const iR = 1 / R;
-  // shadow on the water, nudged down-right
+  // shadow on the water, nudged down-right (flyers cast theirs separately)
   const shx = Math.max(1, Math.round(R * 0.25)), shy = Math.max(2, Math.round(R * 0.45));
   for (let py = Math.max(0, Math.floor(cy - rpx)); py < Math.min(H, Math.ceil(cy + rpx + shy + 1)); py++) {
     const wy = (py - shy + 0.5 - cy) * iR;
     for (let px = Math.max(0, Math.floor(cx - rpx)); px < Math.min(W, Math.ceil(cx + rpx + shx + 1)); px++) {
       const wx = (px - shx + 0.5 - cx) * iR;
-      if (def.foot(wx * ca + wy * sa, -wx * sa + wy * ca)) s[py * W + px] = W_SHADOW;
+      if (!def.noShadow && def.foot(wx * ca + wy * sa, -wx * sa + wy * ca)) s[py * W + px] = W_SHADOW;
     }
   }
   for (const L of def.layers) {
@@ -488,6 +488,78 @@ function defBoat(name, d) { d.cache = new Map(); d.name = name; BOAT_DEFS[name] 
       { z0: 11.2, z1: 15, fn(u, v, ca, sa, top, R) {
         const r = Math.max(0.35, 0.55 / R);
         return (u - 1.2) ** 2 + (v - 4.45) ** 2 < r * r ? (top ? MAST.l1 : MAST.base) : 0;
+      } },
+    ],
+  });
+})();
+
+// ---- the sky ship: the carrier, lifted on four ducted rotors -----------------------------
+const SKY_PODS = [[17, -10.5], [17, 10.5], [-15, -10.5], [-15, 10.5]]; // rotor centres (u, v)
+const SKY_POD_Z = 4.6, SKY_POD_R = 3.6, SKY_POD_IN = 2.7;
+(function () {
+  const hullHW = u => {
+    if (u < -28 || u > 31) return -1;
+    if (u > 15) { const t = (u - 15) / 16; return 5.2 * Math.sqrt(Math.max(0, 1 - t * t)); }
+    if (u < -24) { const t = (-24 - u) / 4; return 5.2 * Math.sqrt(Math.max(0, 1 - t * t)); }
+    return 5.2;
+  };
+  const inHull = (u, v, k = 1) => Math.abs(v) < hullHW(u) * k;
+  const podD = (u, v) => {
+    let best = 99;
+    for (const [pu, pv] of SKY_PODS) best = Math.min(best, Math.hypot(u - pu, v - pv));
+    return best;
+  };
+  const inArm = (u, v) => SKY_PODS.some(([pu, pv]) => Math.abs(u - pu) < 1.1 && v * pv > 0 && Math.abs(v) < Math.abs(pv));
+  const inTower = (u, v) => u > -17 && u < -7 && Math.abs(v - 0.4) < 2.6;
+  const inTower2 = (u, v) => u > -15 && u < -9.5 && Math.abs(v - 0.4) < 1.8;
+  const WHITE = SS('#eef1f6'), BAND = SS('#3f7fd1'), UNDER = SS('#8a96a8'), DECK = SS('#c9d3e0');
+  const GOLD = pk('#f0c15a'), DUCT = SS('#2b3346'), GLASS = SS('#2f3b52'), FIN = SS('#3f7fd1'), YEL = pk('#e9c95a');
+  defBoat('sky', {
+    rad: 32, zmax: 12.5, noShadow: true,
+    foot: (u, v) => inHull(u, v) || podD(u, v) < SKY_POD_R,
+    layers: [
+      { z0: 0, z1: 1.4, fn: (u, v) => inHull(u, v, 0.78) ? UNDER.base : 0 },
+      { z0: 1.4, z1: 2.4, fn: (u, v) => inHull(u, v) ? WHITE.d1 : 0 },
+      { z0: 2.4, z1: 3.1, fn: (u, v) => inHull(u, v) ? BAND.base : 0 },
+      { z0: 3.1, z1: 3.9, fn: (u, v) => inHull(u, v) ? WHITE.base : 0 },
+      // outrigger arms out to the rotor pods
+      { z0: 3.3, z1: 3.9, fn: (u, v, ca, sa, top) => inArm(u, v) && !inHull(u, v) ? (top ? WHITE.l1 : WHITE.d2) : 0 },
+      // ducted rotor rings; the fan disc is the dark top inside the ring
+      { z0: 2.8, z1: SKY_POD_Z, fn(u, v, ca, sa, top) {
+        const d = podD(u, v);
+        if (d > SKY_POD_R) return 0;
+        if (d > SKY_POD_IN) return top ? (d > SKY_POD_R - 0.35 ? GOLD : WHITE.l2) : (d > SKY_POD_R - 0.6 ? BAND.base : WHITE.d1);
+        return top ? (d < 0.5 ? WHITE.d2 : DUCT.base) : 0;
+      } },
+      { z0: 3.9, z1: 4.4, fn(u, v, ca, sa, top, R) {
+        if (!inHull(u, v)) return 0;
+        if (!top) return WHITE.d1;
+        const e = Math.max(0.16, 0.55 / R);
+        if (!inHull(u, v - e) || !inHull(u, v + e) || !inHull(u + e, v)) return GOLD;
+        if (Math.abs(v + 1.4) < e * 0.6 && u > -4 && u < 26 && (Math.floor(u * 0.8) & 1)) return YEL; // runway centreline
+        if ((Math.abs(v + 1.4 - 2.4) < e * 0.5 || Math.abs(v + 1.4 + 2.4) < e * 0.5) && u > -4 && u < 26) return WHITE.l2;
+        return R >= 2 && hash01(Math.floor(u * 2), Math.floor(v * 2), 96) < 0.06 ? DECK.d1 : DECK.base;
+      } },
+      { z0: 4.4, z1: 8.6, zdep: true, fn(u, v, ca, sa, top, R, z) {
+        if (!inTower(u, v)) return 0;
+        if (top) return WHITE.l1;
+        if (z > 7.1 && z < 7.9) return GLASS.base;
+        return v > 2.4 ? WHITE.d1 : WHITE.base;
+      } },
+      { z0: 8.6, z1: 10.2, zdep: true, fn(u, v, ca, sa, top, R, z) {
+        if (!inTower2(u, v)) return 0;
+        if (top) return BAND.l1;
+        return z > 9.1 && z < 9.7 ? GLASS.l1 : WHITE.base;
+      } },
+      // tail fin
+      { z0: 4.4, z1: 9.5, zdep: true, fn(u, v, ca, sa, top, R, z) {
+        const w = Math.max(0.35, 0.6 / R);
+        if (u < -27.5 || u > -21.5 - (z - 4.4) * 0.5 || Math.abs(v) > w) return 0;
+        return top ? FIN.l1 : (z > 8.2 ? GOLD : FIN.base);
+      } },
+      { z0: 10.2, z1: 12.4, fn(u, v, ca, sa, top, R) {
+        const r = Math.max(0.35, 0.55 / R);
+        return (u + 12) ** 2 + (v - 0.4) ** 2 < r * r ? (top ? pk('#e0473f') : WHITE.d2) : 0;
       } },
     ],
   });

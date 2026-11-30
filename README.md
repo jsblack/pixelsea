@@ -38,14 +38,15 @@ Sail into things to absorb them and grow. Grow enough and you evolve into a bigg
 | Raft | 2.3 units | Derelict ship parts drifting at sea (planks, barrels, crates, life rings, broken spars, ship's wheels, oars, message bottles) and small fish in schools. Tuna and sharks are too big and bump you away. | 4.6 |
 | Tug | 8 | Everything above, plus tuna, sharks, sea and beach rocks, short piers, rafts and canoes | 20 |
 | Small ship | 24 | Everything above, plus sailboats, motorboats, moored boats, the red/green channel buoys, and docks (piers with a T-head) | 45 |
-| Aircraft carrier | 55 | Everything above, plus whole small islands (bigger ones as you grow) and gulls, which it's now tall enough to hit. Airliners and hot-air balloons fly overhead, out of reach. Continents are solid: it can only sail along their coasts, though their piers, moored boats and buoys are fair game. | Grows to 160 (next form not built yet) |
+| Aircraft carrier | 55 | Everything above, plus whole small islands (bigger ones as you grow) and gulls, which it's now tall enough to hit. Airliners and hot-air balloons fly overhead, out of reach. Continents are solid: it can only sail along their coasts, though their piers, moored boats and buoys are fair game. | 160 |
+| Sky ship | 200 | The carrier lifts off on four ducted rotors and flies over land and sea, its shadow on the ground below. It hoovers up everything on continent land it passes over (suburbs, midtown, industry, parks, farms, forests and meadows), leaving bare earth behind. It also eats whole islands, and the airliners and balloons that now fly at its height. Mountain ranges and downtown towers stop it: downtowns are still too big to eat. | Grows to 700 (next form not built yet) |
 
 For scale, a house is about 7 units wide. The one-pixel gold line along the bottom of the screen shows how far you are toward evolving, measured by length, and flashes white when you eat something. Eaten things stay gone for the rest of the session, islands included.
 
 * **Tiny things fade away.** Anything smaller than about 8% of your length starts to fade, and below 4% it's gone and no longer collectable. Parts and minnows vanish during the tug stage, buoys during the ship stage, and canoes and rocks once the carrier gets big.
 * **The camera zooms out as you grow,** in gentle ~12% steps, so each form stays about the same size on screen. Evolving is the big moment. In the small-ship stage the camera holds still while the ship grows on screen.
 * **Speed is measured in boat lengths,** so every form gets faster than the last.
-* **Starting later:** add `?boat=tug`, `?boat=ship` or `?boat=carrier` to the URL to begin at that form.
+* **Starting later:** add `?boat=tug`, `?boat=ship`, `?boat=carrier` or `?boat=sky` to the URL to begin at that form.
 * **Tuning:** stage sizes and what each form eats live in `js/growth.js` (`STAGES`, `EAT_STAGE`). Hull handling per form is in `HULLS` in `js/entities.js`.
 
 The roadmap, from the raft to hoovering up galaxies, is in [`docs/GAMEPLAN.md`](docs/GAMEPLAN.md).
@@ -53,6 +54,8 @@ The roadmap, from the raft to hoovering up galaxies, is in [`docs/GAMEPLAN.md`](
 ## Zoom
 
 Everything is rasterised at the current zoom, never scaled up, so pixels stay the same size. Zoomed in on the raft, the art gains detail: roof tiles, framed windows, cobbled streets, plank piers, clumped foliage, palm leaflets, crane trusses, barrel hoops.
+
+Zoomed far out, detail gives way to texture. Below zoom 0.3, cities are drawn straight from their zoning (little roofs, lawns, glass towers, quiet field patchwork, forest canopy), and below 0.25 islands are bare terrain. This keeps the sky ship's view, several kilometres across, fast to draw.
 
 ## What's in the water
 
@@ -75,9 +78,9 @@ Everything is rasterised at the current zoom, never scaled up, so pixels stay th
 | `js/islands.js` | Per-island layout: city grid, buildings, harbour, fields, trees, plus roads, piers and fields as decals |
 | `js/cities.js` | Continent cities: metros and towns, block zoning, buildings, parks, farms, forests and ports, generated per 256-unit tile. Terrain chunks paint their ground per pixel and stamp the buildings and trees straight into the pixels |
 | `js/entities.js` | Hull handling, physics and collision, NPC craft (sailboats, motorboats, canoes, rafts), wake and smoke particles, gulls |
-| `js/growth.js` | Stages and eating rules, the fade-away rule, derelict ship parts, capturing (including whole islands), growth, evolution, the progress line |
+| `js/growth.js` | Stages and eating rules, the fade-away rule, derelict ship parts, capturing (including whole islands and the sky ship hoovering continent land), growth, evolution, the progress line |
 | `js/fish.js` | Fish schools, tuna and sharks: sprites, swimming, scattering, bumping |
-| `js/sky.js` | Airliners and hot-air balloons drawn with parallax, plus their shadows |
+| `js/sky.js` | Airliners and hot-air balloons: high overhead with parallax for the carrier, at the sky ship's own height (and edible) once it flies, plus their shadows |
 | `js/main.js` | Canvas scaling, input, camera, zoom transitions, depth-sorted rendering and background generation |
 
 The game renders at low resolution (about 330 art pixels across the screen diagonal) and is scaled up by an integer factor, so pixels stay crisp on any display.

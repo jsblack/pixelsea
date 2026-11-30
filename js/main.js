@@ -214,11 +214,15 @@ function drawIslandAir(dyn, ox, oy, R) {
 
 // ---- render ------------------------------------------------------------------------
 let visIslands = [];
+let viewOx = 0, viewOy = 0; // pixel origin of the frame being drawn
+function lastViewOx() { return viewOx; }
+function lastViewOy() { return viewOy; }
 let visContents = []; // island contents plus continent city tiles in view
 
 function render(target, w, h, R) {
   G = target; GW = w; GH = h; RZ = R;
   const ox = Math.round(cam.x * R - w / 2), oy = Math.round(cam.y * R - h / 2);
+  viewOx = ox; viewOy = oy;
   const f = Math.floor((T / ANIM_PERIOD) * NF) % NF;
   const kx0 = Math.floor(ox / CS), kx1 = Math.floor((ox + w - 1) / CS);
   const ky0 = Math.floor(oy / CS), ky1 = Math.floor((oy + h - 1) / CS);
@@ -231,14 +235,17 @@ function render(target, w, h, R) {
 
   const vx0 = ox / R, vy0 = oy / R, vx1 = (ox + w) / R, vy1 = (oy + h) / R;
   visIslands = islandsInRect(vx0 - 4, vy0 - 4, vx1 + 4, vy1 + 4);
-  visContents = visIslands.map(ensureContent);
-  if (continentNear(vx0, vy0, vx1, vy1)) for (const t of tilesInRect(vx0 - 4, vy0 - 4, vx1 + 4, vy1 + 4)) visContents.push(t);
+  // zoomed far out, islands and cities are terrain only (their buildings and harbour life are too small to matter)
+  visContents = R < ISLAND_LOD ? [] : visIslands.map(ensureContent);
+  if (R >= CITY_LOD && continentNear(vx0, vy0, vx1, vy1)) for (const t of tilesInRect(vx0 - 4, vy0 - 4, vx1 + 4, vy1 + 4)) visContents.push(t);
   activePiers = [];
   activeObstacles = [];
   const list = [];
   for (const C of visContents) {
-    for (const p of livePiers(C)) activePiers.push(p);
-    for (const o of obstaclesOf(C)) activeObstacles.push(o);
+    if (!boat.cls.fly) {
+      for (const p of livePiers(C)) activePiers.push(p);
+      for (const o of obstaclesOf(C)) activeObstacles.push(o);
+    }
     for (const o of C.objs) {
       if (o.wx1 + 2 < vx0 || o.wx0 - 2 > vx1 || o.wy1 + 2 < vy0 || o.wy0 - 2 > vy1) continue;
       if (o.capt && GONE.has(o.capt.id)) continue;
@@ -258,7 +265,8 @@ function render(target, w, h, R) {
   if (smallFade(1.7) > 0) for (const p of partsInRect(vx0 - 2, vy0 - 2, vx1 + 2, vy1 + 2)) list.push({ y: p.y, d: () => drawPart(p, ox, oy, R) });
   for (const n of npcs) list.push({ y: n.y, d: () => drawNPC(n, ox, oy, R) });
   fishFins(list, ox, oy, R);
-  list.push({ y: boat.y, d: () => drawPlayer(ox, oy, R) });
+  const flying = boat.cls.fly || boat.alt > 0.5;
+  if (!flying) list.push({ y: boat.y, d: () => drawPlayer(ox, oy, R) });
   list.sort((a, b) => a.y - b.y);
 
   drawWater(ox, oy, R);
@@ -266,13 +274,16 @@ function render(target, w, h, R) {
   drawGullShadows(ox, oy, R);
   drawSkyShadows(ox, oy, R);
   for (const it of list) it.d();
+  if (flying) drawPlayerShadow(ox, oy, R);
   drawAbsorbing(ox, oy, R);
   for (const C of visContents) drawIslandAir(C.dyn, ox, oy, R);
   drawAir(ox, oy, R);
   drawGulls(ox, oy, R);
   drawBalloons();
+  drawPlanes(true);
+  if (flying) drawFlyer(ox, oy, R);
   drawClouds(ox, oy, R, false);
-  drawPlanes();
+  drawPlanes(false);
   if (target === ctx) lastView = { ox, oy, R };
 }
 
@@ -296,6 +307,7 @@ function prefetch(R, budget = 5) {
   }
   const mw = 160 / R + 40;
   const vx0 = ox / R - mw, vy0 = oy / R - mw, vx1 = (ox + VW) / R + mw, vy1 = (oy + VH) / R + mw;
+  if (R < ISLAND_LOD) return;
   for (const I of islandsInRect(vx0, vy0, vx1, vy1)) {
     if (!I.content) { ensureContent(I); if (performance.now() - t0 > 3) return; }
     const C = I.content, near = 60 / R + 6;
@@ -323,7 +335,7 @@ function frame(now) {
   FRAME++;
   SPRITE_BUDGET = ZOOM > 3 ? 1 : 2;
   updateBoat(dt);
-  const tx = boat.x + boat.vx * 0.55, ty = boat.y + boat.vy * 0.55;
+  const tx = boat.x + boat.vx * 0.55, ty = boat.y + boat.vy * 0.55 - boat.alt * 0.6; // keep a flyer and its shadow in view
   const k = 1 - Math.exp(-dt * 3.2);
   cam.x += (tx - cam.x) * k;
   cam.y += (ty - cam.y) * k;

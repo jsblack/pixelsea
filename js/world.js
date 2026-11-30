@@ -274,10 +274,23 @@ function genChunk(R, kx, ky) {
   }
   const noCont = cmax < CONT_REACH - 0.02;
   const lerp = (A, o, fx, fy) => (A[o] * (1 - fx) + A[o + 1] * fx) * (1 - fy) + (A[o + GN] * (1 - fx) + A[o + GN + 1] * fx) * fy;
+  // zoomed far out a chunk spans dozens of islands: give each 8px square only the ones that reach it
+  let gl = null;
+  if (list.length > 6) {
+    gl = [];
+    for (let gj = 0; gj < GN - 1; gj++) for (let gi = 0; gi < GN - 1; gi++) {
+      const x0 = (ax0 - 1 + gi * GS) * inv, y0 = (ay0 - 1 + gj * GS) * inv, x1 = x0 + GS * inv, y1 = y0 + GS * inv;
+      gl.push(list.filter(I => {
+        const dx = Math.max(x0 - I.cx, 0, I.cx - x1), dy = Math.max(y0 - I.cy, 0, I.cy - y1);
+        return dx * dx + dy * dy < I.Rinf * I.Rinf;
+      }));
+    }
+  }
   for (let j = 0; j < N; j++) {
     const wy = (ay0 - 1 + j + 0.5) * inv, gj = Math.min(GN - 2, (j / GS) | 0), fy = j / GS - gj;
     for (let i = 0; i < N; i++) {
       const wx = (ax0 - 1 + i + 0.5) * inv, k = j * N + i;
+      const isl = gl ? gl[gj * (GN - 1) + Math.min(GN - 2, (i / GS) | 0)] : list;
       let cb = -9, cs, mm;
       if (!noCont) {
         const gi = Math.min(GN - 2, (i / GS) | 0), fx = i / GS - gi, o = gj * GN + gi;
@@ -288,7 +301,7 @@ function genChunk(R, kx, ky) {
           mm = lerp(mg, o, fx, fy);
         }
       }
-      Hf[k] = fieldAt(wx, wy, list, cb, cs, mm); CDf[k] = F_cd; CF[k] = F_cont ? 1 : 0;
+      Hf[k] = fieldAt(wx, wy, isl, cb, cs, mm); CDf[k] = F_cd; CF[k] = F_cont ? 1 : 0;
     }
   }
   // continent distances are only roughly to scale: near the coast, divide by the local slope
@@ -352,7 +365,7 @@ function genChunk(R, kx, ky) {
         // flowers: one per lucky half-unit cell, never smaller than a pixel
         const fcx = Math.floor(wx * 2), fcy = Math.floor(wy * 2);
         const fh = hash01(fcx, fcy, 19);
-        if (fh > 0.992) {
+        if (fh > 0.992 && R >= 0.5) {
           const dx = wx - (fcx + 0.5) / 2, dy = wy - (fcy + 0.5) / 2, rr = Math.max(0.16, 0.5 * inv);
           if (dx * dx + dy * dy <= rr * rr) col = (hi && dx * dx + dy * dy < 0.0036) ? P_FLOWER[0] : P_FLOWER[(fh * 1000 | 0) % 3];
         }
@@ -367,7 +380,40 @@ function genChunk(R, kx, ky) {
   }
 
   // continent cities: streets, lawns, paving, fields and forest floor
-  const city = noCont ? null : cityChunkCtx(wx0, wy0, wx1, wy1);
+  // (zoomed far out, a cheap per-pixel version straight from the zones)
+  const far = R < CITY_LOD;
+  if (far && !noCont) {
+    const SX = CITY.SX, SY = CITY.SY, perCell = SX * R >= 2;
+    let dg = null;
+    if (!perCell) { // density on the 8px grid, for per-pixel zoning
+      const cl = centresNear(wx0, wy0, wx1, wy1);
+      dg = new Float32Array(GG);
+      if (cl.length) for (let g = 0; g < GG; g++) {
+        if (cg[g] < CONT.thr - CONT.maxD * CONT.G) continue;
+        dg[g] = cityDensity((ax0 - 1 + (g % GN) * GS + 0.5) * inv, (ay0 - 1 + ((g / GN) | 0) * GS + 0.5) * inv, cl);
+      }
+    }
+    for (let j = 0; j < CS; j++) {
+      const ay = ay0 + j, wy = (ay + 0.5) * inv, bj = Math.floor(wy / SY);
+      const gj = Math.min(GN - 2, ((j + 1) / GS) | 0), fy = (j + 1) / GS - gj;
+      for (let i = 0; i < CS; i++) {
+        const o = j * CS + i, b = cls[o];
+        if (b !== 7 && b !== 8) continue;
+        const ax = ax0 + i, wx = (ax + 0.5) * inv, bi = Math.floor(wx / SX);
+        let z;
+        if (perCell) z = cellZone(bi, bj);
+        else {
+          const k = (j + 1) * N + i + 1, gi = Math.min(GN - 2, ((i + 1) / GS) | 0);
+          const d = lerp(dg, gj * GN + gi, (i + 1) / GS - gi, fy);
+          z = zoneRule(wx, wy, CDf[k], Hf[k], d, CDf[k], Hf[k], bi, bj);
+        }
+        if (!z) continue;
+        const col = cityFar(z, bi, bj, wx, wy, ax, ay, R);
+        if (col) base[o] = col;
+      }
+    }
+  }
+  const city = noCont || far ? null : cityChunkCtx(wx0, wy0, wx1, wy1);
   if (city) {
     for (let j = 0; j < CS; j++) for (let i = 0; i < CS; i++) {
       const o = j * CS + i, b = cls[o];
@@ -380,7 +426,7 @@ function genChunk(R, kx, ky) {
 
   // flat decals (roads, plazas, fields, piers) are part of the ground
   const dmask = new Uint8Array(CS * CS);
-  const contents = islandsInRect(wx0, wy0, wx1, wy1).map(ensureContent);
+  const contents = R < ISLAND_LOD ? [] : islandsInRect(wx0, wy0, wx1, wy1).map(ensureContent);
   if (city) for (const t of city.tiles) contents.push(t);
   for (const C of contents) {
     for (const d of C.decals) {
@@ -402,6 +448,18 @@ function genChunk(R, kx, ky) {
   }
   // city buildings and trees, stamped back to front
   if (city) stampCity(city, base, R, ax0, ay0, wx0, wy0, wx1, wy1);
+  // ground the sky ship has hoovered up (patchEatenCell paints new ones the same way)
+  if (!noCont && EATEN.size) {
+    const SX = CITY.SX, SY = CITY.SY;
+    for (let j = 0; j < CS; j++) {
+      const bj = Math.floor((ay0 + j + 0.5) * inv / SY);
+      for (let i = 0; i < CS; i++) {
+        const o = j * CS + i, b = cls[o];
+        if (b < 6 || b > 8) continue;
+        if (EATEN.has(cellKey(Math.floor((ax0 + i + 0.5) * inv / SX), bj))) base[o] = DIRT.base;
+      }
+    }
+  }
 
   const animated = animI.length > 0;
   const frames = [];
@@ -439,6 +497,7 @@ function genChunk(R, kx, ky) {
 }
 
 const T_DECK = 11; // decal over water (piers): not sailable, no surf
+const ISLAND_LOD = 0.25; // zoomed out further, islands are bare terrain (no buildings, decals or harbour life)
 
 // Forget cached chunks overlapping a world rect (e.g. after a pier is eaten).
 function invalidateChunks(x0, y0, x1, y1) {
