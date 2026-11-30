@@ -474,9 +474,6 @@ function renderSpace() {
     ctx.fillRect(Math.round(x * Z - ox), Math.round(y * Z - oy), 1, 1);
     ctx.globalAlpha = 1;
   }
-  // the moon nearer us than the planetoid passes over it (a ghost of the planetoid shows through)
-  if (mShow && mFront && mR < 400) {
-    ctx.drawImage(smallMoon(mR).cv, mx, my);
-    if (Math.hypot(cx - mx - mR, cy - my - mR) < mR + R) { ctx.globalAlpha = 0.35; drawPlanetoid(cx, cy, R); ctx.globalAlpha = 1; }
-  }
+  // the moon nearer us than the planetoid passes over it, hiding it and its debris
+  if (mShow && mFront && mR < 400) ctx.drawImage(smallMoon(mR).cv, mx, my);
 }
