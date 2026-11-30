@@ -365,7 +365,7 @@ function captureIslands(ax, ay, bx, by, reach) {
     GONE.add(I.id);
     I.content = null;
     invalidateChunks(I.cx - I.Rinf, I.cy - I.Rinf, I.cx + I.Rinf, I.cy + I.Rinf);
-    absorb(null, I.cx, I.cy, I.Rmax * I.Rmax * (boat.cls.fly ? 0.17 : 0.35), spr); // the sky ship sweeps up so many: worth less each
+    absorb(null, I.cx, I.cy, I.Rmax * I.Rmax * (boat.cls.fly ? 0.24 : 0.35), spr); // the sky ship sweeps up so many: worth less each
     sparkle(I.cx, I.cy, 30, I.Rmax, I.Rmax * 1.5);
     splash(I.cx, I.cy, 16, I.Rmax);
     if (boat.cls.fly) ripIsland(I);
