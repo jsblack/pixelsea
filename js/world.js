@@ -456,7 +456,10 @@ function genChunk(R, kx, ky) {
       for (let i = 0; i < CS; i++) {
         const o = j * CS + i, b = cls[o];
         if (b < 6 || b > 8) continue;
-        if (EATEN.has(cellKey(Math.floor((ax0 + i + 0.5) * inv / SX), bj))) base[o] = DIRT.base;
+        if (!EATEN.has(cellKey(Math.floor((ax0 + i + 0.5) * inv / SX), bj))) continue;
+        // up close, a little soil texture (far out it stays flat, like the live patches)
+        const hv = R >= 1 ? hash01(Math.floor((ax0 + i) / Math.max(1, R * 0.5)), Math.floor((ay0 + j) / Math.max(1, R * 0.5)), 7900) : 0.5;
+        base[o] = hv < 0.12 ? DIRT.d1 : hv > 0.9 ? DIRT.l1 : DIRT.base;
       }
     }
   }

@@ -104,6 +104,7 @@ function devShiftStage(dir) {
     setStage(Math.max(0, i));
   }
   boat.vx = boat.vy = 0;
+  if (!boat.cls.fly) boat.alt = 0; // boats sit straight back on the water
   if (hullHits(boat.x, boat.y, boat.a)) [boat.x, boat.y] = findWater(boat.x, boat.y, -0.05);
   zoomTo(zoomFor(boat.len), true);
   const L = boat.cls.len;
