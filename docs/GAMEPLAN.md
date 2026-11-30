@@ -1,12 +1,12 @@
 # Pixel Sea gameplan
 
-Status: draft, updated 2026-11-30. Forms 1–7 (raft to planetoid) are built. Milestone 1 (continents with sprawling port cities and mountain ranges) is built and live. The sky ship (form 5) is built, and so is the floating island (form 6, built as "milestone 6"), which eats whole cities and mountain ranges and first shows the curve of the planet. The sky fortress was dropped: the sky ship grows straight into the floating island. The floating continent was dropped too: the island hands over to the planetoid (form 7) in orbit, which eats the continents, ice caps and moon and finally the whole planet (taking over the ringed world's role).
+Status: draft, updated 2026-11-30. Forms 1–7 (raft to planetoid) are built. Milestone 1 (continents with sprawling port cities and mountain ranges) is built and live. The sky ship (form 5) is built, and so is the floating island (form 6, built as "milestone 6"), which eats whole cities and mountain ranges and first shows the curve of the planet. The sky fortress was dropped: the sky ship grows straight into the floating island. The floating continent was dropped too: the island hands over to the planetoid (form 7) in orbit, which eats the continents, ice caps and moon and finally the whole planet (taking over the ringed world's role). The run's target is now 70 minutes.
 
 ## Vision
 
 One continuous zoom-out, from a 3 m raft of barrels and boards to something that hoovers up galaxies. You always play the same loop: eat what fits, grow, evolve, and watch the world get smaller beneath you. The pixels stay the same size the whole way and there is no UI.
 
-Most of a run is spent at scales a person can still picture: islands, coastlines, sprawling cities, mountain ranges, the curve of the earth. After that the game speeds up, rushing through orbit, the star system and the galaxy to a short, wild finale. **Target: 60 minutes per run.**
+About half of a run is spent at scales a person can still picture: islands, coastlines, sprawling cities, mountain ranges, the curve of the earth. After that the scales race away, through orbit, the star system and the galaxy to a short, wild finale. **Target: 70 minutes per run.**
 
 ## Core rules (already built)
 
@@ -17,18 +17,25 @@ Most of a run is spent at scales a person can still picture: islands, coastlines
 - **Speed:** measured in body lengths per second, and it rises with every form, so the game keeps getting faster.
 - **Teasers:** every form can see things it can't reach or eat yet: the next form's food, or a wall it can't cross.
 
-## Pacing: a 60-minute run
+## Pacing: a 70-minute run
 
 | Realm | Forms | Time | By the end of the realm |
 |---|---|---|---|
 | 1. The Archipelago | Raft, tug, small ship, aircraft carrier | 18 min | 18 min |
-| 2. The Mainland | Sky ship, floating island | 12 min | 30 min |
-| 3. The Planet | Planetoid | 5 min | 35 min |
-| 4. The Star System | Gas giant, star | 5 min | 40 min |
-| 5. The Galaxy | Black hole, quasar | 3 min | 43 min |
-| 6. The Cosmic Web | Galaxy hoover | 1 min | 44 min |
+| 2. The Mainland | Sky ship, floating island | 14 min | 32 min |
+| 3. The Planet | Planetoid | 8 min | 40 min |
+| 4. The Star System | Gas giant, star | 14 min | 54 min |
+| 5. The Galaxy | Black hole, quasar | 10 min | 64 min |
+| 6. The Cosmic Web | Galaxy hoover | 4 min | 68 min |
+| The ending | A set piece, no form | 2 min | 70 min |
 
-Forms get shorter as the scales become cosmic, which is the "gradually speeds up" feel. Dropping the sky fortress, the floating continent and the ringed world took sixteen minutes out of the run. The target stays 60 minutes for now: the time can come back in the space realms (more to do around the planet and in the star system) when each form is tuned to its budget, or the target can come down.
+Per form, stages run from 3 minutes (the raft) up to 8 (the floating island and the planetoid), then shorten again toward the end: 7, 7, 5, 5, 4. Each later form also spans far more orders of magnitude, so the scales race even as the stages stay long enough to play. Almost half the run (32 of 70 minutes) is at human scales.
+
+Raising the target from 60 to 70 minutes (2026-11-30) mostly turns the space realms from a sprint into proper stages, after dropping the sky fortress, the floating continent and the ringed world took sixteen minutes out. The built forms keep their times except the floating island and the planetoid, which stretch to about 8 minutes each:
+
+- **Floating island (6 → 8 min):** retune its growth, and give the stretch something to look at (hurricanes to chase across, the moon peeking out for longer).
+- **Planetoid (about 5 → 8 min):** its pace is capped by how much land the planet has, so: a larger planet map, more clutter in orbit (satellites, space junk, comets, a debris field from what you tore off), and the moon pulled in a little later.
+- **The space forms (1.5–2.5 → 4–7 min):** each gets a few things to eat on its own scale before its crescendo (see the tables below).
 
 ## The forms
 
@@ -46,35 +53,35 @@ Forms get shorter as the scales become cosmic, which is the "gradually speeds up
 | # | Form | Size | Eats | Can't yet / wall | Time |
 |---|---|---|---|---|---|
 | 5 | Sky ship ✅ | 0.3–1 km | The carrier lifts off and can now fly over land. Eats suburbs, villages, farms, forests, cars, trains, harbours, planes and balloons. | **Mountain ranges block it.** Downtown skyscrapers are still too big. | 6 min |
-| 6 | Floating island ✅ | 1.7–25 km | Tears a hillside out of the ground and flies off on it. Gouges a trench through lowland, and swallows whole towns and cities (downtowns and skyscrapers included) and whole mountain massifs, plus thunderstorms and supercells sized to it. Its cuts flood where they join the sea, so it knifes channels through the land | Only the biggest metros and massifs are walls, for its first minute or so. Hurricanes wheel overhead. **The curve of the earth starts to show** at the edges of the screen, continents become recognisable shapes, and the moon peeks out from behind the planet. At full size the moon comes around and sweeps across the view (the set piece that leads into the next form) | 6 min |
+| 6 | Floating island ✅ | 1.7–25 km | Tears a hillside out of the ground and flies off on it. Gouges a trench through lowland, and swallows whole towns and cities (downtowns and skyscrapers included) and whole mountain massifs, plus thunderstorms and supercells sized to it. Its cuts flood where they join the sea, so it knifes channels through the land | Only the biggest metros and massifs are walls, for its first minute or so. Hurricanes wheel overhead. **The curve of the earth starts to show** at the edges of the screen, continents become recognisable shapes, and the moon peeks out from behind the planet. At full size the moon comes around and sweeps across the view (the set piece that leads into the next form) | 8 min (about 6 today) |
 
 ### Realm 3: The Planet
 
 | # | Form | Size | Eats | Can't yet / wall | Time |
 |---|---|---|---|---|---|
-| 7 | Planetoid ✅ | 25–240 km | Hands over from the island behind the passing moon, in orbit over the spot it was flying above. Tears whole landmasses off the planet once they fit (islets, then small continents, then the great ones; the ice caps sooner), ring stations, asteroids; pulls in the moon at 90 km; at 170 km swallows **your home planet**, still scarred with every trench and flooded channel you cut. Its debris ring makes it a ringed world by the end | Landmasses too big to lift, big asteroids and the moon (both knock it aside) | 5 min |
+| 7 | Planetoid ✅ | 25–240 km | Hands over from the island behind the passing moon, in orbit over the spot it was flying above. Tears whole landmasses off the planet once they fit (islets, then small continents, then the great ones; the ice caps sooner), ring stations, asteroids; pulls in the moon at 90 km; at 170 km swallows **your home planet**, still scarred with every trench and flooded channel you cut. Its debris ring makes it a ringed world by the end | Landmasses too big to lift, big asteroids and the moon (both knock it aside) | 8 min (about 5 today) |
 
 ### Realm 4: The Star System
 
 | # | Form | Size | Eats | Can't yet / wall | Time |
 |---|---|---|---|---|---|
-| 8 | Gas giant | 8,000–150,000 km | Rocky planets, the asteroid belt, other gas giants | The sun | 2.5 min |
-| 9 | Star (it ignites) | 0.15–2 million km | The sun, comets, a companion star | Other stars | 2.5 min |
+| 8 | Gas giant | 8,000–150,000 km | Rocky planets and their moons, the asteroid belt, ring systems, other gas giants | The sun | 7 min |
+| 9 | Star (it ignites) | 0.15–2 million km | Comets, the outer planets, the Oort cloud's edge, the sun, a companion star | Other stars | 7 min |
 
 ### Realm 5: The Galaxy
 
 | # | Form | Size | Eats | Can't yet / wall | Time |
 |---|---|---|---|---|---|
-| 10 | Black hole | Reach grows to light-years | Stars, nebulae, star clusters | The galactic core | 1.5 min |
-| 11 | Quasar | 1–100 thousand light-years | The core, dwarf galaxies | The neighbouring galaxy | 1.5 min |
+| 10 | Black hole | Reach grows to light-years | Stars, nebulae, star clusters | The galactic core | 5 min |
+| 11 | Quasar | 1–100 thousand light-years | The core, dwarf galaxies, globular clusters | The neighbouring galaxy | 5 min |
 
 ### Realm 6: The Cosmic Web
 
 | # | Form | Size | Eats | Time |
 |---|---|---|---|---|
-| 12 | Galaxy hoover | 0.1–100 million light-years | Galaxies streaming along the filaments of the cosmic web, ending with the last one | 1 min |
+| 12 | Galaxy hoover | 0.1–100 million light-years | Galaxies streaming along the filaments of the cosmic web, ending with the last one | 4 min |
 
-Each realm ends on a crescendo where you eat its biggest thing: the largest continent, your home planet, the sun, the galactic core, and finally the last galaxy.
+Each realm ends on a crescendo: the carrier reaching the first continent, the moon sweeping past the floating island, swallowing your home planet, the sun, the galactic core, and finally the last galaxy. Then about 2 minutes of ending (below).
 
 ## Walls: why things seem impassable
 
@@ -106,7 +113,7 @@ The one-pixel bar stays for now. Each form should eventually show progress in th
 
 **A wrapped storybook planet** (decided 2026-11-29). The sea wraps around so that the planet you later see from orbit, and eat, is the same world you sailed on.
 
-- **Shape:** the map is a rectangle wrapped onto a globe. East–west wraps around; north and south end at polar ice, which becomes something to eat later. The circumference is about 6,000 km, much smaller than Earth, so the curve shows sooner and the whole planet fits in the orbit stage.
+- **Shape:** the map is a rectangle wrapped onto a globe. East–west wraps around; north and south end at polar ice, which becomes something to eat later. As built, the planet seen from orbit is 134 km in radius (about 840 km round), its map the stretch of the world around where the floating island flew; the world below orbit is still endless. (First drafted at about 6,000 km round; the planetoid's eight minutes may want a larger one.)
 - **Layout:** the run starts in an equatorial archipelago, like today, inside an ocean basin. The nearest continent coasts are usually 20–35 km away, within reach of a carrier.
 - **Continents:** a continent-scale noise layer decides where ocean, archipelago and mainland go. On the mainland, further layers control:
   - city sprawl (suburbs, downtowns, industry, airports, stadiums)
@@ -124,13 +131,13 @@ The one-pixel bar stays for now. Each form should eventually show progress in th
 - **Handoffs between realms:** this generalises the trick the carrier already uses when it eats an island. The current view is frozen into an image, and it becomes an object in the next realm: the world becomes the planet's surface, the planet a dot in the star system, and so on. The globe is drawn by sampling the real terrain, so the holes you made are visible from orbit.
 - **Gravity as reach:** the pull-in radius grows with each form. By the black hole, everything nearby spirals into you.
 - **Performance:** the fade-out rule caps how many things are ever on screen. On top of that, each realm gets its own simplified versions of distant objects, and generation runs in the background on a time budget. The target is 60 fps on phones.
-- **Save and continue:** a 60-minute run needs it. Save your form, size, position and what's been eaten to the browser's local storage.
+- **Save and continue:** a 70-minute run needs it. Save your form, size, position and what's been eaten to the browser's local storage.
 - **Audio** (later): creaks, gulps, a horn at each evolution, wind once you're airborne, and a cosmic hum in space.
 - **Controls stay the same:** W/S throttle, A/D turn, with more drift in space.
 
 ## Ending (undecided)
 
-1. **Big Crunch to Big Bang** (recommended): everything you ate collapses to a point and explodes into a new universe. The camera zooms all the way back in, Powers-of-Ten style, to a single plank on a new sea, and the next run begins.
+1. **Big Crunch to Big Bang** (recommended; about 2 minutes): everything you ate collapses to a point and explodes into a new universe. The camera zooms all the way back in, Powers-of-Ten style, to a single plank on a new sea, and the next run begins.
 2. **Straight loop:** fade to white, then a fresh raft on a new seed.
 3. **Credits** drifting over the cosmic web.
 
@@ -159,7 +166,7 @@ Each milestone is playable and deployed before the next begins.
    - Progress cue: what it eats rebuilds on its top (little towns, glass towers, snowy peaks).
    - Storms and supercells come sized to it (the smaller ones are food); hurricanes, far too big, are a teaser only (the next form leaves for orbit).
    - From about halfway grown, the frame is warped onto a sphere: edges squeezed toward the horizon, a blue haze at the limb, and by full size the screen's corners dip into space. Zoomed out to 200 km across, continents are recognisable shapes.
-   - Far-zoom speed-ups: islands drop out of the terrain below zoom 0.0125, the open ocean is drawn from a broad smooth field below 0.02, and skylines, clouds, drones and air traffic fade out with size.
+   - Far-zoom speed-ups: the open ocean is drawn from a broad smooth field below zoom 0.02, the archipelago thins out (see below), and skylines, clouds, drones and air traffic fade out with size.
    - Tuned with a food-seeking bot: an island that keeps finding land fills up in about 5–7 minutes.
    - First playtest round (2026-11-30): the archipelago now thins out (smallest first) as soon as the island arrives, instead of lingering as specks. Cities and massifs can be swallowed at up to about three times its length, so walls only matter for its first minute or so (they made it a chore to navigate). Cuts flood once joined to the sea: the water runs in along the trench cut by cut, trenches become channels and craters bays, and continents get knifed into pieces. Massif cells are warped harder, so torn ranges have ragged edges rather than boxy ones. Retuned: about 6 minutes, rising steadily (about a sixth of the way each minute).
    - The moon finale: once space shows past the limb, the moon peeks out from behind the planet in a corner. At full size it comes around, swings in and sweeps across the whole view, blotting it out for under a second while the world darkens, then is gone. A stage with a `finale` evolves when it ends, so form 7 will begin as the moon clears the view.
@@ -172,7 +179,7 @@ Each milestone is playable and deployed before the next begins.
 5. **Star system:** gas giant, ignition, eating the sun.
 6. **Galaxy:** black hole pull, stars, nebulae, the core.
 7. **Cosmic web and the ending.**
-8. **Polish:** save and continue, audio, phone performance, tuning each form to its time budget.
+8. **Polish:** save and continue, audio, phone performance, tuning each form to its time budget (the floating island and the planetoid both run short of their 8 minutes today).
 
 ## Decisions log
 
@@ -194,4 +201,5 @@ Each milestone is playable and deployed before the next begins.
 | 2026-11-30 | Floating island, after playtesting: the archipelago thins out early; cities and massifs up to ~3× its length can be swallowed; cuts joined to the sea flood; the stage ends with the moon sweeping across the view |
 | 2026-11-30 | Form 7 is the planetoid, in orbit: the floating continent is dropped (the island already covers its ground) and the ringed world is folded in (the planetoid ends by eating the planet, its debris ring thick). The moon's pass is the realm handoff |
 | 2026-11-30 | The planet is a 134 km storybook world whose map is the stretch of the world round where the floating island flew; landmasses are eaten whole once they fit, so the planet is a Katamari ladder of its own |
+| 2026-11-30 | Target run length raised to 70 minutes (was 60): the space realms become proper stages (4–7 minutes per form instead of 1–2.5), the floating island and planetoid stretch to about 8 minutes each, and the ending gets 2 minutes; about half the run stays at human scales |
 | Open | Ending |
