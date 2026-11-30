@@ -21,7 +21,7 @@ const _wxSpr = new Map();
 function wxCache(key, make) {
   let s = _wxSpr.get(key);
   if (!s) {
-    if (_wxSpr.size > 160) _wxSpr.clear();
+    if (_wxSpr.size > 400) _wxSpr.delete(_wxSpr.keys().next().value); // forget the oldest
     s = make();
     _wxSpr.set(key, s);
   }
@@ -111,21 +111,39 @@ function makeSupercell(x, y, r, seed) {
 }
 
 const SC_FRAMES = 8;
+// The spiral's geometry (angle term, rim, core) is worked out once per zoom;
+// each rotation frame then only needs one sine per pixel.
+function supercellGrid(sc, R) {
+  if (sc.grid && sc.grid.R === R) return sc.grid;
+  const r = sc.r, Wp = Math.ceil(2 * r * R) + 4, n = Wp * Wp;
+  const base = new Float32Array(n), kind = new Uint8Array(n); // 0 outside, 1 band, 2 rim, 3 core, 4 deep core
+  for (let j = 0; j < Wp; j++) for (let i = 0; i < Wp; i++) {
+    const dx = (i + 0.5) / R - r - 2 / R, dy = (j + 0.5) / R - r - 2 / R, d = Math.hypot(dx, dy), th = Math.atan2(dy, dx);
+    const edge = r * (0.86 + 0.14 * vnoise(th * 3 + 9, 0, sc.seed & 1023)), k = j * Wp + i;
+    if (d > edge) continue;
+    const q = d / r;
+    if (q < 0.14) { kind[k] = q < 0.07 ? 4 : 3; continue; }
+    kind[k] = d > edge - 2 / R ? 2 : 1;
+    base[k] = th * 3 - Math.log(q + 0.05) * 5 + (hash01(i, j, 77) - 0.5) * 0.4;
+  }
+  sc.grid = { R, Wp, base, kind };
+  return sc.grid;
+}
+
 function supercellSprite(sc, R, f) {
   return wxCache('c' + sc.seed + ':' + R + ':' + f, () => {
-    const r = sc.r, Wp = Math.ceil(2 * r * R) + 4, c = new Uint32Array(Wp * Wp), ph = (f / SC_FRAMES) * Math.PI * 2;
+    const { Wp, base, kind } = supercellGrid(sc, R), c = new Uint32Array(Wp * Wp), ph = (f / SC_FRAMES) * Math.PI * 2;
     const L = pk('#eef1f7'), M = pk('#c6ccde'), D = pk('#949cb6'), K = pk('#5d6482'), E = pk('#454b68');
-    for (let j = 0; j < Wp; j++) for (let i = 0; i < Wp; i++) {
-      const dx = (i + 0.5) / R - r - 2 / R, dy = (j + 0.5) / R - r - 2 / R, d = Math.hypot(dx, dy), th = Math.atan2(dy, dx);
-      const edge = r * (0.86 + 0.14 * vnoise(th * 3 + 9, ph * 0.3, sc.seed & 1023));
-      if (d > edge) continue;
-      const q = d / r;
-      if (q < 0.14) { c[j * Wp + i] = q < 0.07 ? E : K; continue; } // the wall cloud at the heart
-      const band = Math.sin(th * 3 - Math.log(q + 0.05) * 5 + ph) + (hash01(i, j, 77) - 0.5) * 0.4;
-      c[j * Wp + i] = d > edge - 2 / R ? M : band > 0.5 ? L : band > -0.1 ? M : band > -0.6 ? D : K;
+    for (let k = 0; k < c.length; k++) {
+      const t = kind[k];
+      if (!t) continue;
+      if (t >= 3) { c[k] = t === 4 ? E : K; continue; }
+      if (t === 2) { c[k] = M; continue; }
+      const band = Math.sin(base[k] + ph);
+      c[k] = band > 0.5 ? L : band > -0.1 ? M : band > -0.6 ? D : K;
     }
     outlineBuf(c, Wp, Wp, pk('#7d86a3'));
-    return { cv: bufToCanvas(c, Wp, Wp), x: -Math.round(r * R) - 2, y: -Math.round(r * R) - 2 };
+    return { cv: bufToCanvas(c, Wp, Wp), x: -Math.round(sc.r * R) - 2, y: -Math.round(sc.r * R) - 2 };
   });
 }
 
