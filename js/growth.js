@@ -343,8 +343,9 @@ function captureCells(ax, ay, bx, by, reach) {
       if (EATEN.has(k)) continue;
       const z = cellZone(bi, bj), E = z && CELL_EAT[z];
       if (!E || EAT_STAGE[E.kind] > boat.stage) continue;
-      // everything torn up this frame shares one gouge: the ship's track right now
-      if (!g) g = { x: boat.x, y: boat.y, dx: Math.cos(boat.a), dy: Math.sin(boat.a), hw: reach, per: reach * 0.6 };
+      // everything torn up this frame shares one gouge: the ship's track right now,
+      // with its chevrons at a fresh phase (straight runs would otherwise line up)
+      if (!g) g = { x: boat.x, y: boat.y, dx: Math.cos(boat.a), dy: Math.sin(boat.a), hw: reach, per: reach * 0.6, ph: Math.random() };
       EATEN.set(k, g);
       patchEatenCell(bi, bj, g);
       mass += E.mass;

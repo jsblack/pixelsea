@@ -203,7 +203,8 @@ function zoneRule(cx, cy, sc, hc, dc, minS, maxH, bi, bj) {
 // A cell is one block plus its left and top road bands (SX x SY units).
 const cellKey = (bi, bj) => (bi + 65536) * 131072 + (bj + 65536);
 // cellKey of every hoovered cell -> the gouge that tore it up: the sky ship's
-// track at that moment { x, y, dx, dy (heading), hw (half width), per (chevron spacing) }
+// track at that moment { x, y, dx, dy (heading), hw (half width), per (chevron
+// spacing), ph (where this bite falls in the chevron cycle) }
 const EATEN = new Map();
 const _cellZ = new Map();
 
@@ -246,11 +247,13 @@ const ZONE_COL = {
 
 // Carved ground: a V-shaped trench along the ship's track, deepest in the
 // middle, cut across by big chevron gouges pointing the way it was going.
+// Each bite starts its chevrons at its own phase, so the trench breaks up into
+// short torn divots instead of lining up into one long stripe pattern.
 const DIRT_SH = [0.45, 0.28, 0.13, 0, -0.16, -0.38].map(t => t > 0 ? dark('#a07a52', t) : t < 0 ? light('#a07a52', -t) : '#a07a52');
 const DIRT_PK = DIRT_SH.map(c => pk(c));
 function gougeShade(g, wx, wy) {
   const rx = wx - g.x, ry = wy - g.y, across = Math.abs(-rx * g.dy + ry * g.dx), q = across / g.hw;
-  let ph = ((wx * g.dx + wy * g.dy + across * 0.9) / g.per) % 1;
+  let ph = ((wx * g.dx + wy * g.dy + across * 0.9) / g.per + g.ph) % 1;
   if (ph < 0) ph += 1;
   let s = q < 0.3 ? 1 : q < 0.65 ? 2 : 3;
   if (ph < 0.12) s = Math.min(5, s + 2);        // ridge catching the light
