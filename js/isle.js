@@ -311,6 +311,7 @@ function addCut(c) {
   CUTS.push(c);
   indexCut(c);
   patchCut(c); // dug out first; if it reaches the sea, the water floods in a moment later
+  globeCut(c);
   if (!c.wet && !c.fq && (cutTouchesSea(c) || touchesWet(c))) wetten(c);
 }
 
@@ -360,6 +361,7 @@ function wetten(c, delay = FLOOD_HOP) {
 function flood(c) {
   c.fq = false; c.wet = true;
   patchCut(c);
+  globeCut(c);
   for (const d of cutsIn(c.x0, c.y0, c.x1, c.y1)) if (d !== c && !d.wet && !d.fq && cutsTouch(c, d)) wetten(d);
 }
 function updateFloods(dt) {
@@ -626,6 +628,7 @@ function trenchStep() {
       const inc = makeSwath(lx, ly, x, y, c.r);
       inc.wet = c.wet;
       patchCut(inc); // only the new stretch needs painting
+      globeCut(inc);
       if (!c.wet && !c.fq && (cutTouchesSea(inc) || touchesWet(inc))) wetten(c);
       if (mass > 0) grow(mass);
       return;

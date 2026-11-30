@@ -375,6 +375,13 @@ function frame(now) {
   T += dt;
   FRAME++;
   SPRITE_BUDGET = ZOOM > 3 ? 1 : 2;
+  if (boat.cls.space) { // in orbit: its own update and drawing (space.js)
+    spaceFrame(dt);
+    drawGrowthBar();
+    devTick(now);
+    requestAnimationFrame(frame);
+    return;
+  }
   updateBoat(dt);
   // keep a flyer and its shadow in view (the floating island's body towers far above its shadow)
   const lift = boat.cls.def === 'isle' ? boat.alt + boat.cls.deck * 0.4 : boat.alt * 0.6;
@@ -384,18 +391,8 @@ function frame(now) {
   cam.y += (ty - cam.y) * k;
 
   updateAbsorbing(dt);
-  // outgrew the view: warm up the next zoom in the background, then animate to it
-  const want = zoomFor(boat.len);
-  if (!zoomTr && want !== ZOOM) {
-    if (zoomReady(want)) zoomTo(want, false, 1.2);
-    else prefetch(want, 8);
-  }
-  if (zoomTr) {
-    zoomTr.t += dt;
-    const p = Math.min(1, zoomTr.t / zoomTr.dur), e = p < 0.5 ? 2 * p * p : 1 - ((-2 * p + 2) ** 2) / 2;
-    ZOOM = Math.exp(Math.log(zoomTr.from) + (Math.log(zoomTr.to) - Math.log(zoomTr.from)) * e);
-    if (p >= 1) { ZOOM = zoomTr.to; zoomTr = null; dropZoomCaches(ZOOM); }
-  }
+  stepZoom(dt, false);
+  if (boat.cls.def === 'isle') globeTick(); // the planet's map, filled in a little each frame for the orbit realm
   updateNPCs(dt);
   updateFish(dt);
   updateSky(dt);
@@ -405,6 +402,7 @@ function frame(now) {
   updateSuction(dt);
   updateFloods(dt);
   updateMoon(dt);
+  if (boat.cls.space) { requestAnimationFrame(frame); return; } // just handed over to orbit: draw it next frame
   // high enough up, the world is drawn flat into a bigger frame and warped onto the planet's curve
   const curved = planetFrame(VW, VH), tg = curved ? curved.g : ctx;
   RW = curved ? curved.fw : VW; RH = curved ? curved.fh : VH;
@@ -427,6 +425,22 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// Outgrew the view: warm up the next zoom in the background (not needed in
+// orbit), then animate to it.
+function stepZoom(dt, space) {
+  const want = zoomFor(boat.len) * (space ? SPACE.zoomK : 1);
+  if (!zoomTr && want !== ZOOM) {
+    if (space || zoomReady(want)) zoomTo(want, false, 1.2);
+    else prefetch(want, 8);
+  }
+  if (zoomTr) {
+    zoomTr.t += dt;
+    const p = Math.min(1, zoomTr.t / zoomTr.dur), e = p < 0.5 ? 2 * p * p : 1 - ((-2 * p + 2) ** 2) / 2;
+    ZOOM = Math.exp(Math.log(zoomTr.from) + (Math.log(zoomTr.to) - Math.log(zoomTr.from)) * e);
+    if (p >= 1) { ZOOM = zoomTr.to; zoomTr = null; dropZoomCaches(ZOOM); }
+  }
+}
+
 function boot() {
   resize();
   // ?boat=raft|tug|ship starts at that stage (handy for trying later forms)
@@ -434,8 +448,7 @@ function boot() {
   const st = m ? STAGES.findIndex(S => S.def === m[1]) : -1;
   setStage(Math.max(0, st));
   zoomTo(zoomFor(boat.len), true);
-  placeBoatAtStart();
-  cam.x = boat.x; cam.y = boat.y - 2 / ZOOM * 10;
+  if (!boat.cls.space) { placeBoatAtStart(); cam.x = boat.x; cam.y = boat.y - 2 / ZOOM * 10; }
   requestAnimationFrame(t => { last = t; frame(t); });
 }
 boot();

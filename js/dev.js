@@ -71,6 +71,12 @@ function devPanel() {
     `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]     evolve [ ] down / up`,
     `coast    ${DEV.coast ? (DEV.coast.r / 1000 * 1.4).toFixed(1) + ' km ' + compass(DEV.coast.a) : 'none within 170 km'}   [Shift+C: jump to a port city]`,
   ];
+  if (boat.cls.space) { // in orbit: what is left of the planet
+    lines.pop();
+    const labs = GLOBE.labels.slice(1).filter(L => L.km2 > 400), left = k => labs.filter(L => L.kind === k && !L.eaten).length; // (not counting islets)
+    lines.push(`planet   ${left(G_LAND)} of ${labs.filter(L => L.kind === G_LAND).length} continents left, ${left(G_ICE)} ice caps   moon ${['in orbit', 'coming in', 'eaten'][SPACE.moon.state]}   planet ${['whole', 'going', 'eaten'][SPACE.planet.state]}`);
+    lines.push(`         pulls the moon at ${MOON_PULL} km, the planet at ${PLANET_PULL} km (and once the moon is in)`);
+  }
   if (boat.cls.def === 'isle') { // where the floating island's growth comes from (mass eaten)
     const k = v => (v / 1e6).toFixed(1) + 'M', E = ISLE_STATS;
     lines.push(`eaten    trench ${k(E.trench)}  cities ${k(E.city)}  massifs ${k(E.mtn)}  storms ${k(E.storm)}   (${ISLE_FED.towns} towns, ${ISLE_FED.metros} metros, ${ISLE_FED.peaks} massifs)`);
@@ -162,7 +168,7 @@ function devTick(now) {
   if (DEV.acc >= 500) {
     DEV.fps = (DEV.frames * 1000) / DEV.acc; DEV.worst = DEV.worstWin;
     DEV.frames = 0; DEV.acc = 0; DEV.worstWin = 0;
-    if (DEV.panel && T - DEV.coastT > 2) { DEV.coast = nearestCoast(boat.x, boat.y); DEV.coastT = T; }
+    if (DEV.panel && T - DEV.coastT > 2 && !boat.cls.space) { DEV.coast = nearestCoast(boat.x, boat.y); DEV.coastT = T; }
     if (DEV.panel) devPanel();
   }
   if (DEV.hit && !zoomTr && lastView) {

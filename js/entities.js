@@ -43,6 +43,12 @@ const HULLS = {
     sternU: 28, half: 4, smoke: null, radar: null, spray: false, fly: true, alt: 0.2, deck: 58.6,
     probes: [[0, 0], ...Array.from({ length: 16 }, (_, k) => [Math.cos(k * Math.PI / 8) * 28, Math.sin(k * Math.PI / 8) * 20])],
   },
+  // the planetoid, in orbit (km): a ball of rock that drifts when it turns
+  planetoid: {
+    baseLen: 60, beam: 60, speed: 1.1, accel: 0.7, brake: 0.9, rev: 0.4, revMax: 0.3, turn0: 1.6, turn1: 0.6,
+    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: true, alt: 0, deck: 0, drag: 0.3, grip: 1.1,
+    probes: [],
+  },
   ship: {
     baseLen: 24, beam: 7, speed: 2.6, accel: 0.8, brake: 1.2, rev: 0.3, revMax: 0.2, turn0: 0.9, turn1: 0.7,
     sternU: 11, half: 3, smoke: { u: -9.3, z: 7.6 }, radar: { u: -7, z: 5.7 }, spray: true,
@@ -81,8 +87,9 @@ function makeClass() {
     accel: maxSpd * H.accel, brake: maxSpd * H.brake, rev: maxSpd * H.rev, revMax: maxSpd * H.revMax,
     turn0: H.turn0, turn1: H.turn1, turnRef: maxSpd * 0.5,
     sternU: H.sternU * s, half: H.half * s, spray: H.spray, fly: !!H.fly,
-    alt: (H.alt || 0.32) * len,  // flying height (flyers only)
-    deck: (H.deck || 4) * s,     // height of the deck / top surface above the hull's base
+    alt: (H.alt ?? 0.32) * len,  // flying height (flyers only)
+    deck: (H.deck ?? 4) * s,     // height of the deck / top surface above the hull's base
+    space: !!H.space, drag: H.drag, grip: H.grip, // in orbit: drag along the heading and grip across it (low: it drifts)
     smoke: H.smoke && { u: H.smoke.u * s, z: H.smoke.z * s },
     radar: H.radar && { u: H.radar.u * s, z: H.radar.z * s },
     probes: H.probes.map(([u, v]) => [u * s, v * s]),
@@ -159,6 +166,7 @@ function flySolidAt(x, y) {
 }
 
 function hullHits(x, y, a, pts = boat.cls.probes) {
+  if (boat.cls.space) return false; // nothing solid in orbit (asteroids and the moon push back on their own)
   const ca = Math.cos(a), sa = Math.sin(a), fly = boat.cls.fly;
   for (const [u, v] of pts) {
     const px = x + u * ca - v * sa, py = y + u * sa + v * ca;
@@ -175,6 +183,7 @@ function hullHits(x, y, a, pts = boat.cls.probes) {
 
 // How badly the hull overlaps solid things (probes inside walls, plus obstacles touched).
 function hullHitCount(x, y, a) {
+  if (boat.cls.space) return 0;
   const ca = Math.cos(a), sa = Math.sin(a), fly = boat.cls.fly;
   let n = 0;
   for (const [u, v] of boat.cls.probes) {
@@ -274,8 +283,8 @@ function updateBoat(dt) {
     if (fwd > C.maxSpd * 0.015) fwd = Math.max(0, fwd - C.brake * dt); // brake
     else fwd -= C.rev * dt;                                            // stopped: ease astern
   }
-  fwd *= Math.exp(-(throttle > 0 ? 0.6 : 0.7) * dt);
-  lat *= Math.exp(-5 * dt);
+  fwd *= Math.exp(-(C.drag ?? (throttle > 0 ? 0.6 : 0.7)) * dt);
+  lat *= Math.exp(-(C.grip ?? 5) * dt);
   fwd = clamp(fwd, -C.revMax, C.maxSpd);
   fx = Math.cos(boat.a); fy = Math.sin(boat.a);
   boat.vx = fwd * fx - lat * fy;

@@ -101,7 +101,8 @@ function planetWarp() {
 // the top-right corner. When the floating island is full grown it comes
 // around: it clears the limb, swings toward the camera and sweeps across the
 // whole view, blotting it out for a moment while the world darkens in its
-// shadow, then it's gone. A stage with `finale` evolves when it has passed.
+// shadow, then it's gone. A stage with `finale` evolves while the moon covers
+// the view, so the next form is there when it has passed.
 // It is drawn in screen pixels; the big one is painted a few rows per frame
 // during the last stretch of growth.
 const MOON = { state: 0, t: 0, big: null, gen: null, small: new Map(), craters: null };
@@ -169,6 +170,11 @@ function moonGeom(w, h, P) {
 // Called every frame.
 function updateMoon(dt) {
   const S = STAGES[boat.stage];
+  if (MOON.state === 1 && !S.finale) { // already handed over to the next form: let it finish crossing
+    MOON.t += dt;
+    if (MOON.t >= MOON_RISE + MOON_PASS) MOON.state = 2;
+    return;
+  }
   if (!S.finale) { MOON.state = 0; MOON.t = 0; return; }
   const P = PLANET.P && planetRadius(VW, VH);
   if (!P) return;
@@ -180,13 +186,13 @@ function updateMoon(dt) {
     while (G2.j < 2 * G2.R && (sync || performance.now() - t0 < 1.5)) { moonRows(G2.buf, G2.R, G2.j, Math.min(2 * G2.R, G2.j + 4)); G2.j += 4; }
     if (G2.j >= 2 * G2.R) { outlineBuf(G2.buf, 2 * G2.R, 2 * G2.R, pk('#0b0d18')); MOON.big = { R: G2.R, cv: bufToCanvas(G2.buf, 2 * G2.R, 2 * G2.R) }; MOON.gen = null; }
   }
+  if (MOON.state === 2 && prog < 1) MOON.state = 0; // taken back down (dev keys): it can come round again
   if (MOON.state === 0 && prog >= 1) { MOON.state = 1; MOON.t = 0; }
   if (MOON.state !== 1) return;
   MOON.t += dt;
-  if (MOON.t >= MOON_RISE + MOON_PASS) {
-    MOON.state = 2;
-    if (boat.stage < STAGES.length - 1) evolve(); // the next form begins as the view clears
-  }
+  // the next form begins while the moon blots out the view
+  if (MOON.t >= MOON_RISE + MOON_PASS * 0.5 && boat.stage < STAGES.length - 1) { evolve(); return; }
+  if (MOON.t >= MOON_RISE + MOON_PASS) MOON.state = 2;
 }
 
 // Behind the planet: the moon peeking out of the corner (called from planetWarp).

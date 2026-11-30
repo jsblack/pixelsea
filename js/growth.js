@@ -13,6 +13,9 @@
 //              and downtown towers stop it.
 //   floating island - flies over it all: gouges a trench through lowland, and
 //              swallows whole cities and mountain massifs that fit (isle.js)
+//   planetoid - in orbit (its own realm, in km: space.js): the planet's
+//              continents and ice caps, stations, asteroids, the moon, and
+//              finally the planet itself
 // ---------------------------------------------------------------------------
 
 // screen: how long (px) the form likes to look; minZoom: the camera never
@@ -24,6 +27,8 @@ const STAGES = [
   { def: 'carrier', len0: 55, evolveAt: 160, screen: 44, minZoom: 0.1 },
   { def: 'sky', len0: 200, evolveAt: 700, screen: 48, minZoom: 0.02 },
   { def: 'isle', len0: 1200, evolveAt: Infinity, maxLen: 18000, screen: 52, minZoom: 0.002, finale: 'moon' },
+  // (lengths in km from here on: the orbit realm has its own units)
+  { def: 'planetoid', len0: 25, evolveAt: Infinity, maxLen: 240, screen: 40, minZoom: 0.05 },
 ];
 // (a stage with a finale plays it at full size and evolves when it ends: planet.js)
 // first stage that can eat each kind of thing
@@ -35,7 +40,7 @@ const EAT_STAGE = {
   meadow: 4, forest: 4, farm: 4, suburb: 4, midtown: 4, industry: 4, park: 4, plane: 4, balloon: 4,
   drone: 4, airship: 4, cloud: 4, // (clouds only from 30% grown: see weather.js)
   downtown: 5, storm: 5, city: 5, massif: 5,
-  hurricane: 6,
+  hurricane: 6, continent: 6, icecap: 6, station: 6, asteroid: 6,
 };
 const GROW_K = 1.35;      // length^2 gained per unit of eaten mass
 const FIT_SLACK = 1.15;   // you can eat things up to this many times your length
@@ -52,9 +57,13 @@ function canEat(kind, fit) {
 }
 
 function setStage(i, len) {
+  const wasSpace = boat.cls && boat.cls.space;
   boat.stage = i;
   boat.len = boat.lenTarget = len || STAGES[i].len0;
   boat.cls = makeClass();
+  // crossing into (or back out of) orbit
+  if (boat.cls.space && !wasSpace) spaceEnter(boat.x, boat.y);
+  else if (wasSpace && !boat.cls.space) spaceLeave();
 }
 
 function grow(mass) {
@@ -246,6 +255,7 @@ function eatReach(rb) { return boat.cls.fly ? rb * 1.2 + boat.cls.len * 0.08 : r
 
 function tryCaptures(dt = 1 / 60) {
   const C = boat.cls;
+  if (C.space) { captureSpace(dt); return; }
   const [ax, ay, bx, by, rb] = hullCapsule();
   const reach = eatReach(rb);
   const near = (x, y, r) => segDist2(x, y, ax, ay, bx, by) < (reach + r) * (reach + r);
