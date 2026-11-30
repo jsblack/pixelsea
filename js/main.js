@@ -221,7 +221,12 @@ let visContents = []; // island contents plus continent city tiles in view
 
 function render(target, w, h, R) {
   G = target; GW = w; GH = h; RZ = R;
-  const ox = Math.round(cam.x * R - w / 2), oy = Math.round(cam.y * R - h / 2);
+  // The view is anchored on the player's own pixel, so the player and the world
+  // always move together in whole pixels (rounding them separately makes the
+  // player flicker a pixel against the ground every frame).
+  const px = boat.x, py = boat.y - boat.alt;
+  const ox = Math.round(px * R) - Math.round((px - cam.x) * R + w / 2);
+  const oy = Math.round(py * R) - Math.round((py - cam.y) * R + h / 2);
   viewOx = ox; viewOy = oy;
   const f = Math.floor((T / ANIM_PERIOD) * NF) % NF;
   const kx0 = Math.floor(ox / CS), kx1 = Math.floor((ox + w - 1) / CS);
@@ -377,9 +382,6 @@ function frame(now) {
   updateGulls(dt);
   updateParts(dt);
   updateSuction(dt);
-  // a little shake while the sky ship feeds
-  const jx = shake > 0.3 ? Math.round((Math.random() * 2 - 1) * shake) / ZOOM : 0, jy = shake > 0.3 ? Math.round((Math.random() * 2 - 1) * shake) / ZOOM : 0;
-  cam.x += jx; cam.y += jy;
   if (!zoomTr) {
     render(ctx, VW, VH, ZOOM);
     prefetch(ZOOM);
@@ -392,7 +394,6 @@ function frame(now) {
     ctx.drawImage(off, 0, 0, w, h, VW / 2 - (w * s) / 2, VH / 2 - (h * s) / 2, w * s, h * s);
     prefetch(zoomTr.to);
   }
-  cam.x -= jx; cam.y -= jy;
   drawGrowthBar();
   devTick(now);
   if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); evictTiles(cam.x, cam.y, Math.max(1200, 600 / ZOOM + 600)); dropFarContent(); pruneBoatCaches(); }

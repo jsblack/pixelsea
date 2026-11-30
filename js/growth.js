@@ -308,7 +308,7 @@ function tryCaptures(dt = 1 / 60) {
     captureSky(near);
     suctionField(dt, ax, ay, bx, by, reach);
     // over the sea it drinks the water too (slowly: islands and land are the real meal)
-    if (terrainAt(boat.x, boat.y) <= T_SURF) boat.lenTarget = Math.min(STAGES[boat.stage].maxLen || Infinity, boat.lenTarget * Math.sqrt(1 + 0.0017 * dt));
+    if (terrainAt(boat.x, boat.y) <= T_SURF) boat.lenTarget = Math.min(STAGES[boat.stage].maxLen || Infinity, boat.lenTarget * Math.sqrt(1 + 0.0008 * dt));
   }
   // NPC craft
   for (let i = npcs.length - 1; i >= 0; i--) {
@@ -361,7 +361,7 @@ function captureIslands(ax, ay, bx, by, reach) {
     GONE.add(I.id);
     I.content = null;
     invalidateChunks(I.cx - I.Rinf, I.cy - I.Rinf, I.cx + I.Rinf, I.cy + I.Rinf);
-    absorb(null, I.cx, I.cy, I.Rmax * I.Rmax * 0.35, spr);
+    absorb(null, I.cx, I.cy, I.Rmax * I.Rmax * (boat.cls.fly ? 0.17 : 0.35), spr); // the sky ship sweeps up so many: worth less each
     sparkle(I.cx, I.cy, 30, I.Rmax, I.Rmax * 1.5);
     splash(I.cx, I.cy, 16, I.Rmax);
     if (boat.cls.fly) ripIsland(I);
@@ -414,9 +414,10 @@ function drawAbsorbing(ox, oy, R) {
     if (a.t < 0) continue;
     const e = a.t * a.t;
     let x = a.x + (boat.x - a.x) * e, y = a.y + (boat.y - boat.alt - a.y) * e - Math.sin(a.t * Math.PI) * boat.cls.len * 0.3;
-    if (boat.cls.fly) { // spiral up into the sky ship
-      const th = 2.2 * a.t, c = Math.cos(th), s = Math.sin(th), dx = a.x - boat.x, dy = a.y - boat.y, k = 1 - e;
-      x = boat.x + (dx * c - dy * s) * k; y = boat.y + (dx * s + dy * c) * k - boat.alt * Math.pow(a.t, 0.7);
+    if (boat.cls.fly) { // spiral up into the sky ship, turning about it like the debris
+      if (a.dx === undefined) { a.dx = a.x - boat.x; a.dy = a.y - boat.y; }
+      const th = 1.6 * a.t, c = Math.cos(th), s = Math.sin(th), k = 1 - e;
+      x = boat.x + (a.dx * c - a.dy * s) * k; y = boat.y + (a.dx * s + a.dy * c) * k - (boat.alt + 4 * boat.cls.s) * Math.pow(a.t, 0.8);
     }
     G.globalAlpha = 1 - a.t * 0.6;
     const sc = R / a.R;

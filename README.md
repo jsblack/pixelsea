@@ -81,7 +81,7 @@ Zoomed far out, detail gives way to texture. Below zoom 0.3, cities are drawn st
 | `js/entities.js` | Hull handling, physics and collision, NPC craft (sailboats, motorboats, canoes, rafts), wake and smoke particles, gulls |
 | `js/skyline.js` | Downtown megastructures and supertall towers, one skyline per metro, drawn as live sprites |
 | `js/growth.js` | Stages and eating rules, the fade-away rule, derelict ship parts, capturing (including whole islands and the sky ship hoovering continent land), growth, evolution, the progress line |
-| `js/suction.js` | The sky ship's suction: debris and spray spiralling up into it, dust bursts, rings on the water, the feeding shake |
+| `js/suction.js` | The sky ship's suction: debris and spray spiralling up into it (kept relative to the ship so the vortex stays centred), dust bursts, rings on the water |
 | `js/fish.js` | Fish schools, tuna and sharks: sprites, swimming, scattering, bumping |
 | `js/sky.js` | Airliners and hot-air balloons: high overhead with parallax for the carrier, at the sky ship's own height (and edible) once it flies, plus their shadows |
 | `js/main.js` | Canvas scaling, input, camera, zoom transitions, depth-sorted rendering and background generation |

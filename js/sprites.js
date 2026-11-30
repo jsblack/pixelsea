@@ -89,12 +89,13 @@ function rasterBoat(def, R, k) {
   return { cv: bufToCanvas(c, W, H), ax: cx, ay: cy };
 }
 
-function boatSprite(def, R, k) {
+// exact: always the true heading (the player), never a neighbour while the budget is spent
+function boatSprite(def, R, k, exact = false) {
   let arr = def.cache.get(R);
   if (!arr) { arr = new Array(BOAT_DIRS).fill(null); def.cache.set(R, arr); }
   arr.used = FRAME;
   if (arr[k]) return arr[k];
-  if (SPRITE_BUDGET <= 0) {
+  if (SPRITE_BUDGET <= 0 && !exact) {
     for (let d = 1; d <= BOAT_DIRS / 2; d++) {
       const a = arr[(k + d) % BOAT_DIRS], b = arr[(k - d + BOAT_DIRS) % BOAT_DIRS];
       if (a) return a;

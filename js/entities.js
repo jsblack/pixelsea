@@ -403,9 +403,9 @@ function drawAir(ox, oy, R) {
 
 // ---- boats rendering -------------------------------------------------------
 // R places the boat in the world; Rs (default R) is the sprite's own scale.
-function drawBoatDef(def, x, y, a, ox, oy, R, bob, Rs = R) {
-  const s = boatSprite(def, Rs, dirIndex(a));
-  G.drawImage(s.cv, Math.round(x * R - s.ax) - ox, Math.round(y * R - s.ay) - oy + bob);
+function drawBoatDef(def, x, y, a, ox, oy, R, bob, Rs = R, exact = false) {
+  const s = boatSprite(def, Rs, dirIndex(a), exact);
+  G.drawImage(s.cv, Math.round(x * R) - Math.round(s.ax) - ox, Math.round(y * R) - Math.round(s.ay) - oy + bob);
 }
 
 // Sprite scale for the player: whole pixels of boat length at this zoom.
@@ -425,18 +425,18 @@ function spriteShadow(s) {
 
 // The flyer's shadow on the ground, directly below it (drawn before anything airborne).
 function drawPlayerShadow(ox, oy, R) {
-  const s = boatSprite(BOAT_DEFS[boat.cls.def], playerSpriteScale(R), dirIndex(boat.a));
+  const s = boatSprite(BOAT_DEFS[boat.cls.def], playerSpriteScale(R), dirIndex(boat.a), true);
   const dx = Math.round(boat.alt * R * 0.18);
   G.globalAlpha = 0.28 * clamp(boat.alt / (boat.len * 0.1), 0, 1);
-  G.drawImage(spriteShadow(s), Math.round(boat.x * R - s.ax) - ox + dx, Math.round(boat.y * R - s.ay) - oy + Math.round(dx * 0.5));
+  G.drawImage(spriteShadow(s), Math.round(boat.x * R) - Math.round(s.ax) - ox + dx, Math.round(boat.y * R) - Math.round(s.ay) - oy + Math.round(dx * 0.5));
   G.globalAlpha = 1;
 }
 
 function drawFlyer(ox, oy, R) {
-  const C = boat.cls, Rs = playerSpriteScale(R), s = boatSprite(BOAT_DEFS[C.def], Rs, dirIndex(boat.a));
+  const C = boat.cls, Rs = playerSpriteScale(R), s = boatSprite(BOAT_DEFS[C.def], Rs, dirIndex(boat.a), true);
   const bob = Math.sin(T * 1.3) > 0.5 ? -1 : 0;
   const cx = Math.round(boat.x * R) - ox, cy = Math.round((boat.y - boat.alt) * R) - oy + bob;
-  G.drawImage(s.cv, Math.round(boat.x * R - s.ax) - ox, Math.round((boat.y - boat.alt) * R - s.ay) - oy + bob);
+  G.drawImage(s.cv, cx - Math.round(s.ax), cy - Math.round(s.ay));
   if (C.def !== 'sky') return;
   // spinning fans inside the four rotor ducts
   const ca = Math.cos(boat.a), sa = Math.sin(boat.a), r = SKY_POD_IN * Rs * 0.9;
@@ -455,7 +455,7 @@ function drawFlyer(ox, oy, R) {
 function drawPlayer(ox, oy, R) {
   const C = boat.cls;
   const bob = (Math.sin(T * 2.6) > 0.55 ? -1 : 0) + (boat.bump > 0 ? 1 : 0);
-  drawBoatDef(BOAT_DEFS[C.def], boat.x, boat.y, boat.a, ox, oy, R, bob, playerSpriteScale(R));
+  drawBoatDef(BOAT_DEFS[C.def], boat.x, boat.y, boat.a, ox, oy, R, bob, playerSpriteScale(R), true);
   if (C.radar) {
     // spinning radar bar on the wheelhouse roof
     const ca = Math.cos(boat.a), sa = Math.sin(boat.a);

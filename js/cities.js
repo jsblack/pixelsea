@@ -233,9 +233,9 @@ function cellZone(bi, bj) {
 const DIRT = SS('#a07a52');
 // (tuned so a sky ship that keeps finding land fills up in about 5-6 minutes)
 const CELL_EAT = {
-  [Z_MEADOW]: { kind: 'meadow', mass: 0.15 }, [Z_FOREST]: { kind: 'forest', mass: 0.42 }, [Z_FARM]: { kind: 'farm', mass: 0.3 },
-  [Z_SUB]: { kind: 'suburb', mass: 0.96 }, [Z_MID]: { kind: 'midtown', mass: 1.44 }, [Z_IND]: { kind: 'industry', mass: 1.2 },
-  [Z_PARK]: { kind: 'park', mass: 0.48 }, [Z_PLAZA]: { kind: 'park', mass: 0.48 }, [Z_DOWN]: { kind: 'downtown', mass: 3.6 },
+  [Z_MEADOW]: { kind: 'meadow', mass: 0.1 }, [Z_FOREST]: { kind: 'forest', mass: 0.27 }, [Z_FARM]: { kind: 'farm', mass: 0.2 },
+  [Z_SUB]: { kind: 'suburb', mass: 0.62 }, [Z_MID]: { kind: 'midtown', mass: 0.94 }, [Z_IND]: { kind: 'industry', mass: 0.78 },
+  [Z_PARK]: { kind: 'park', mass: 0.31 }, [Z_PLAZA]: { kind: 'park', mass: 0.31 }, [Z_DOWN]: { kind: 'downtown', mass: 2.3 },
 };
 const ZONE_COL = {
   [Z_MEADOW]: '#7cc15a', [Z_FOREST]: '#3f8743', [Z_FARM]: '#d9b85a', [Z_SUB]: '#e2574c', [Z_MID]: '#d8d0c4',
