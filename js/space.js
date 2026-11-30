@@ -27,7 +27,11 @@ const SPACE = {
   zoomK: 1,                // the camera leans in for the set pieces
   rocks: [], stations: [], bits: [], flies: [],
 };
-const MOON_ORBIT = 520, MOON_KM = 36;   // its orbit's radius and its own
+const MOON_ORBIT = 250, MOON_KM = 36;   // its orbit's radius and its own
+// The moon's orbit is tilted toward us: an ellipse (squashed to MOON_TILT, rolled by
+// MOON_ROLL) whose near half crosses in front of the planet's lower face and whose far
+// half passes behind it. Once a minute and a bit (MOON_W) it swings round.
+const MOON_TILT = 0.45, MOON_ROLL = -0.3, MOON_W = (Math.PI * 2) / 75;
 const MOON_PULL = 90, PLANET_PULL = 170; // planetoid sizes (km) at which they come in
 const MOON_MASS = 3800;
 const LAND_SLACK = 1.3, ICE_SLACK = 2.5; // how much bigger than the planetoid a landmass / ice cap can be and still come away
@@ -43,7 +47,10 @@ function spaceEnter(wx, wy) {
   // over the very spot it was flying above
   boat.x = 0; boat.y = -PLANET_KM * Math.sin(la); boat.vx = boat.vy = 0; boat.alt = 0;
   cam.x = boat.x; cam.y = boat.y;
-  SPACE.moon = { a: -0.6, state: 0, t: 0, x: 0, y: 0 };
+  // the moon carries on from its pass across the island's view: it left toward the lower
+  // left, in front, and swings on round the planet from there
+  SPACE.moon = { a: Math.PI / 2 + 0.5, dir: 1, r: MOON_ORBIT, w: MOON_W, state: 0, t: 0, x: 0, y: 0, z: 1, sc: 1, grab: false, back: false };
+  moonPlace(SPACE.moon);
   SPACE.planet = { state: 0, t: 0, x: 0, y: 0, k: 0, shrink: 1, ang: 0, stretch: 1 };
   SPACE.zoomK = 1;
   SPACE.rocks = []; SPACE.bits = []; SPACE.flies = [];
@@ -53,6 +60,13 @@ function spaceEnter(wx, wy) {
   SPACE.on = true;
   lastView = null;
   zoomTo(zoomFor(boat.len), true);
+}
+
+// Where the moon is on its tilted orbit: screen-plane x, y (km), depth z (km, + toward us)
+// and a perspective scale.
+function moonPlace(m) {
+  const c = Math.cos(m.a), s = Math.sin(m.a), ex = c * m.r, ey = s * m.r * MOON_TILT, cr = Math.cos(MOON_ROLL), sr = Math.sin(MOON_ROLL);
+  m.x = ex * cr - ey * sr; m.y = ex * sr + ey * cr; m.z = s * m.r; m.sc = 1 + 0.25 * s;
 }
 
 // The planetoid stays in orbit over the planet's face, eating the planet below. Moving out
@@ -188,13 +202,24 @@ function updateSpace(dt) {
   // the moon, in its orbit or being pulled in
   const m = S.moon;
   if (m.state === 0) {
-    m.a += dt * 0.05;
-    m.x = Math.cos(m.a) * MOON_ORBIT; m.y = Math.sin(m.a) * MOON_ORBIT;
-    if (L >= MOON_PULL) { m.state = 1; m.t = 0; m.sx = m.x; m.sy = m.y; S.zoomK = 0.75; } // (pulling back to watch it come)
+    // once big enough its gravity takes hold: the moon whips round faster, its orbit
+    // tightening, swings round behind the planet, and comes out at you
+    if (L >= MOON_PULL && !m.grab) { m.grab = true; S.zoomK = 0.9; } // (pulling back a little to watch it come)
+    m.w += ((m.grab ? 0.95 : MOON_W) - m.w) * (1 - Math.exp(-dt * 0.8));
+    if (m.grab) m.r += (MOON_ORBIT * 0.8 - m.r) * (1 - Math.exp(-dt * 0.6));
+    m.a += m.w * m.dir * dt;
+    moonPlace(m);
+    if (m.grab && m.z < -0.5 * m.r) m.back = true;
+    if (m.back && m.z > 0.25 * m.r) {
+      m.state = 1; m.t = 0; m.k = 1; m.sx = m.x; m.sy = m.y; m.sc0 = m.sc;
+      // spiral in the way it was already going round the planetoid
+      const n = { a: m.a + m.dir * 0.01, r: m.r }; moonPlace(n);
+      m.spin = Math.sign((m.x - boat.x) * (n.y - m.y) - (m.y - boat.y) * (n.x - m.x)) || 1;
+    }
   } else if (m.state === 1) {
     m.t += dt;
-    const e = smooth01(0, 4.5, m.t), sw = (1 - e) * 1.2;
-    const dx = m.sx - boat.x, dy = m.sy - boat.y, c = Math.cos(sw * Math.PI), s = Math.sin(sw * Math.PI);
+    const e = smooth01(0, 4.5, m.t), th = m.spin * e * 1.1 * Math.PI;
+    const dx = m.sx - boat.x, dy = m.sy - boat.y, c = Math.cos(th), s = Math.sin(th);
     m.x = boat.x + (dx * c - dy * s) * (1 - e); m.y = boat.y + (dx * s + dy * c) * (1 - e);
     m.k = 1 - e * 0.75; // chunks tear off it as it comes
     if (Math.random() < dt * 40 * e) spaceBit(m.x + (Math.random() - 0.5) * MOON_KM * m.k, m.y + (Math.random() - 0.5) * MOON_KM * m.k, rpick(['#bfc2cf', '#9a9daf', '#dfe1e9', '#73768a']));
@@ -322,12 +347,7 @@ function captureSpace(dt) {
       boat.bump = 0.25;
     }
   }
-  // the moon is solid until it can be pulled in
-  const m = S.moon;
-  if (m.state === 0) {
-    const d = Math.hypot(m.x - boat.x, m.y - boat.y), min = L * 0.5 + MOON_KM;
-    if (d < min) { const nx = (boat.x - m.x) / (d || 1), ny = (boat.y - m.y) / (d || 1); boat.x = m.x + nx * min; boat.y = m.y + ny * min; const c = boat.vx * nx + boat.vy * ny; if (c < 0) { boat.vx -= 1.6 * c * nx; boat.vy -= 1.6 * c * ny; } }
-  }
+  // (the moon passes in front of or behind the planetoid, never into it, until it's pulled in)
 }
 
 function landFits(Lb) {
@@ -383,6 +403,14 @@ function renderSpace() {
   // the planet (while it's being swallowed, drawn on its own so it can stretch)
   const p = S.planet, P = PLANET_KM * Z * (p.state === 1 ? p.shrink : 1);
   const pcx = p.x * Z - ox, pcy = p.y * Z - oy;
+  // the moon behind the planet goes down first, so the planet (and its glow) cover it
+  const m = S.moon, mShow = m.state !== 2 && MOON.state !== 1; // (not while the island's moon pass is still crossing)
+  const mR = Math.max(2, Math.round(MOON_KM * (m.state === 1 ? m.sc0 * m.k : m.sc) * Z)), mx = Math.round(m.x * Z - ox) - mR, my = Math.round(m.y * Z - oy) - mR;
+  const mBehind = m.state === 0 && m.z < 0, mFront = m.state === 0 && m.z > Math.sqrt(Math.max(0, PLANET_KM * PLANET_KM - (boat.x - p.x) ** 2 - (boat.y - p.y) ** 2)) + boat.len * 0.5;
+  if (mShow && mBehind && mR < 400 && mx < w && my < h && mx + 2 * mR > 0 && my + 2 * mR > 0) {
+    const sm = smallMoon(mR), W2 = 2 * mR;
+    for (let j = Math.max(0, -my); j < Math.min(W2, h - my); j++) for (let i = Math.max(0, -mx); i < Math.min(W2, w - mx); i++) { const c = sm.buf[j * W2 + i]; if (c) buf[(my + j) * w + mx + i] = c; }
+  }
   if (p.state === 0) drawGlobe(buf, tex, w, h, pcx, pcy, P, S.spin);
   S.view = { ox, oy, Z, pcx, pcy, P };
   ctx.putImageData(S.img, 0, 0);
@@ -403,12 +431,8 @@ function renderSpace() {
     ctx.drawImage(S.pcv, 0, 0, D, D, -D / 2, -D / 2, D, D);
     ctx.restore();
   }
-  // the moon
-  const m = S.moon;
-  if (m.state !== 2) {
-    const R = Math.max(2, Math.round(MOON_KM * (m.k || 1) * Z));
-    if (R < 400) { const s = smallMoon(R); ctx.drawImage(s.cv, Math.round(m.x * Z - ox) - R, Math.round(m.y * Z - oy) - R); }
-  }
+  // the moon in front of the planet (but behind the planetoid), or coming in
+  if (mShow && !mBehind && !mFront && mR < 400) ctx.drawImage(smallMoon(mR).cv, mx, my);
   // stations and asteroids
   for (const st of S.stations) {
     if (st.x === undefined) continue;
@@ -449,5 +473,10 @@ function renderSpace() {
     ctx.fillStyle = b.col;
     ctx.fillRect(Math.round(x * Z - ox), Math.round(y * Z - oy), 1, 1);
     ctx.globalAlpha = 1;
+  }
+  // the moon nearer us than the planetoid passes over it (a ghost of the planetoid shows through)
+  if (mShow && mFront && mR < 400) {
+    ctx.drawImage(smallMoon(mR).cv, mx, my);
+    if (Math.hypot(cx - mx - mR, cy - my - mR) < mR + R) { ctx.globalAlpha = 0.35; drawPlanetoid(cx, cy, R); ctx.globalAlpha = 1; }
   }
 }

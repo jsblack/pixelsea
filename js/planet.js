@@ -156,6 +156,7 @@ function smallMoon(R) {
     moonRows(buf, R, 0, 2 * R);
     outlineBuf(buf, 2 * R, 2 * R, pk('#0b0d18'));
     s = { buf, R, cv: bufToCanvas(buf, 2 * R, 2 * R) };
+    if (MOON.small.size > 80) MOON.small.delete(MOON.small.keys().next().value);
     MOON.small.set(R, s);
   }
   return s;
