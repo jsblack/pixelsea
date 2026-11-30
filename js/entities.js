@@ -36,6 +36,13 @@ const HULLS = {
     probes: [[31, 0], [24, -4.5], [24, 4.5], [0, -5.2], [0, 5.2], [-27, 0], [-24, -4], [-24, 4],
       [17, -14.2], [17, 14.2], [20.6, -10.5], [20.6, 10.5], [-15, -14.2], [-15, 14.2], [-18.6, -10.5], [-18.6, 10.5]],
   },
+  // the floating island: a chunk of land torn out of a continent, flying high
+  // above everything. Probes ring its rim; only too-big mountains and downtowns stop it.
+  isle: {
+    baseLen: 60, beam: 44, speed: 2.0, accel: 0.75, brake: 1.0, rev: 0.3, revMax: 0.2, turn0: 0.7, turn1: 0.45,
+    sternU: 28, half: 4, smoke: null, radar: null, spray: false, fly: true, alt: 0.2, deck: 58.6,
+    probes: [[0, 0], ...Array.from({ length: 16 }, (_, k) => [Math.cos(k * Math.PI / 8) * 28, Math.sin(k * Math.PI / 8) * 20])],
+  },
   ship: {
     baseLen: 24, beam: 7, speed: 2.6, accel: 0.8, brake: 1.2, rev: 0.3, revMax: 0.2, turn0: 0.9, turn1: 0.7,
     sternU: 11, half: 3, smoke: { u: -9.3, z: 7.6 }, radar: { u: -7, z: 5.7 }, spray: true,
@@ -47,7 +54,7 @@ const HULLS = {
 // the view zooms out as you grow. Zoom moves along a ladder of gentle ~12%
 // steps (rasterising everything per zoom), never below the form's minZoom.
 const ZOOM_LADDER = [];
-for (let k = -19; k <= 30; k++) { const z = Math.pow(0.885, k); if (z <= 9.1) ZOOM_LADDER.push(+z.toFixed(4)); }
+for (let k = -19; k <= 56; k++) { const z = Math.pow(0.885, k); if (z <= 9.1) ZOOM_LADDER.push(z >= 0.01 ? +z.toFixed(4) : +z.toPrecision(4)); }
 function zoomFor(len) {
   const S = STAGES[boat.stage];
   const ideal = clamp(S.screen / len, S.minZoom || 0.1, 9.1);
@@ -74,6 +81,8 @@ function makeClass() {
     accel: maxSpd * H.accel, brake: maxSpd * H.brake, rev: maxSpd * H.rev, revMax: maxSpd * H.revMax,
     turn0: H.turn0, turn1: H.turn1, turnRef: maxSpd * 0.5,
     sternU: H.sternU * s, half: H.half * s, spray: H.spray, fly: !!H.fly,
+    alt: (H.alt || 0.32) * len,  // flying height (flyers only)
+    deck: (H.deck || 4) * s,     // height of the deck / top surface above the hull's base
     smoke: H.smoke && { u: H.smoke.u * s, z: H.smoke.z * s },
     radar: H.radar && { u: H.radar.u * s, z: H.radar.z * s },
     probes: H.probes.map(([u, v]) => [u * s, v * s]),
@@ -138,14 +147,15 @@ function obstaclesOf(C) {
 function livePiers(C) { return C.piers.filter(p => !GONE.has(p.id)); }
 
 // What stops a flyer: mountains above its flight band, and downtown towers
-// (too tall to fly through, too big to eat yet).
+// (too tall to fly through, too big to eat yet). Mountains and cities the
+// floating island has eaten whole are gone (isle.js).
 const MTN_WALL = 0.68;
 function flySolidAt(x, y) {
   const h = fieldPoint(x, y);
   if (!F_cont || h <= 0) return false;
-  if (h > MTN_WALL) return true;
+  if (h > MTN_WALL) return massifWallAt(x, y);
   const bi = Math.floor(x / CITY.SX), bj = Math.floor(y / CITY.SY);
-  return cellZone(bi, bj) === Z_DOWN && !EATEN.has(cellKey(bi, bj));
+  return cellZone(bi, bj) === Z_DOWN && !EATEN.has(cellKey(bi, bj)) && !cityEatenAt(x, y);
 }
 
 function hullHits(x, y, a, pts = boat.cls.probes) {
@@ -247,7 +257,7 @@ function updateBoat(dt) {
   boat.len += (boat.lenTarget - boat.len) * (1 - Math.exp(-dt * 4));
   boat.cls = makeClass();
   // lift off (or settle back onto the water)
-  boat.alt += ((boat.cls.fly ? boat.len * 0.32 : 0) - boat.alt) * (1 - Math.exp(-dt * 1.1));
+  boat.alt += ((boat.cls.fly ? boat.cls.alt : 0) - boat.alt) * (1 - Math.exp(-dt * 1.1));
   boat.flash = Math.max(0, boat.flash - dt);
   const C = boat.cls;
   tryCaptures(dt);
@@ -273,7 +283,17 @@ function updateBoat(dt) {
   const nx = boat.x + boat.vx * dt, ny = boat.y + boat.vy * dt;
   // Already overlapping something (e.g. grown into a wall): any move that
   // doesn't push in deeper is fine, so you can always back out but never through.
-  const depth = stuck ? hullHitCount(boat.x, boat.y, boat.a) : 0;
+  let depth = stuck ? hullHitCount(boat.x, boat.y, boat.a) : 0;
+  if (stuck && C.fly) {
+    // a flyer that grew into walls is eased out toward the clearest side, so it never wedges
+    const st = C.len * 0.02;
+    let best = depth, mx = 0, my = 0;
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4, n = hullHitCount(boat.x + Math.cos(a) * st, boat.y + Math.sin(a) * st, boat.a);
+      if (n < best) { best = n; mx = Math.cos(a) * st; my = Math.sin(a) * st; }
+    }
+    if (best < depth) { boat.x += mx; boat.y += my; depth = best; }
+  }
   const ok = (x, y) => stuck ? hullHitCount(x, y, boat.a) <= depth : !hullHits(x, y, boat.a);
   if (ok(nx, ny)) { boat.x = nx; boat.y = ny; }
   else if (ok(nx, boat.y)) { boat.x = nx; boat.vy *= 0.4; }
@@ -409,7 +429,11 @@ function drawBoatDef(def, x, y, a, ox, oy, R, bob, Rs = R, exact = false) {
 }
 
 // Sprite scale for the player: whole pixels of boat length at this zoom.
-function playerSpriteScale(R) { return Math.max(1, Math.round(R * boat.len)) / HULLS[boat.cls.def].baseLen; }
+// (the floating island steps 2px at a time: it is slow to rasterise and grows fast)
+function playerSpriteScale(R) {
+  const px = boat.cls.def === 'isle' ? 2 * Math.round(R * boat.len / 2) : Math.round(R * boat.len);
+  return Math.max(1, px) / HULLS[boat.cls.def].baseLen;
+}
 
 // A sprite's silhouette, for shadows cast on the ground.
 function spriteShadow(s) {
@@ -425,9 +449,15 @@ function spriteShadow(s) {
 
 // The flyer's shadow on the ground, directly below it (drawn before anything airborne).
 function drawPlayerShadow(ox, oy, R) {
-  const s = boatSprite(BOAT_DEFS[boat.cls.def], playerSpriteScale(R), dirIndex(boat.a), true);
   const dx = Math.round(boat.alt * R * 0.18);
   G.globalAlpha = 0.28 * clamp(boat.alt / (boat.len * 0.1), 0, 1);
+  if (boat.cls.def === 'isle') { // the floating island's footprint
+    const sh = isleShadow(playerSpriteScale(R), dirIndex(boat.a));
+    G.drawImage(sh.cv, Math.round(boat.x * R) - ox - sh.r + dx, Math.round(boat.y * R) - oy - sh.r + Math.round(dx * 0.5));
+    G.globalAlpha = 1;
+    return;
+  }
+  const s = boatSprite(BOAT_DEFS[boat.cls.def], playerSpriteScale(R), dirIndex(boat.a), true);
   G.drawImage(spriteShadow(s), Math.round(boat.x * R) - Math.round(s.ax) - ox + dx, Math.round(boat.y * R) - Math.round(s.ay) - oy + Math.round(dx * 0.5));
   G.globalAlpha = 1;
 }
@@ -437,6 +467,7 @@ function drawFlyer(ox, oy, R) {
   const bob = Math.sin(T * 1.3) > 0.5 ? -1 : 0;
   const cx = Math.round(boat.x * R) - ox, cy = Math.round((boat.y - boat.alt) * R) - oy + bob;
   G.drawImage(s.cv, cx - Math.round(s.ax), cy - Math.round(s.ay));
+  if (C.def === 'isle') { drawIsleLife(cx, cy, Rs, Math.cos(dirIndex(boat.a) * Math.PI * 2 / BOAT_DIRS), Math.sin(dirIndex(boat.a) * Math.PI * 2 / BOAT_DIRS)); return; }
   if (C.def !== 'sky') return;
   // spinning fans inside the four rotor ducts
   const ca = Math.cos(boat.a), sa = Math.sin(boat.a), r = SKY_POD_IN * Rs * 0.9;
@@ -582,6 +613,7 @@ function drawNPC(n, ox, oy, R) {
 // ---- gulls (positions in world units, behaviour scaled to the view) -----------
 const gulls = [];
 function updateGulls(dt) {
+  if (boat.cls.def === 'isle') { gulls.length = 0; return; } // far below the floating island
   const [vw, vh] = viewUnits(), s = Math.hypot(vw, vh);
   while (gulls.length < (boat.stage >= 3 ? 10 : 5)) {
     const a = Math.random() * Math.PI * 2, d = s * (0.25 + Math.random() * 0.4);

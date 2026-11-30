@@ -21,7 +21,8 @@ function hullHW(u, len, bowLen, width) {
 
 // def: { rad, zmax, layers: [{z0, z1, fn(u, v, ca, sa, top, R)}], foot(u, v), extra(set, R, ca, sa) }
 // Each layer is extruded through its height in 1px steps, so hull sides
-// appear naturally below the decks.
+// appear naturally below the decks. A layer may give skip() (nothing to draw
+// right now) and rz(z): how far from the middle it reaches (at height z).
 function rasterBoat(def, R, k) {
   const a = (k / BOAT_DIRS) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
   const rpx = def.rad * R;
@@ -39,13 +40,14 @@ function rasterBoat(def, R, k) {
     }
   }
   for (const L of def.layers) {
+    if (L.skip && L.skip()) continue;
     const steps = Math.max(1, Math.round((L.z1 - L.z0) * R)), fn = L.fn;
     if (!L.zdep) {
       // each step lifts the same footprint by exactly 1px: evaluate the side
       // and top colours once per pixel and extrude the column
-      const zpx = L.z0 * R;
-      const y0 = Math.max(0, Math.floor(cy - zpx - rpx - 1)), y1 = Math.min(H, Math.ceil(cy - zpx + rpx + 1));
-      const x0 = Math.max(0, Math.floor(cx - rpx - 1)), x1 = Math.min(W, Math.ceil(cx + rpx + 1));
+      const zpx = L.z0 * R, rr = L.rz ? Math.min(rpx, L.rz(L.z0) * R) : rpx;
+      const y0 = Math.max(0, Math.floor(cy - zpx - rr - 1)), y1 = Math.min(H, Math.ceil(cy - zpx + rr + 1));
+      const x0 = Math.max(0, Math.floor(cx - rr - 1)), x1 = Math.min(W, Math.ceil(cx + rr + 1));
       const zt = L.z0 + (steps - 1) * iR;
       for (let py = y0; py < y1; py++) {
         const wy = (py + 0.5 - cy) * iR + L.z0;
@@ -65,9 +67,9 @@ function rasterBoat(def, R, k) {
       continue;
     }
     for (let st = 0; st < steps; st++) {
-      const z = L.z0 + st * iR, zpx = z * R, top = st === steps - 1;
-      const y0 = Math.max(0, Math.floor(cy - zpx - rpx - 1)), y1 = Math.min(H, Math.ceil(cy - zpx + rpx + 1));
-      const x0 = Math.max(0, Math.floor(cx - rpx - 1)), x1 = Math.min(W, Math.ceil(cx + rpx + 1));
+      const z = L.z0 + st * iR, zpx = z * R, top = st === steps - 1, rr = L.rz ? Math.min(rpx, L.rz(z) * R) : rpx;
+      const y0 = Math.max(0, Math.floor(cy - zpx - rr - 1)), y1 = Math.min(H, Math.ceil(cy - zpx + rr + 1));
+      const x0 = Math.max(0, Math.floor(cx - rr - 1)), x1 = Math.min(W, Math.ceil(cx + rr + 1));
       for (let py = y0; py < y1; py++) {
         const wy = (py + 0.5 - cy) * iR + z, row = py * W;
         for (let px = x0; px < x1; px++) {
@@ -84,6 +86,7 @@ function rasterBoat(def, R, k) {
       if (x >= 0 && y >= 0 && x < W && y < H) c[y * W + x] = col;
     }, R, ca, sa);
   }
+  if (def.post) def.post(c, W, H, cx, cy, R, ca, sa); // stamp extra pieces straight into the pixels
   outlineBuf(c, W, H, P_OUT);
   for (let i = 0; i < c.length; i++) if (!c[i]) c[i] = s[i];
   return { cv: bufToCanvas(c, W, H), ax: cx, ay: cy };

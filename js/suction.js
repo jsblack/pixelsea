@@ -103,7 +103,7 @@ function drawSuctionGround(ox, oy, R) {
 // covers it). Everything turns about the ship, converging on its deck.
 function drawSuctionAir(ox, oy, R) {
   if (!suck.length) return;
-  const alt = boat.alt + 4 * boat.cls.s; // deck height
+  const alt = boat.alt + boat.cls.deck; // deck height
   const cx = Math.round(boat.x * R) - ox, cy = Math.round(boat.y * R) - oy;
   for (const p of suck) {
     if (p.t < 0) continue;

@@ -63,14 +63,19 @@ function devPanel() {
   if (!DEV.panel) return;
   const S = STAGES[boat.stage], next = STAGES[boat.stage + 1];
   const pct = Math.floor(growthProgress() * 100);
-  DEV.el.textContent = [
-    `stage    ${boat.stage + 1}/${STAGES.length} ${S.def}   len ${boat.len.toFixed(1)}  zoom ${ZOOM.toFixed(2)}`,
+  const lines = [
+    `stage    ${boat.stage + 1}/${STAGES.length} ${S.def}   len ${boat.len.toFixed(1)}  zoom ${ZOOM < 0.1 ? ZOOM.toPrecision(2) : ZOOM.toFixed(2)}`,
     next ? `evolve   ${pct}% → ${next.def}` : `evolve   ${pct}% → max size (next form not built)`,
     `time     ${fmtTime(T)}   this stage ${fmtTime(T - DEV.stageT0)}`,
     `fps      ${Math.round(DEV.fps)}   worst frame ${Math.round(DEV.worst)} ms`,
     `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]     evolve [ ] down / up`,
     `coast    ${DEV.coast ? (DEV.coast.r / 1000 * 1.4).toFixed(1) + ' km ' + compass(DEV.coast.a) : 'none within 170 km'}   [Shift+C: jump to a port city]`,
-  ].join('\n');
+  ];
+  if (boat.cls.def === 'isle') { // where the floating island's growth comes from (mass eaten)
+    const k = v => (v / 1e6).toFixed(1) + 'M', E = ISLE_STATS;
+    lines.push(`eaten    trench ${k(E.trench)}  cities ${k(E.city)}  massifs ${k(E.mtn)}  storms ${k(E.storm)}   (${ISLE_FED.towns} towns, ${ISLE_FED.metros} metros, ${ISLE_FED.peaks} massifs)`);
+  }
+  DEV.el.textContent = lines.join('\n');
 }
 
 function compass(a) {
@@ -131,10 +136,12 @@ function devJumpToCity() {
       }
     }
     if (!best) continue;
-    const ha = best.a + Math.PI / 2;
-    for (let r = best.r; r < best.r + 1200; r += 4) {
+    const ha = best.a + Math.PI / 2, fly = boat.cls.fly, step = Math.max(4, boat.cls.len * 0.05);
+    for (let r = best.r; r < best.r + Math.max(1200, boat.cls.len * 3); r += step) {
       const x = m.x + Math.cos(best.a) * r, y = m.y + Math.sin(best.a) * r;
-      if (fieldPoint(x, y) < 0 && F_cd < -boat.cls.len * 2 && !hullHits(x, y, ha)) {
+      // boats need open water; flyers just need to be clear of walls, a little way off the coast
+      const wet = fieldPoint(x, y) < 0, clear = fly ? contDist(x, y) < -boat.cls.len * 0.6 : F_cd < -boat.cls.len * 2;
+      if (wet && clear && !hullHits(x, y, ha)) {
         CONT_FINEST = keep;
         boat.x = x; boat.y = y; boat.a = ha; boat.vx = boat.vy = 0;
         cam.x = x; cam.y = y;
@@ -158,7 +165,13 @@ function devTick(now) {
     if (DEV.panel && T - DEV.coastT > 2) { DEV.coast = nearestCoast(boat.x, boat.y); DEV.coastT = T; }
     if (DEV.panel) devPanel();
   }
-  if (DEV.hit && !zoomTr && lastView) drawHitboxes();
+  if (DEV.hit && !zoomTr && lastView) {
+    // (while the planet curves, the frame was drawn bigger than the screen and warped: line up the middle)
+    ctx.save();
+    ctx.translate(-Math.round((lastView.w - VW) / 2), -Math.round((lastView.h - VH) / 2));
+    drawHitboxes();
+    ctx.restore();
+  }
 }
 
 // ---- hitboxes (1px art-pixel outlines on the main canvas) ------------------------------
@@ -212,11 +225,11 @@ function hbCapsule(ax, ay, bx, by, r, col) {
 
 function drawHitboxes() {
   const { ox, oy, R } = lastView;
-  const x0 = ox / R, y0 = oy / R, x1 = (ox + VW) / R, y1 = (oy + VH) / R;
+  const x0 = ox / R, y0 = oy / R, x1 = (ox + lastView.w) / R, y1 = (oy + lastView.h) / R;
   const col = ok => ok ? HB.eat : HB.block;
   // islands the carrier could swallow
   if (boat.stage >= EAT_STAGE.island) {
-    for (const I of visIslands) hbWorldCircle(I.cx, I.cy, I.Rmax, col(canEat('island', 2 * I.Rmax * 0.85)));
+    for (const I of visIslands) if (smallFade(2 * I.Rmax * 0.85) > 0) hbWorldCircle(I.cx, I.cy, I.Rmax, col(canEat('island', 2 * I.Rmax * 0.85)));
   }
   // piers / docks (solid unless edible)
   for (const C of visContents) {
@@ -240,12 +253,14 @@ function drawHitboxes() {
     }
   }
   // drifting parts and fish
-  for (const p of partsInRect(x0, y0, x1, y1)) if (smallFade(p.fit) > 0) hbWorldCircle(p.x, p.y, p.fit * 0.45, col(canEat('part', p.fit)));
+  if (smallFade(1.7) > 0) for (const p of partsInRect(x0, y0, x1, y1)) if (smallFade(p.fit) > 0) hbWorldCircle(p.x, p.y, p.fit * 0.45, col(canEat('part', p.fit)));
   for (const s of schools) for (const m of s.members) { const [x, y] = memberPos(s, m); hbWorldCircle(x, y, 0.2, col(canEat('fish', 0.5))); }
   for (const f of bigFish) {
     const ca = Math.cos(f.a), sa = Math.sin(f.a), hl = Math.max(0, f.len / 2 - f.wid / 2);
     hbCapsule(f.x - ca * hl, f.y - sa * hl, f.x + ca * hl, f.y + sa * hl, f.wid * 0.45, col(canEat(f.kind, f.len)));
   }
+  // whole cities and massifs the floating island could swallow
+  drawIsleHitboxes(x0, y0, x1, y1);
   // NPC craft and birds
   for (const n of npcs) { const [a, b, c, d] = npcSegment(n); hbCapsule(a, b, c, d, n.beam * 0.48, col(canEat(n.kind, n.len))); }
   if (boat.stage >= EAT_STAGE.bird) for (const g of gulls) hbWorldCircle(g.x, g.y, 1, HB.eat);

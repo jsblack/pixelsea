@@ -127,11 +127,16 @@ function landHeight(I, f, x, y) {
   return h;
 }
 
+// Octaves of the deep-sea pattern at the zoom being rasterised: zoomed far out
+// its basins would be smaller than a pixel and only speckle, so the open ocean
+// is drawn from a much broader, smoother field instead.
+let BASE_OCT = 5;
 function baseDepth(x, y) {
+  if (BASE_OCT <= 0) return -0.86 + (fbm(x / 30000, y / 30000, 998, 2) - 0.5) * 0.42 + (vnoise(x / 6000, y / 6000, 997) - 0.5) * 0.12; // open ocean, seen from very high
   // domain-warped so the deep-sea basins get organic, wandering edges
   const qx = x * 0.0034 + (fbm(x * 0.006, y * 0.006, 555, 2) - 0.5) * 2.2;
   const qy = y * 0.0034 + (fbm(x * 0.006 + 40, y * 0.006, 556, 2) - 0.5) * 2.2;
-  return -1.3 + 0.9 * fbm(qx, qy, 999, 5);
+  return -1.3 + 0.9 * fbm(qx, qy, 999, BASE_OCT);
 }
 
 // Chunks pass precomputed continent values: cb = contBase (or -9 for none),
@@ -256,7 +261,9 @@ function getChunk(R, kx, ky) {
 function genChunk(R, kx, ky) {
   const ax0 = kx * CS, ay0 = ky * CS, N = CS + 2, inv = 1 / R, hi = R >= 3;
   const wx0 = (ax0 - 1) * inv, wy0 = (ay0 - 1) * inv, wx1 = (ax0 + CS + 1) * inv, wy1 = (ay0 + CS + 1) * inv;
-  const list = islandsNear(wx0, wy0, wx1, wy1);
+  // zoomed far enough out, every island is under a pixel: leave them out
+  const list = R < ISLAND_TERRAIN_R ? [] : islandsNear(wx0, wy0, wx1, wy1);
+  BASE_OCT = R >= 0.02 ? 5 : 0;
   const Hf = new Float32Array(N * N), CDf = new Float32Array(N * N);
   const B = new Uint8Array(N * N), CF = new Uint8Array(N * N);
   // The continent's slow parts (base shape, long coastline octaves, mountain
@@ -314,6 +321,7 @@ function genChunk(R, kx, ky) {
       CDf[k] = CD0[k] / Math.max(0.35, g);
     }
   }
+  BASE_OCT = 5;
   for (let j = 0; j < N; j++) {
     const wy = (ay0 - 1 + j + 0.5) * inv;
     for (let i = 0; i < N; i++) {
@@ -382,7 +390,9 @@ function genChunk(R, kx, ky) {
   // continent cities: streets, lawns, paving, fields and forest floor
   // (zoomed far out, a cheap per-pixel version straight from the zones)
   const far = R < CITY_LOD;
+  let zmap = null; // zone per pixel (far chunks), so cuts can spare downtowns
   if (far && !noCont) {
+    zmap = new Uint8Array(CS * CS);
     const SX = CITY.SX, SY = CITY.SY, perCell = SX * R >= 2;
     let dg = null;
     if (!perCell) { // density on the 8px grid, for per-pixel zoning
@@ -408,6 +418,7 @@ function genChunk(R, kx, ky) {
           z = zoneRule(wx, wy, CDf[k], Hf[k], d, CDf[k], Hf[k], bi, bj);
         }
         if (!z) continue;
+        zmap[o] = z;
         const col = cityFar(z, bi, bj, wx, wy, ax, ay, R);
         if (col) base[o] = col;
       }
@@ -461,6 +472,8 @@ function genChunk(R, kx, ky) {
       }
     }
   }
+  // land the floating island has torn out (isle.js patches new cuts the same way)
+  const cut = cutChunk(R, ax0, ay0, cls, zmap, base);
 
   const animated = animI.length > 0;
   const frames = [];
@@ -494,11 +507,13 @@ function genChunk(R, kx, ky) {
     }
     frames.push(bufToCanvas(animated ? buf : buf.slice(), CS, CS));
   }
-  return { R, kx, ky, frames, cls, animated, used: 0 };
+  return { R, kx, ky, frames, cls, animated, used: 0, zmap, cut };
 }
 
 const T_DECK = 11; // decal over water (piers): not sailable, no surf
 const ISLAND_LOD = 0.25; // zoomed out further, islands are bare terrain (no buildings, decals or harbour life)
+const ISLAND_TERRAIN_R = 0.0125; // and further still, left out of the terrain (the biggest is ~1px)
+const ISLAND_FIT_MAX = 160;      // the biggest island's size, for the fade-out rule
 
 // Forget cached chunks overlapping a world rect (e.g. after a pier is eaten).
 function invalidateChunks(x0, y0, x1, y1) {

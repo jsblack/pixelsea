@@ -351,13 +351,20 @@ function metroSkyline(m) {
 }
 
 // Towers whose sprite could show in a world rect (they rise far above their base).
+// Metros eaten whole take their skyline with them; towers far smaller than the
+// player fade out like everything else. Laying out a new metro's skyline is
+// slow-ish, so only one is planned per frame.
+const SKYLINE_FIT = 1300; // the tallest towers, for the fade-out rule
 function skylineInRect(x0, y0, x1, y1) {
   const out = [];
-  for (const m of centresNear(x0 - 3000, y0 - 3000, x1 + 3000, y1 + 4500)) {
-    if (m.peak !== 1) continue; // towns have no downtown
+  if (smallFade(SKYLINE_FIT) <= 0) return out;
+  let plan = 1;
+  for (const m of centresNear(x0 - 3000, y0 - 3000, x1 + 3000, y1 + 4500, true)) { // (towns have no downtown)
+    if (GONE.has(m.id)) continue;
     if (m.x + m.r * 0.3 + 1500 < x0 || m.x - m.r * 0.3 - 1500 > x1 || m.y - m.r * 0.3 - 1500 > y1 + 2600 || m.y + m.r * 0.3 + 1500 < y0) continue;
+    if (!m.sky && --plan < 0) continue;
     for (const t of metroSkyline(m)) {
-      if (t.x1 + t.shadow < x0 || t.x0 > x1 || t.yb < y0 || t.top > y1) continue;
+      if (t.x1 + t.shadow < x0 || t.x0 > x1 || t.yb < y0 || t.top > y1 || smallFade(t.h) <= 0) continue;
       out.push(t);
     }
   }
@@ -374,8 +381,11 @@ function towerSprite(t, R) {
 }
 
 function drawTower(t, ox, oy, R) {
-  const s = towerSprite(t, R);
+  const s = towerSprite(t, R), a = smallFade(t.h);
+  G.globalAlpha = a;
   G.drawImage(s.cv, s.x - ox, s.y - oy);
+  G.globalAlpha = 1;
+  if (a < 1) return;
   // aircraft warning light on the very top
   if (t.light && ((T + (t.seed % 7)) % 1.6) < 0.5) {
     G.fillStyle = 'rgba(255,90,70,0.9)';

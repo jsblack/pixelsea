@@ -15,6 +15,7 @@ let T = 0, FRAME = 0;
 const WIND = 3;
 const cam = { x: 0, y: 0 };
 let ZOOM = 1;                       // current zoom (may be fractional mid-transition)
+let RW = VW, RH = VH;               // size of the frame rendered (bigger than the screen while the planet curves)
 let G = ctx, GW = VW, GH = VH;      // current render target
 let zoomTr = null;
 const off = makeCanvas(1, 1);
@@ -109,8 +110,10 @@ function forEachCloud(x0, y0, x1, y1, fn) {
   }
 }
 
+const CLOUD_FIT = 106; // the widest cloud, for the fade-out rule
 function drawClouds(ox, oy, R, shadows) {
   if (!shadows && R > 2) return;
+  if (smallFade(CLOUD_FIT) <= 0) return; // far below and long gone
   const k = shadows ? Math.ceil(R / 3) : 1, Rs = R / k;
   forEachCloud(ox / R, oy / R, (ox + GW) / R, (oy + GH) / R, (id, cl, wx, wy) => {
     const s = cloudSprite(cl, Rs);
@@ -248,7 +251,7 @@ function render(target, w, h, R) {
   drawFish(ox, oy, R);
 
   const vx0 = ox / R, vy0 = oy / R, vx1 = (ox + w) / R, vy1 = (oy + h) / R;
-  visIslands = islandsInRect(vx0 - 4, vy0 - 4, vx1 + 4, vy1 + 4);
+  visIslands = R < ISLAND_TERRAIN_R ? [] : islandsInRect(vx0 - 4, vy0 - 4, vx1 + 4, vy1 + 4);
   // zoomed far out, islands and cities are terrain only (their buildings and harbour life are too small to matter)
   visContents = R < ISLAND_LOD ? [] : visIslands.map(ensureContent);
   if (R >= CITY_LOD && continentNear(vx0, vy0, vx1, vy1)) for (const t of tilesInRect(vx0 - 4, vy0 - 4, vx1 + 4, vy1 + 4)) visContents.push(t);
@@ -322,14 +325,14 @@ function render(target, w, h, R) {
   }
   if (!overClouds) drawClouds(ox, oy, R, false);
   drawPlanes(false);
-  if (target === ctx) lastView = { ox, oy, R };
+  lastView = { ox, oy, R, g: target, w, h };
 }
 
 // Are all terrain chunks covering the view at zoom R already built?
 function zoomReady(R) {
-  const ox = cam.x * R - VW / 2, oy = cam.y * R - VH / 2;
-  for (let ky = Math.floor(oy / CS); ky <= Math.floor((oy + VH) / CS); ky++)
-    for (let kx = Math.floor(ox / CS); kx <= Math.floor((ox + VW) / CS); kx++)
+  const ox = cam.x * R - RW / 2, oy = cam.y * R - RH / 2;
+  for (let ky = Math.floor(oy / CS); ky <= Math.floor((oy + RH) / CS); ky++)
+    for (let kx = Math.floor(ox / CS); kx <= Math.floor((ox + RW) / CS); kx++)
       if (!chunks.has(chunkKey(R, kx, ky))) return false;
   return true;
 }
@@ -337,9 +340,9 @@ function zoomReady(R) {
 // Background generation: chunks, island layouts and object sprites just outside the view.
 function prefetch(R, budget = 5) {
   const t0 = performance.now();
-  const ox = cam.x * R - VW / 2, oy = cam.y * R - VH / 2, m = 96;
-  const kx0 = Math.floor((ox - m) / CS), kx1 = Math.floor((ox + VW + m) / CS);
-  const ky0 = Math.floor((oy - m) / CS), ky1 = Math.floor((oy + VH + m) / CS);
+  const ox = cam.x * R - RW / 2, oy = cam.y * R - RH / 2, m = 96;
+  const kx0 = Math.floor((ox - m) / CS), kx1 = Math.floor((ox + RW + m) / CS);
+  const ky0 = Math.floor((oy - m) / CS), ky1 = Math.floor((oy + RH + m) / CS);
   for (let ky = ky0; ky <= ky1; ky++) for (let kx = kx0; kx <= kx1; kx++) {
     if (!chunks.has(chunkKey(R, kx, ky))) { getChunk(R, kx, ky); if (performance.now() - t0 > budget) return; }
   }
@@ -373,7 +376,9 @@ function frame(now) {
   FRAME++;
   SPRITE_BUDGET = ZOOM > 3 ? 1 : 2;
   updateBoat(dt);
-  const tx = boat.x + boat.vx * 0.55, ty = boat.y + boat.vy * 0.55 - boat.alt * 0.6; // keep a flyer and its shadow in view
+  // keep a flyer and its shadow in view (the floating island's body towers far above its shadow)
+  const lift = boat.cls.def === 'isle' ? boat.alt + boat.cls.deck * 0.4 : boat.alt * 0.6;
+  const tx = boat.x + boat.vx * 0.55, ty = boat.y + boat.vy * 0.55 - lift;
   const k = 1 - Math.exp(-dt * 3.2);
   cam.x += (tx - cam.x) * k;
   cam.y += (ty - cam.y) * k;
@@ -398,18 +403,22 @@ function frame(now) {
   updateGulls(dt);
   updateParts(dt);
   updateSuction(dt);
+  // high enough up, the world is drawn flat into a bigger frame and warped onto the planet's curve
+  const curved = planetFrame(VW, VH), tg = curved ? curved.g : ctx;
+  RW = curved ? curved.fw : VW; RH = curved ? curved.fh : VH;
   if (!zoomTr) {
-    render(ctx, VW, VH, ZOOM);
+    render(tg, RW, RH, ZOOM);
     prefetch(ZOOM);
   } else {
     // mid-zoom: render at the coarser of the two zooms and scale it up
     const Rl = Math.min(zoomTr.from, zoomTr.to), s = ZOOM / Rl;
-    const w = Math.ceil(VW / s) + 2, h = Math.ceil(VH / s) + 2;
+    const w = Math.ceil(RW / s) + 2, h = Math.ceil(RH / s) + 2;
     if (off.width !== w || off.height !== h) { off.width = w; off.height = h; offCtx.imageSmoothingEnabled = false; }
     render(offCtx, w, h, Rl);
-    ctx.drawImage(off, 0, 0, w, h, VW / 2 - (w * s) / 2, VH / 2 - (h * s) / 2, w * s, h * s);
+    tg.drawImage(off, 0, 0, w, h, RW / 2 - (w * s) / 2, RH / 2 - (h * s) / 2, w * s, h * s);
     prefetch(zoomTr.to);
   }
+  if (curved) planetWarp();
   drawGrowthBar();
   devTick(now);
   if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); evictTiles(cam.x, cam.y, Math.max(1200, 600 / ZOOM + 600)); dropFarContent(); pruneBoatCaches(); }

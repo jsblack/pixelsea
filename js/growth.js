@@ -11,6 +11,8 @@
 //   sky ship - lifts off: + everything on continent land beneath it (suburbs,
 //              industry, farms, forests...), planes and balloons. Mountains
 //              and downtown towers stop it.
+//   floating island - flies over it all: gouges a trench through lowland, and
+//              swallows whole cities and mountain massifs that fit (isle.js)
 // ---------------------------------------------------------------------------
 
 // screen: how long (px) the form likes to look; minZoom: the camera never
@@ -20,7 +22,8 @@ const STAGES = [
   { def: 'tug', len0: 8, evolveAt: 20, screen: 22, minZoom: 1 },
   { def: 'ship', len0: 24, evolveAt: 45, screen: 24, minZoom: 1 },
   { def: 'carrier', len0: 55, evolveAt: 160, screen: 44, minZoom: 0.1 },
-  { def: 'sky', len0: 200, evolveAt: Infinity, maxLen: 700, screen: 48, minZoom: 0.02 },
+  { def: 'sky', len0: 200, evolveAt: 700, screen: 48, minZoom: 0.02 },
+  { def: 'isle', len0: 1200, evolveAt: Infinity, maxLen: 18000, screen: 52, minZoom: 0.002 },
 ];
 // first stage that can eat each kind of thing
 const EAT_STAGE = {
@@ -30,7 +33,8 @@ const EAT_STAGE = {
   island: 3, bird: 3,
   meadow: 4, forest: 4, farm: 4, suburb: 4, midtown: 4, industry: 4, park: 4, plane: 4, balloon: 4,
   drone: 4, airship: 4, cloud: 4, // (clouds only from 30% grown: see weather.js)
-  downtown: 5, storm: 5,
+  downtown: 5, storm: 5, city: 5, massif: 5,
+  hurricane: 6,
 };
 const GROW_K = 1.35;      // length^2 gained per unit of eaten mass
 const FIT_SLACK = 1.15;   // you can eat things up to this many times your length
@@ -61,6 +65,7 @@ function grow(mass) {
 
 function evolve() {
   setStage(boat.stage + 1);
+  if (boat.cls.def === 'isle') isleBorn();
   if (hullHits(boat.x, boat.y, boat.a)) [boat.x, boat.y] = findWater(boat.x, boat.y, -0.05);
   const L = boat.cls.len;
   sparkle(boat.x, boat.y, 40, L * 0.9, L * 1.6);
@@ -244,8 +249,8 @@ function tryCaptures(dt = 1 / 60) {
   const reach = eatReach(rb);
   const near = (x, y, r) => segDist2(x, y, ax, ay, bx, by) < (reach + r) * (reach + r);
   const pad = C.len + 3;
-  // floating parts
-  for (const p of partsInRect(boat.x - pad, boat.y - pad, boat.x + pad, boat.y + pad)) {
+  // floating parts (long gone once you're big)
+  if (smallFade(1.7) > 0) for (const p of partsInRect(boat.x - pad, boat.y - pad, boat.x + pad, boat.y + pad)) {
     if (!near(p.x, p.y, p.fit * 0.45) || !canEat('part', p.fit)) continue;
     absorb(p.id, p.x, p.y, p.mass, partSprite(p.t, p.ang, RZ));
   }
@@ -294,7 +299,7 @@ function tryCaptures(dt = 1 / 60) {
     }
   }
   captureFish(near, ax, ay, bx, by, reach);
-  if (boat.stage >= EAT_STAGE.island) captureIslands(ax, ay, bx, by, reach);
+  if (boat.stage >= EAT_STAGE.island && smallFade(ISLAND_FIT_MAX) > 0) captureIslands(ax, ay, bx, by, reach);
   if (boat.stage >= EAT_STAGE.bird) {
     for (let i = gulls.length - 1; i >= 0; i--) {
       const g = gulls[i];
@@ -305,7 +310,8 @@ function tryCaptures(dt = 1 / 60) {
     }
   }
   if (C.fly) {
-    captureCells(ax, ay, bx, by, reach);
+    if (C.def === 'isle') { captureLand(ax, ay, bx, by, reach, dt); captureStorms(near); }
+    else captureCells(ax, ay, bx, by, reach);
     captureSky(near);
     captureWeather(near);
     suctionField(dt, ax, ay, bx, by, reach);
@@ -393,11 +399,11 @@ function islandSnapshot(I) {
   if (!lastView || zoomTr) return null;
   const { ox, oy, R } = lastView;
   const r = I.Rmax + 4;
-  const sx0 = clamp(Math.floor((I.cx - r) * R - ox), 0, VW), sy0 = clamp(Math.floor((I.cy - r) * R - oy), 0, VH);
-  const sx1 = clamp(Math.ceil((I.cx + r) * R - ox), 0, VW), sy1 = clamp(Math.ceil((I.cy + r) * R - oy), 0, VH);
+  const sx0 = clamp(Math.floor((I.cx - r) * R - ox), 0, lastView.w), sy0 = clamp(Math.floor((I.cy - r) * R - oy), 0, lastView.h);
+  const sx1 = clamp(Math.ceil((I.cx + r) * R - ox), 0, lastView.w), sy1 = clamp(Math.ceil((I.cy + r) * R - oy), 0, lastView.h);
   const w = sx1 - sx0, h = sy1 - sy0;
   if (w < 1 || h < 1) return null;
-  const img = ctx.getImageData(sx0, sy0, w, h);
+  const img = lastView.g.getImageData(sx0, sy0, w, h);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const wx = (sx0 + i + ox + 0.5) / R, wy = (sy0 + j + oy + 0.5) / R;
     if (islandF(I, wx, wy) < -0.12) img.data[(j * w + i) * 4 + 3] = 0;
@@ -422,7 +428,7 @@ function drawAbsorbing(ox, oy, R) {
     if (boat.cls.fly) { // spiral up into the sky ship, turning about it like the debris
       if (a.dx === undefined) { a.dx = a.x - boat.x; a.dy = a.y - boat.y; }
       const th = 1.6 * a.t, c = Math.cos(th), s = Math.sin(th), k = 1 - e;
-      x = boat.x + (a.dx * c - a.dy * s) * k; y = boat.y + (a.dx * s + a.dy * c) * k - (boat.alt + 4 * boat.cls.s) * Math.pow(a.t, 0.8);
+      x = boat.x + (a.dx * c - a.dy * s) * k; y = boat.y + (a.dx * s + a.dy * c) * k - (boat.alt + boat.cls.deck) * Math.pow(a.t, 0.8);
     }
     G.globalAlpha = 1 - a.t * 0.6;
     const sc = R / a.R;

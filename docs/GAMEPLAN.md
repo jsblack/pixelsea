@@ -1,6 +1,6 @@
 # Pixel Sea gameplan
 
-Status: draft, updated 2026-11-30. Forms 1–4 (raft to aircraft carrier) are built and live. Milestone 1 (continents with sprawling port cities and mountain ranges) is built and live. Milestone 2 is under way: the sky ship (form 5) is built.
+Status: draft, updated 2026-11-30. Forms 1–6 (raft to floating island) are built. Milestone 1 (continents with sprawling port cities and mountain ranges) is built and live. The sky ship (form 5) is built, and so is the floating island (form 6, built as "milestone 6"), which eats whole cities and mountain ranges and first shows the curve of the planet. The sky fortress was dropped: the sky ship grows straight into the floating island.
 
 ## Vision
 
@@ -22,13 +22,13 @@ Most of a run is spent at scales a person can still picture: islands, coastlines
 | Realm | Forms | Time | By the end of the realm |
 |---|---|---|---|
 | 1. The Archipelago | Raft, tug, small ship, aircraft carrier | 18 min | 18 min |
-| 2. The Mainland | Sky ship, sky fortress, floating land mass, floating continent | 24 min | 42 min |
-| 3. The Planet | Planetoid, ringed world | 9 min | 51 min |
-| 4. The Star System | Gas giant, star | 5 min | 56 min |
-| 5. The Galaxy | Black hole, quasar | 3 min | 59 min |
-| 6. The Cosmic Web | Galaxy hoover | 1 min | 60 min |
+| 2. The Mainland | Sky ship, floating island, floating continent | 18 min | 36 min |
+| 3. The Planet | Planetoid, ringed world | 9 min | 45 min |
+| 4. The Star System | Gas giant, star | 5 min | 50 min |
+| 5. The Galaxy | Black hole, quasar | 3 min | 53 min |
+| 6. The Cosmic Web | Galaxy hoover | 1 min | 54 min |
 
-Forms get shorter as the scales become cosmic, which is the "gradually speeds up" feel.
+Forms get shorter as the scales become cosmic, which is the "gradually speeds up" feel. Dropping the sky fortress took six minutes out of the run; the target stays 60 minutes, and the time comes back when each form is tuned to its budget (the floating continent is the likeliest home for it).
 
 ## The forms
 
@@ -46,36 +46,35 @@ Forms get shorter as the scales become cosmic, which is the "gradually speeds up
 | # | Form | Size | Eats | Can't yet / wall | Time |
 |---|---|---|---|---|---|
 | 5 | Sky ship ✅ | 0.3–1 km | The carrier lifts off and can now fly over land. Eats suburbs, villages, farms, forests, cars, trains, harbours, planes and balloons. | **Mountain ranges block it.** Downtown skyscrapers are still too big. | 6 min |
-| 6 | Sky fortress | 1–4 km | Downtowns and skyscrapers, stadiums, airports, bridges, dams, lakes, hills, clouds and storms | Mountains still block it. Snow peaks tower overhead. | 6 min |
-| 7 | Floating land mass | 4–25 km | Mountains, volcanoes, glaciers, whole cities, river systems | **The curve of the earth starts to show** at the edges of the screen | 6 min |
-| 8 | Floating continent | 25–150 km | Mountain ranges, whole regions, inland seas, hurricanes, archipelagos | The curve is obvious and the atmosphere glows at the horizon. The moon rises, out of reach. | 6 min |
+| 6 | Floating island ✅ | 1.7–25 km | Tears a hillside out of the ground and flies off on it. Gouges a trench through lowland, and swallows whole towns and cities (downtowns and skyscrapers included) and whole mountain massifs as soon as they fit, plus thunderstorms and supercells sized to it | Metros and massifs too big to swallow are walls until it grows. Hurricanes wheel overhead. **The curve of the earth starts to show** at the edges of the screen, and continents become recognisable shapes | 6 min |
+| 7 | Floating continent | 25–150 km | Mountain ranges, whole regions, inland seas, hurricanes, archipelagos | The curve is obvious and the atmosphere glows at the horizon. The moon rises, out of reach. | 6 min |
 
 ### Realm 3: The Planet
 
 | # | Form | Size | Eats | Can't yet / wall | Time |
 |---|---|---|---|---|---|
-| 9 | Planetoid | 150–1,000 km | Lifts into orbit. Eats continents, polar ice caps, space stations, asteroids, then the moon | The whole planet | 5 min |
-| 10 | Ringed world | 1,000–8,000 km | **Your home planet**, still missing every island you ate | A gas giant | 4 min |
+| 8 | Planetoid | 150–1,000 km | Lifts into orbit. Eats continents, polar ice caps, space stations, asteroids, then the moon | The whole planet | 5 min |
+| 9 | Ringed world | 1,000–8,000 km | **Your home planet**, still missing every island you ate | A gas giant | 4 min |
 
 ### Realm 4: The Star System
 
 | # | Form | Size | Eats | Can't yet / wall | Time |
 |---|---|---|---|---|---|
-| 11 | Gas giant | 8,000–150,000 km | Rocky planets, the asteroid belt, other gas giants | The sun | 2.5 min |
-| 12 | Star (it ignites) | 0.15–2 million km | The sun, comets, a companion star | Other stars | 2.5 min |
+| 10 | Gas giant | 8,000–150,000 km | Rocky planets, the asteroid belt, other gas giants | The sun | 2.5 min |
+| 11 | Star (it ignites) | 0.15–2 million km | The sun, comets, a companion star | Other stars | 2.5 min |
 
 ### Realm 5: The Galaxy
 
 | # | Form | Size | Eats | Can't yet / wall | Time |
 |---|---|---|---|---|---|
-| 13 | Black hole | Reach grows to light-years | Stars, nebulae, star clusters | The galactic core | 1.5 min |
-| 14 | Quasar | 1–100 thousand light-years | The core, dwarf galaxies | The neighbouring galaxy | 1.5 min |
+| 12 | Black hole | Reach grows to light-years | Stars, nebulae, star clusters | The galactic core | 1.5 min |
+| 13 | Quasar | 1–100 thousand light-years | The core, dwarf galaxies | The neighbouring galaxy | 1.5 min |
 
 ### Realm 6: The Cosmic Web
 
 | # | Form | Size | Eats | Time |
 |---|---|---|---|---|
-| 15 | Galaxy hoover | 0.1–100 million light-years | Galaxies streaming along the filaments of the cosmic web, ending with the last one | 1 min |
+| 14 | Galaxy hoover | 0.1–100 million light-years | Galaxies streaming along the filaments of the cosmic web, ending with the last one | 1 min |
 
 Each realm ends on a crescendo where you eat its biggest thing: the largest continent, your home planet, the sun, the galactic core, and finally the last galaxy.
 
@@ -84,7 +83,8 @@ Each realm ends on a crescendo where you eat its biggest thing: the largest cont
 The "can't yet" moments are as important as the eating:
 
 - **The coast (carrier):** continents and their cities are solid land, so a ship can only follow the shoreline. The way past is to lift off.
-- **Mountains (sky ship, sky fortress):** each sky form flies in a height band, and peaks taller than the band block it. Ranges split continents into basins, so you hunt for passes and valleys until the floating land mass can eat mountains outright.
+- **Mountains (sky ship, floating island):** the sky ship flies in a height band, and peaks taller than it block it. Ranges split continents into basins, so you hunt for passes and valleys. The floating island tears out whole massifs once they fit, so the big ones stay walls a little longer.
+- **Big cities (sky ship, floating island):** downtowns are walls until a form can swallow the whole metro.
 - **The horizon (late Mainland):** the view curves and the edges fall away, showing there's a whole world below. That leads into orbit.
 - **Overhead teasers:** planes and balloons for the carrier, the moon for the floating continent, the sun for the gas giant.
 
@@ -98,8 +98,9 @@ The one-pixel bar stays for now. Each form should eventually show progress in th
 | Tug | A tow-line drags a growing heap of junk |
 | Small ship | A **load line** painted on the hull sinks under the water |
 | Carrier | The deck fills with captured planes and palm trees |
-| Sky forms | You fly higher as you grow; eaten city blocks pile into the hull |
-| Floating land mass / continent | Eaten towns and mountains visibly rebuild on your own surface |
+| Sky ship | You fly higher as you grow; eaten city blocks pile into the hull |
+| Floating island ✅ | Eaten towns, cities (as glass towers) and mountains visibly rebuild on its top |
+| Floating continent | The same, at the scale of regions |
 | Space forms | A debris ring thickens, then collapses into your next form |
 | Black hole and beyond | The glowing disk of matter around you brightens and widens |
 
@@ -144,21 +145,30 @@ Each milestone is playable and deployed before the next begins.
    - Metros (4–10 km across) and towns share one street grid. Zoning by density: downtown towers, midtown, suburbs, industry, parks and plazas, then farms, forests and meadows with country roads. Port cities have piers, moored boats and buoys.
    - Buildings and trees are painted straight into the terrain. Nothing overhangs the water, so boats still sort correctly. Eating city blocks arrives with the sky ship.
    - Dev: in dev mode (`Shift`+`D`), the panel shows the distance to the nearest coast and `Shift`+`C` jumps to the nearest port city.
-2. **Sky ship and sky fortress:** flight, altitude bands, hoovering cities, mountain walls, first in-world progress cues.
+2. **Sky ship:** flight, altitude bands, hoovering cities, mountain walls.
    - Sky ship ✅ (2026-11-30): a full-size carrier lifts off on four ducted rotors. It flies at about a third of its length up, with its shadow on the ground.
    - It hoovers every continent cell (one block and its streets) that passes under its hull, leaving bare earth. Mass per cell depends on what was there: midtown is worth most and meadow least, and islands, airliners and balloons are also food.
-   - Rock and snow above the flight band are walls. So are downtown blocks, until the sky fortress can eat them.
+   - Rock and snow above the flight band are walls. So are downtown blocks, until the floating island can eat them.
    - Zoomed far out, cities are drawn per pixel from their zoning and islands lose their buildings, so views several km across stay fast.
    - Suction (2026-11-30, after playtesting): wider reach. Ripped-up ground throws earth, trees, roofs and walls spiralling up into the ship, with dust bursts. A second pass removed the feeding shake, centred the vortex on the ship and thinned it out. Over the sea it drinks the water (a swirl of spray and rings drawn in on the surface, plus a little growth), and every island under or near the hull is eaten.
-   - Skylines (2026-11-30, after playtesting): downtowns looked flat zoomed out, so each metro now has a colossal tiered megastructure (1–2 km) and a ring of supertall towers. They're live sprites that hide the ship when it's behind them, and they're the sky fortress's eventual main course.
-   - Second playtest round (2026-11-30): torn-up ground is carved into a V-shaped trench with chevron gouges along the ship's track; the arcologies come from a grammar (podium; monolith, twins threaded by a hoop, or a triad in a halo; box or cylinder shafts with hanging gardens, garden terraces or helix gardens; rings; crowns); the sky fills with cargo drones and airships (food), thunderstorms and supercells with tornadoes (too big: the sky fortress's), and from 30% grown the sky ship eats small clouds.
-   - Still to do: cars and trains, then the sky fortress, then the in-world progress cues.
-3. **Floating land mass and floating continent:** eating mountains, the curve of the earth, hurricanes.
-4. **Orbit:** realm handoff, the globe drawn from the real world, the moon, eating the home planet.
-5. **Star system:** gas giant, ignition, eating the sun.
-6. **Galaxy:** black hole pull, stars, nebulae, the core.
-7. **Cosmic web and the ending.**
-8. **Polish:** save and continue, audio, phone performance, tuning each form to its time budget.
+   - Skylines (2026-11-30, after playtesting): downtowns looked flat zoomed out, so each metro now has a colossal tiered megastructure (1–2 km) and a ring of supertall towers. They're live sprites that hide the ship when it's behind them, and they go with their metros when the floating island eats them whole.
+   - Second playtest round (2026-11-30): torn-up ground is carved into a V-shaped trench with chevron gouges along the ship's track; the arcologies come from a grammar (podium; monolith, twins threaded by a hoop, or a triad in a halo; box or cylinder shafts with hanging gardens, garden terraces or helix gardens; rings; crowns); the sky fills with cargo drones and airships (food), thunderstorms and supercells with tornadoes (too big: the floating island's), and from 30% grown the sky ship eats small clouds.
+   - Still to do: cars and trains, and the sky ship's in-world progress cue.
+3. **Floating island ✅** (2026-11-30, built as "milestone 6"): the sky ship grows straight into a floating island, which eats whole cities and mountain ranges, and the curve of the planet starts to show.
+   - At 700 units the sky ship evolves: it tears a crater out of the ground and flies off on it, a 1.7 km island (lake, waterfalls, a tall crag of layered rock beneath) that grows to 25 km.
+   - It flies above everything. Lowland under it is gouged into a trench. A town or metro that fits goes whole when touched, skyline and all, leaving a city-shaped crater; a town inside a metro goes with the metro. Mountain land (hills, crags and snow) is split into massifs (warped cells about 3.6 km across), each torn out whole once it fits. Downtowns of metros and crags of massifs too big to swallow are walls; a flyer that grows into a wall is eased back out.
+   - Everything eaten is a "cut" on a grid index, painted into terrain chunks and patched into cached ones, so the scars stay visible from far away (and later from orbit).
+   - Progress cue: what it eats rebuilds on its top (little towns, glass towers, snowy peaks).
+   - Storms and supercells come sized to it (the smaller ones are food); hurricanes, far too big, are the floating continent's.
+   - From about halfway grown, the frame is warped onto a sphere: edges squeezed toward the horizon, a blue haze at the limb, and by full size the screen's corners dip into space. Zoomed out to 200 km across, continents are recognisable shapes.
+   - Far-zoom speed-ups: islands drop out of the terrain below zoom 0.0125, the open ocean is drawn from a broad smooth field below 0.02, and skylines, clouds, drones and air traffic fade out with size.
+   - Tuned with a food-seeking bot: an island that keeps finding land fills up in about 5–7 minutes.
+4. **Floating continent:** eating whole regions and ranges, hurricanes, the curve becoming the globe.
+5. **Orbit:** realm handoff, the globe drawn from the real world, the moon, eating the home planet.
+6. **Star system:** gas giant, ignition, eating the sun.
+7. **Galaxy:** black hole pull, stars, nebulae, the core.
+8. **Cosmic web and the ending.**
+9. **Polish:** save and continue, audio, phone performance, tuning each form to its time budget.
 
 ## Decisions log
 
@@ -175,4 +185,6 @@ Each milestone is playable and deployed before the next begins.
 | 2026-11-30 | Sky ship timing (about 5–6 minutes) confirmed by playtest; downtowns get megastructures and supertall towers; suction made more violent and extended to the sea |
 | 2026-11-30 | The view is anchored on the player's pixel (no more 1px flicker against the world, in any form); no screen shake |
 | 2026-11-30 | The sky ship eats small clouds from 30% grown; storms and supercells wait for the sky fortress |
+| 2026-11-30 | The sky fortress is dropped: the sky ship grows straight into the floating island (form 6), which takes over its food (downtowns, skyscrapers, storms) as well as the floating land mass's (whole cities, mountains). The later forms are renumbered |
+| 2026-11-30 | The floating island eats on three scales: a trench through lowland, whole cities and whole mountain massifs as they fit; too-big ones are walls |
 | Open | Ending |

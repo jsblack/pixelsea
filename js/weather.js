@@ -9,6 +9,8 @@
 //   - from 30% grown, the small clouds themselves
 // All of it lives in world units; drones and airships fly at the ship's
 // height, storms tower above it.
+// For the floating island the storms come sized to it, so some are food, and
+// hurricanes (far too big: the floating continent's) wheel past high above.
 // ---------------------------------------------------------------------------
 
 const drones = [], airships = [], storms = [];
@@ -122,6 +124,7 @@ function supercellGrid(sc, R) {
     const edge = r * (0.86 + 0.14 * vnoise(th * 3 + 9, 0, sc.seed & 1023)), k = j * Wp + i;
     if (d > edge) continue;
     const q = d / r;
+    if (sc.eye && q < 0.1) { if (q > 0.06) kind[k] = 2; continue; } // a hurricane's clear eye and its bright eyewall
     if (q < 0.14) { kind[k] = q < 0.07 ? 4 : 3; continue; }
     kind[k] = d > edge - 2 / R ? 2 : 1;
     base[k] = th * 3 - Math.log(q + 0.05) * 5 + (hash01(i, j, 77) - 0.5) * 0.4;
@@ -148,28 +151,40 @@ function supercellSprite(sc, R, f) {
 }
 
 // ---- behaviour ----------------------------------------------------------------------------
-function stormBase(st) { return st.kind === 'supercell' ? boat.alt * 2.4 : boat.alt * 0.7; }
+function stormBase(st) { return st.kind === 'storm' ? boat.alt * 0.7 : boat.alt * (st.kind === 'hurricane' ? 3 : 2.4); }
+
+// A hurricane: a supercell-like spiral hundreds of km across, with a clear eye.
+function makeHurricane(x, y, r, seed) {
+  const s = makeSupercell(x, y, r, seed);
+  s.kind = 'hurricane'; s.eye = true;
+  return s;
+}
 
 function updateWeather(dt) {
   if (!boat.cls.fly) { drones.length = 0; airships.length = 0; storms.length = 0; return; }
-  const [vw, vh] = viewUnits(), diag = Math.hypot(vw, vh), C = boat.cls, len = C.len;
+  const [vw, vh] = viewUnits(), diag = Math.hypot(vw, vh), C = boat.cls, len = C.len, isle = C.def === 'isle';
   const around = (k) => { const a = Math.random() * Math.PI * 2, d = diag * k; return [cam.x + Math.cos(a) * d, cam.y + Math.sin(a) * d, a]; };
-  if (drones.length < 4 && Math.random() < dt * 0.7) {
+  if (drones.length < 4 && smallFade(130) > 0 && Math.random() < dt * 0.7) {
     const [x, y, a] = around(0.75);
     drones.push({ x, y, a: a + Math.PI + (Math.random() - 0.5) * 1.2, spd: C.maxSpd * (0.2 + Math.random() * 0.25), S: 60 + Math.random() * 70, ci: (Math.random() * DRONE_COLS.length) | 0, ph: Math.random() * 6 });
   }
-  if (airships.length < 2 && Math.random() < dt * 0.15) {
+  if (airships.length < 2 && smallFade(400) > 0 && Math.random() < dt * 0.15) {
     const [x, y, a] = around(0.8);
     airships.push({ x, y, a: a + Math.PI + (Math.random() - 0.5) * 0.8, spd: C.maxSpd * (0.08 + Math.random() * 0.08), L: 170 + Math.random() * 230, ci: (Math.random() * AIRSHIP_COLS.length) | 0 });
   }
-  const nStorm = storms.filter(s => s.kind === 'storm').length, nSuper = storms.length - nStorm;
+  const nStorm = storms.filter(s => s.kind === 'storm').length, nSuper = storms.filter(s => s.kind === 'supercell').length;
   if (nStorm < 2 && Math.random() < dt * 0.25) {
     const [x, y] = around(1.1);
-    storms.push(makeStorm(x, y, Math.max(500, len * 2.2) * (0.8 + Math.random() * 0.5), (Math.random() * 1e9) | 0));
+    storms.push(makeStorm(x, y, isle ? len * (0.5 + Math.random() * 1.1) : Math.max(500, len * 2.2) * (0.8 + Math.random() * 0.5), (Math.random() * 1e9) | 0));
   }
-  if (nSuper < 1 && Math.random() < dt * 0.02) {
+  if (nSuper < 1 && Math.random() < dt * (isle ? 0.06 : 0.02)) {
     const [x, y] = around(1.4);
-    storms.push(makeSupercell(x, y, Math.max(900, len * 3.5) * (0.8 + Math.random() * 0.4), (Math.random() * 1e9) | 0));
+    storms.push(makeSupercell(x, y, isle ? len * (0.3 + Math.random() * 0.6) : Math.max(900, len * 3.5) * (0.8 + Math.random() * 0.4), (Math.random() * 1e9) | 0));
+  }
+  if (isle && growthProgress() > 0.3 && !storms.some(s => s.kind === 'hurricane') && Math.random() < dt * 0.04) {
+    const [x, y, a] = around(1.5), h = makeHurricane(x, y, len * (2 + Math.random()), (Math.random() * 1e9) | 0);
+    h.vx = -Math.cos(a) * len * 0.12; h.vy = -Math.sin(a) * len * 0.12; // wheeling slowly across
+    storms.push(h);
   }
   for (const list of [drones, airships]) for (let i = list.length - 1; i >= 0; i--) {
     const v = list[i];
@@ -178,7 +193,7 @@ function updateWeather(dt) {
   }
   for (let i = storms.length - 1; i >= 0; i--) {
     const s = storms[i];
-    s.x += WIND * 6 * dt; s.y += WIND * 2 * dt;
+    s.x += (s.vx ?? WIND * 6) * dt; s.y += (s.vy ?? WIND * 2) * dt;
     s.nextBolt -= dt;
     if (s.bolt) { s.bolt.t -= dt; if (s.bolt.t <= 0) s.bolt = null; }
     if (s.nextBolt <= 0) {
@@ -207,7 +222,7 @@ function captureWeather(near) {
     absorb(null, a.x, a.y - boat.alt * 0.9, 650 * (a.L / 300) ** 2, relSpr(s.cv, s.x, s.y));
     airships.splice(i, 1);
   }
-  if (growthProgress() < CLOUD_EAT_AT) return;
+  if (growthProgress() < CLOUD_EAT_AT || smallFade(CLOUD_FIT) <= 0) return;
   const pad = boat.cls.len * 1.5;
   forEachCloud(boat.x - pad, boat.y - pad, boat.x + pad, boat.y + pad, (id, cl, wx, wy) => {
     const gx = wx + cl.W / 2, gy = wy + cl.H * 0.5; // where it is: the middle of its shadow
@@ -299,10 +314,11 @@ function drawStorms(ox, oy, R) {
       G.globalAlpha = 1;
       if (sx > x + spr.x && sx < x + spr.x + spr.cv.width && sy > by + spr.y && sy < by) covers = true;
     } else {
-      const spr = supercellSprite(s, R, Math.floor(T * 3) % SC_FRAMES);
+      const spr = supercellSprite(s, R, Math.floor(T * (s.eye ? 1.5 : 3)) % SC_FRAMES);
       G.globalAlpha = 0.93;
       G.drawImage(spr.cv, x + spr.x, by + spr.y);
       G.globalAlpha = 1;
+      if (s.eye) { if (Math.hypot(sx - x, sy - by) < s.r * R) covers = true; continue; }
       // tornado: a twisting funnel dropping from the wall cloud to the ground
       const top = by, ty = gy + Math.round(s.tdy * R), hp = Math.max(8, ty - top), wTop = Math.max(2, s.r * R * 0.09), wBot = Math.max(1, s.r * R * 0.015);
       for (let yy = 0; yy < hp; yy++) {
