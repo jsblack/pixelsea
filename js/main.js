@@ -251,7 +251,7 @@ function render(target, w, h, R) {
   drawFish(ox, oy, R);
 
   const vx0 = ox / R, vy0 = oy / R, vx1 = (ox + w) / R, vy1 = (oy + h) / R;
-  visIslands = R < ISLAND_TERRAIN_R ? [] : islandsInRect(vx0 - 4, vy0 - 4, vx1 + 4, vy1 + 4);
+  visIslands = R < ISLAND_TERRAIN_R ? [] : islandsInRect(vx0 - 4, vy0 - 4, vx1 + 4, vy1 + 4).filter(I => islandShown(I, R));
   // zoomed far out, islands and cities are terrain only (their buildings and harbour life are too small to matter)
   visContents = R < ISLAND_LOD ? [] : visIslands.map(ensureContent);
   if (R >= CITY_LOD && continentNear(vx0, vy0, vx1, vy1)) for (const t of tilesInRect(vx0 - 4, vy0 - 4, vx1 + 4, vy1 + 4)) visContents.push(t);
@@ -403,6 +403,8 @@ function frame(now) {
   updateGulls(dt);
   updateParts(dt);
   updateSuction(dt);
+  updateFloods(dt);
+  updateMoon(dt);
   // high enough up, the world is drawn flat into a bigger frame and warped onto the planet's curve
   const curved = planetFrame(VW, VH), tg = curved ? curved.g : ctx;
   RW = curved ? curved.fw : VW; RH = curved ? curved.fh : VH;
@@ -418,7 +420,7 @@ function frame(now) {
     tg.drawImage(off, 0, 0, w, h, RW / 2 - (w * s) / 2, RH / 2 - (h * s) / 2, w * s, h * s);
     prefetch(zoomTr.to);
   }
-  if (curved) planetWarp();
+  if (curved) { planetWarp(); drawMoonPass(); }
   drawGrowthBar();
   devTick(now);
   if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); evictTiles(cam.x, cam.y, Math.max(1200, 600 / ZOOM + 600)); dropFarContent(); pruneBoatCaches(); }

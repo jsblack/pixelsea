@@ -132,7 +132,7 @@ function landHeight(I, f, x, y) {
 // is drawn from a much broader, smoother field instead.
 let BASE_OCT = 5;
 function baseDepth(x, y) {
-  if (BASE_OCT <= 0) return -0.86 + (fbm(x / 30000, y / 30000, 998, 2) - 0.5) * 0.42 + (vnoise(x / 6000, y / 6000, 997) - 0.5) * 0.12; // open ocean, seen from very high
+  if (BASE_OCT <= 0) return -0.79 + (fbm(x / 30000, y / 30000, 998, 2) - 0.5) * 0.42 + (vnoise(x / 6000, y / 6000, 997) - 0.5) * 0.12; // open ocean, seen from very high
   // domain-warped so the deep-sea basins get organic, wandering edges
   const qx = x * 0.0034 + (fbm(x * 0.006, y * 0.006, 555, 2) - 0.5) * 2.2;
   const qy = y * 0.0034 + (fbm(x * 0.006 + 40, y * 0.006, 556, 2) - 0.5) * 2.2;
@@ -261,8 +261,8 @@ function getChunk(R, kx, ky) {
 function genChunk(R, kx, ky) {
   const ax0 = kx * CS, ay0 = ky * CS, N = CS + 2, inv = 1 / R, hi = R >= 3;
   const wx0 = (ax0 - 1) * inv, wy0 = (ay0 - 1) * inv, wx1 = (ax0 + CS + 1) * inv, wy1 = (ay0 + CS + 1) * inv;
-  // zoomed far enough out, every island is under a pixel: leave them out
-  const list = R < ISLAND_TERRAIN_R ? [] : islandsNear(wx0, wy0, wx1, wy1);
+  // seen from the floating island the archipelago thins out, smallest first (see islandShown)
+  const list = R < ISLAND_TERRAIN_R ? [] : R < ISLAND_FADE_R ? islandsNear(wx0, wy0, wx1, wy1).filter(I => islandShown(I, R)) : islandsNear(wx0, wy0, wx1, wy1);
   BASE_OCT = R >= 0.02 ? 5 : 0;
   const Hf = new Float32Array(N * N), CDf = new Float32Array(N * N);
   const B = new Uint8Array(N * N), CF = new Uint8Array(N * N);
@@ -473,7 +473,7 @@ function genChunk(R, kx, ky) {
     }
   }
   // land the floating island has torn out (isle.js patches new cuts the same way)
-  const cut = cutChunk(R, ax0, ay0, cls, zmap, base);
+  const cuts = cutChunk(R, ax0, ay0, cls, zmap, base);
 
   const animated = animI.length > 0;
   const frames = [];
@@ -507,13 +507,18 @@ function genChunk(R, kx, ky) {
     }
     frames.push(bufToCanvas(animated ? buf : buf.slice(), CS, CS));
   }
-  return { R, kx, ky, frames, cls, animated, used: 0, zmap, cut };
+  return { R, kx, ky, frames, cls, animated, used: 0, zmap, cut: cuts && cuts.sh, wet: cuts && cuts.wt };
 }
 
 const T_DECK = 11; // decal over water (piers): not sailable, no surf
 const ISLAND_LOD = 0.25; // zoomed out further, islands are bare terrain (no buildings, decals or harbour life)
-const ISLAND_TERRAIN_R = 0.0125; // and further still, left out of the terrain (the biggest is ~1px)
 const ISLAND_FIT_MAX = 160;      // the biggest island's size, for the fade-out rule
+// Zoomed out as far as the floating island sees, islands under a few pixels
+// are left out of the terrain (they would only speckle the sea), so the
+// archipelago thins out smallest first and is gone a few km into its growth.
+const ISLAND_FADE_R = 0.065, ISLAND_MIN_PX = 4.5;
+const ISLAND_TERRAIN_R = ISLAND_MIN_PX / ISLAND_FIT_MAX; // below this zoom none are left
+function islandShown(I, R) { return R >= ISLAND_FADE_R || 2 * I.Rmax * 0.85 * R >= ISLAND_MIN_PX; }
 
 // Forget cached chunks overlapping a world rect (e.g. after a pier is eaten).
 function invalidateChunks(x0, y0, x1, y1) {

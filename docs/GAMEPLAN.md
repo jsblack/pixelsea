@@ -46,7 +46,7 @@ Forms get shorter as the scales become cosmic, which is the "gradually speeds up
 | # | Form | Size | Eats | Can't yet / wall | Time |
 |---|---|---|---|---|---|
 | 5 | Sky ship ✅ | 0.3–1 km | The carrier lifts off and can now fly over land. Eats suburbs, villages, farms, forests, cars, trains, harbours, planes and balloons. | **Mountain ranges block it.** Downtown skyscrapers are still too big. | 6 min |
-| 6 | Floating island ✅ | 1.7–25 km | Tears a hillside out of the ground and flies off on it. Gouges a trench through lowland, and swallows whole towns and cities (downtowns and skyscrapers included) and whole mountain massifs as soon as they fit, plus thunderstorms and supercells sized to it | Metros and massifs too big to swallow are walls until it grows. Hurricanes wheel overhead. **The curve of the earth starts to show** at the edges of the screen, and continents become recognisable shapes | 6 min |
+| 6 | Floating island ✅ | 1.7–25 km | Tears a hillside out of the ground and flies off on it. Gouges a trench through lowland, and swallows whole towns and cities (downtowns and skyscrapers included) and whole mountain massifs, plus thunderstorms and supercells sized to it. Its cuts flood where they join the sea, so it knifes channels through the land | Only the biggest metros and massifs are walls, for its first minute or so. Hurricanes wheel overhead. **The curve of the earth starts to show** at the edges of the screen, continents become recognisable shapes, and the moon peeks out from behind the planet. At full size the moon comes around and sweeps across the view (the set piece that leads into the next form) | 6 min |
 | 7 | Floating continent | 25–150 km | Mountain ranges, whole regions, inland seas, hurricanes, archipelagos | The curve is obvious and the atmosphere glows at the horizon. The moon rises, out of reach. | 6 min |
 
 ### Realm 3: The Planet
@@ -163,7 +163,9 @@ Each milestone is playable and deployed before the next begins.
    - From about halfway grown, the frame is warped onto a sphere: edges squeezed toward the horizon, a blue haze at the limb, and by full size the screen's corners dip into space. Zoomed out to 200 km across, continents are recognisable shapes.
    - Far-zoom speed-ups: islands drop out of the terrain below zoom 0.0125, the open ocean is drawn from a broad smooth field below 0.02, and skylines, clouds, drones and air traffic fade out with size.
    - Tuned with a food-seeking bot: an island that keeps finding land fills up in about 5–7 minutes.
-4. **Floating continent:** eating whole regions and ranges, hurricanes, the curve becoming the globe.
+   - First playtest round (2026-11-30): the archipelago now thins out (smallest first) as soon as the island arrives, instead of lingering as specks. Cities and massifs can be swallowed at up to about three times its length, so walls only matter for its first minute or so (they made it a chore to navigate). Cuts flood once joined to the sea: the water runs in along the trench cut by cut, trenches become channels and craters bays, and continents get knifed into pieces. Massif cells are warped harder, so torn ranges have ragged edges rather than boxy ones. Retuned: about 6 minutes, rising steadily (about a sixth of the way each minute).
+   - The moon finale: once space shows past the limb, the moon peeks out from behind the planet in a corner. At full size it comes around, swings in and sweeps across the whole view, blotting it out for under a second while the world darkens, then is gone. A stage with a `finale` evolves when it ends, so form 7 will begin as the moon clears the view.
+4. **Next form (open):** the floating continent (eating whole regions and ranges, hurricanes, the curve becoming the globe), or straight into orbit as the planetoid, with the moon set piece as the realm handoff. See the decisions log.
 5. **Orbit:** realm handoff, the globe drawn from the real world, the moon, eating the home planet.
 6. **Star system:** gas giant, ignition, eating the sun.
 7. **Galaxy:** black hole pull, stars, nebulae, the core.
@@ -187,4 +189,6 @@ Each milestone is playable and deployed before the next begins.
 | 2026-11-30 | The sky ship eats small clouds from 30% grown; storms and supercells wait for the sky fortress |
 | 2026-11-30 | The sky fortress is dropped: the sky ship grows straight into the floating island (form 6), which takes over its food (downtowns, skyscrapers, storms) as well as the floating land mass's (whole cities, mountains). The later forms are renumbered |
 | 2026-11-30 | The floating island eats on three scales: a trench through lowland, whole cities and whole mountain massifs as they fit; too-big ones are walls |
+| 2026-11-30 | Floating island, after playtesting: the archipelago thins out early; cities and massifs up to ~3× its length can be swallowed; cuts joined to the sea flood; the stage ends with the moon sweeping across the view |
+| Open | Form 7: the floating continent as planned, or drop it and go straight to orbit (the planetoid), using the moon set piece as the handoff. The floating island already covers much of the floating continent's ground (whole cities and ranges, the curve, continents as shapes) |
 | Open | Ending |

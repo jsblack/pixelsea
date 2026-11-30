@@ -23,8 +23,9 @@ const STAGES = [
   { def: 'ship', len0: 24, evolveAt: 45, screen: 24, minZoom: 1 },
   { def: 'carrier', len0: 55, evolveAt: 160, screen: 44, minZoom: 0.1 },
   { def: 'sky', len0: 200, evolveAt: 700, screen: 48, minZoom: 0.02 },
-  { def: 'isle', len0: 1200, evolveAt: Infinity, maxLen: 18000, screen: 52, minZoom: 0.002 },
+  { def: 'isle', len0: 1200, evolveAt: Infinity, maxLen: 18000, screen: 52, minZoom: 0.002, finale: 'moon' },
 ];
+// (a stage with a finale plays it at full size and evolves when it ends: planet.js)
 // first stage that can eat each kind of thing
 const EAT_STAGE = {
   part: 0, fish: 0,
@@ -60,7 +61,7 @@ function grow(mass) {
   const S = STAGES[boat.stage];
   boat.lenTarget = Math.min(S.maxLen || Infinity, Math.sqrt(boat.lenTarget * boat.lenTarget + GROW_K * mass));
   boat.flash = 0.12;
-  if (boat.lenTarget >= S.evolveAt && boat.stage < STAGES.length - 1) evolve();
+  if (boat.lenTarget >= S.evolveAt && boat.stage < STAGES.length - 1 && !S.finale) evolve();
 }
 
 function evolve() {
@@ -299,7 +300,7 @@ function tryCaptures(dt = 1 / 60) {
     }
   }
   captureFish(near, ax, ay, bx, by, reach);
-  if (boat.stage >= EAT_STAGE.island && smallFade(ISLAND_FIT_MAX) > 0) captureIslands(ax, ay, bx, by, reach);
+  if (boat.stage >= EAT_STAGE.island && smallFade(ISLAND_FIT_MAX) > 0 && RZ >= ISLAND_TERRAIN_R) captureIslands(ax, ay, bx, by, reach);
   if (boat.stage >= EAT_STAGE.bird) {
     for (let i = gulls.length - 1; i >= 0; i--) {
       const g = gulls[i];
@@ -381,7 +382,7 @@ function captureIslands(ax, ay, bx, by, reach) {
     const pad = reach * 1.2 + 90;
     for (const I of islandsNear(Math.min(ax, bx) - pad, Math.min(ay, by) - pad, Math.max(ax, bx) + pad, Math.max(ay, by) + pad)) {
       const r = reach * 1.15 + I.Rmax * 0.6;
-      if (!GONE.has(I.id) && segDist2(I.cx, I.cy, ax, ay, bx, by) < r * r) eat(I);
+      if (!GONE.has(I.id) && islandShown(I, RZ) && segDist2(I.cx, I.cy, ax, ay, bx, by) < r * r) eat(I);
     }
     return;
   }

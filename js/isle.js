@@ -12,9 +12,12 @@
 //     once, skyline included, leaving a city-shaped crater
 //   - whole massifs: mountain ranges are split into massifs (warped ~3.6 km
 //     cells); touch one that fits and its hills, crags and snow all go
-// Downtowns of metros too big to swallow, and massifs too big to swallow,
-// are walls. Everything eaten is a "cut", painted into the terrain chunks
-// (and patched into cached ones), so the scars stay visible from far away.
+// Whole cities and massifs go once they're up to WHOLE_SLACK times its length;
+// bigger ones (downtowns, crags) are walls, which only happens early on.
+// Everything eaten is a "cut", painted into the terrain chunks (and patched
+// into cached ones), so the scars stay visible from far away. A cut joined to
+// the sea floods: the water runs in along the trench, cut by cut, so the
+// island can knife channels through the land and turn craters into bays.
 // ---------------------------------------------------------------------------
 
 // ---- the sprite -------------------------------------------------------------------------
@@ -307,7 +310,65 @@ function makeSwath(ax, ay, bx, by, r) { return swathBox({ kind: 'sw', ax, ay, bx
 function addCut(c) {
   CUTS.push(c);
   indexCut(c);
+  patchCut(c); // dug out first; if it reaches the sea, the water floods in a moment later
+  if (!c.wet && !c.fq && (cutTouchesSea(c) || touchesWet(c))) wetten(c);
+}
+
+// ---- flooding ------------------------------------------------------------------------------
+const FLOOD_HOP = 0.09; // seconds for the water to run on into the next cut
+const floodQ = [];
+
+// A few points on a cut, to test what it touches: a trench's ends, middle and
+// sides; a city's rim and middle, a massif's crags (kept when eaten).
+function cutProbe(c) {
+  if (c.kind !== 'sw') return c.probe || [];
+  const dx = c.bx - c.ax, dy = c.by - c.ay, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, out = [];
+  for (const t of [0, 0.5, 1]) for (const o of [-0.92, 0, 0.92]) out.push([c.ax + dx * t - uy * o * c.r, c.ay + dy * t + ux * o * c.r]);
+  out.push([c.ax - ux * c.r * 0.92, c.ay - uy * c.r * 0.92], [c.bx + ux * c.r * 0.92, c.by + uy * c.r * 0.92]);
+  return out;
+}
+// Does cut c take the land at (x, y)? (ignoring the torn edge)
+function cutCovers(c, x, y) {
+  if (c.kind === 'sw') return segDist2(x, y, c.ax, c.ay, c.bx, c.by) < c.r * c.r;
+  if (c.kind === 'city') return cityOwnDensity(c, x, y) >= CITY_FOOT;
+  const [mi, mj] = massifCellOf(x, y);
+  return mi === c.mi && mj === c.mj;
+}
+function cutsTouch(a, b) {
+  if (a.kind === 'sw' && b.kind === 'sw') {
+    const [px, py, qx, qy] = closestSegSeg(a.ax, a.ay, a.bx, a.by, b.ax, b.ay, b.bx, b.by);
+    return Math.hypot(px - qx, py - qy) < (a.r + b.r) * 0.95;
+  }
+  for (const [x, y] of cutProbe(b)) if (cutCovers(a, x, y)) return true;
+  for (const [x, y] of cutProbe(a)) if (cutCovers(b, x, y)) return true;
+  return false;
+}
+function cutTouchesSea(c) {
+  for (const [x, y] of cutProbe(c)) if (landH(x, y) <= 0) return true;
+  return false;
+}
+function touchesWet(c) {
+  for (const d of cutsIn(c.x0, c.y0, c.x1, c.y1)) if (d !== c && (d.wet || d.fq) && cutsTouch(c, d)) return true;
+  return false;
+}
+function wetten(c, delay = FLOOD_HOP) {
+  if (c.wet || c.fq) return;
+  c.fq = true;
+  floodQ.push({ c, t: delay });
+}
+// The water arrives: repaint the cut as water and run on into dry cuts it touches.
+function flood(c) {
+  c.fq = false; c.wet = true;
   patchCut(c);
+  for (const d of cutsIn(c.x0, c.y0, c.x1, c.y1)) if (d !== c && !d.wet && !d.fq && cutsTouch(c, d)) wetten(d);
+}
+function updateFloods(dt) {
+  for (let i = floodQ.length - 1; i >= 0; i--) {
+    const f = floodQ[i];
+    if ((f.t -= dt) > 0) continue;
+    floodQ.splice(i, 1);
+    flood(f.c);
+  }
 }
 
 // A city's own density at a point (as in cityDensity, but for this city alone).
@@ -355,10 +416,19 @@ function cutColour(s, ax, ay) {
   return CUT_PK[s];
 }
 
+// Flooded: the torn rim becomes surf, then water deepening toward the middle.
+const CUT_WATER = [PAL.water[5], PAL.water[5], PAL.water[4], PAL.water[3], PAL.water[2], PAL.water[1]].map(c => pk(c));
+const CUT_FOAM = pk(PAL.foam2);
+function cutPixel(s, wet, ax, ay) {
+  if (!wet) return cutColour(s, ax, ay);
+  if (s === 1) return hash01(ax, ay, 7661) < 0.5 ? CUT_FOAM : CUT_WATER[1];
+  return CUT_WATER[s];
+}
+
 // Shade the pixels of chunk (R, ax0, ay0) that cut c covers, keeping the
-// deepest per pixel in sh. With P, newly deepened pixels go into P.buf and the
-// dirty box grows.
-function shadeInto(c, R, ax0, ay0, cls, zmap, sh, P) {
+// deepest per pixel in sh (and in wt whether any cut there has flooded).
+// With P, changed pixels go into P.buf and the dirty box grows.
+function shadeInto(c, R, ax0, ay0, cls, zmap, sh, wt, P) {
   const i0 = Math.max(0, Math.floor(c.x0 * R) - ax0), i1 = Math.min(CS, Math.ceil(c.x1 * R) - ax0);
   const j0 = Math.max(0, Math.floor(c.y0 * R) - ay0), j1 = Math.min(CS, Math.ceil(c.y1 * R) - ay0);
   if (i1 <= i0 || j1 <= j0) return;
@@ -369,10 +439,11 @@ function shadeInto(c, R, ax0, ay0, cls, zmap, sh, P) {
       const o = j * CS + i, cl = cls[o];
       if (cl < 6 || cl > 10) continue;
       const s = cutShade(c, (ax0 + i + 0.5) * inv, wy, cl, zmap ? zmap[o] : 0);
-      if (s <= sh[o]) continue;
-      sh[o] = s;
+      if (!s || (s <= sh[o] && (!c.wet || wt[o]))) continue;
+      if (s > sh[o]) sh[o] = s;
+      if (c.wet) wt[o] = 1;
       if (P) {
-        P.buf[o] = cutColour(s, ax0 + i, ay);
+        P.buf[o] = cutPixel(sh[o], wt[o], ax0 + i, ay);
         if (i < P.i0) P.i0 = i; if (i > P.i1) P.i1 = i;
         if (j < P.j0) P.j0 = j; if (j > P.j1) P.j1 = j;
       }
@@ -385,10 +456,10 @@ function cutChunk(R, ax0, ay0, cls, zmap, base) {
   if (!CUTS.length) return null;
   const inv = 1 / R, list = cutsIn(ax0 * inv, ay0 * inv, (ax0 + CS) * inv, (ay0 + CS) * inv);
   if (!list.length) return null;
-  const sh = new Uint8Array(CS * CS);
-  for (const c of list) shadeInto(c, R, ax0, ay0, cls, zmap, sh, null);
-  for (let o = 0; o < sh.length; o++) if (sh[o]) base[o] = cutColour(sh[o], ax0 + (o % CS), ay0 + ((o / CS) | 0));
-  return sh;
+  const sh = new Uint8Array(CS * CS), wt = new Uint8Array(CS * CS);
+  for (const c of list) shadeInto(c, R, ax0, ay0, cls, zmap, sh, wt, null);
+  for (let o = 0; o < sh.length; o++) if (sh[o]) base[o] = cutPixel(sh[o], wt[o], ax0 + (o % CS), ay0 + ((o / CS) | 0));
+  return { sh, wt };
 }
 
 // A new cut: paint it into every cached chunk it touches (all their animation frames).
@@ -397,9 +468,9 @@ function patchCut(c) {
   for (const ch of chunks.values()) {
     const R = ch.R, ax0 = ch.kx * CS, ay0 = ch.ky * CS;
     if ((ax0 + CS) / R < c.x0 || ax0 / R > c.x1 || (ay0 + CS) / R < c.y0 || ay0 / R > c.y1) continue;
-    if (!ch.cut) ch.cut = new Uint8Array(CS * CS);
+    if (!ch.cut) { ch.cut = new Uint8Array(CS * CS); ch.wet = new Uint8Array(CS * CS); }
     const P = { buf: _pbuf, i0: CS, j0: CS, i1: -1, j1: -1 };
-    shadeInto(c, R, ax0, ay0, ch.cls, ch.zmap, ch.cut, P);
+    shadeInto(c, R, ax0, ay0, ch.cls, ch.zmap, ch.cut, ch.wet, P);
     if (P.i1 < 0) continue;
     const w = P.i1 - P.i0 + 1, h = P.j1 - P.j0 + 1, sub = new Uint32Array(w * h);
     for (let j = 0; j < h; j++) {
@@ -414,12 +485,14 @@ function patchCut(c) {
 
 // ---- massifs ----------------------------------------------------------------------------
 // Mountain land (height >= 0.5: hills, crags and snow) split into warped cells.
-const MASSIF_S = 3600, MASSIF_W = 1000, MASSIF_N = 12, MASSIF_H = 0.5;
+// The cells are warped hard and at a fine scale, so where a range is torn the
+// edge is ragged rather than a straight cell boundary.
+const MASSIF_S = 3600, MASSIF_W = 1500, MASSIF_N = 13, MASSIF_H = 0.5;
 const _massifs = new Map();
 
 function massifCellOf(x, y) {
-  const qx = x + (vnoise(x / 5200, y / 5200, 7601) - 0.5) * 2 * MASSIF_W;
-  const qy = y + (vnoise(x / 5200 + 9.1, y / 5200 - 3.7, 7602) - 0.5) * 2 * MASSIF_W;
+  const qx = x + (fbm(x / 2300, y / 2300, 7601, 2) - 0.5) * 2 * MASSIF_W;
+  const qy = y + (fbm(x / 2300 + 9.1, y / 2300 - 3.7, 7602, 2) - 0.5) * 2 * MASSIF_W;
   return [Math.floor(qx / MASSIF_S), Math.floor(qy / MASSIF_S)];
 }
 
@@ -453,8 +526,10 @@ function massifInfo(mi, mj) {
     for (let k = 0; k < pts.length; k += 2) rms += (pts[k] - cx) ** 2 + (pts[k + 1] - cy) ** 2;
     rms = Math.sqrt(rms / n);
   }
+  const probe = [];
+  for (let k = 0; k < pts.length; k += 2 * Math.max(1, Math.floor(n / 14))) probe.push([pts[k], pts[k + 1]]);
   m = {
-    kind: 'mtn', id, mi, mj, n, x: cx, y: cy, fit: Math.max(500, rms * 3), mass: Math.max(1, n) * step * step * RHO.mtn,
+    kind: 'mtn', id, mi, mj, n, x: cx, y: cy, fit: Math.max(500, rms * 3), mass: Math.max(1, n) * step * step * RHO.mtn, pts: probe,
     x0: x0 - step, y0: y0 - step, x1: x0 + S + 2 * W + step, y1: y0 + S + 2 * W + step,
   };
   if (_massifs.size > 20000) _massifs.clear();
@@ -463,12 +538,17 @@ function massifInfo(mi, mj) {
 }
 function massifAt(x, y) { const [mi, mj] = massifCellOf(x, y); return massifInfo(mi, mj); }
 
+// Whole cities and massifs can be swallowed when up to this many times the
+// island's length (so only the first stretch of its growth meets walls).
+const WHOLE_SLACK = 3.2;
+function canEatWhole(kind, fit) { return EAT_STAGE[kind] <= boat.stage && fit <= boat.lenTarget * WHOLE_SLACK && smallFade(fit) > 0; }
+
 // Walls for flyers (flySolidAt): crags of a massif nobody can eat yet, and
 // downtowns of cities not eaten whole.
 function massifWallAt(x, y) {
   const m = massifAt(x, y);
   if (GONE.has(m.id)) return false;
-  return boat.stage < EAT_STAGE.massif || m.fit > boat.lenTarget * FIT_SLACK;
+  return boat.stage < EAT_STAGE.massif || m.fit > boat.lenTarget * WHOLE_SLACK;
 }
 function cityEatenAt(x, y) {
   if (!CUTS.length) return false;
@@ -480,8 +560,8 @@ function cityEatenAt(x, y) {
 // Mass per unit area (the trench by zone; whole cities and massifs by area),
 // tuned so an island that keeps finding land fills up in about 6 minutes.
 const RHO = {
-  zone: { [Z_NONE]: 0.009, [Z_MEADOW]: 0.016, [Z_FOREST]: 0.024, [Z_FARM]: 0.02, [Z_SUB]: 0.04, [Z_MID]: 0.056, [Z_IND]: 0.048, [Z_PARK]: 0.02, [Z_PLAZA]: 0.02 },
-  city: 0.03, mtn: 0.024,
+  zone: { [Z_NONE]: 0.0055, [Z_MEADOW]: 0.0095, [Z_FOREST]: 0.0145, [Z_FARM]: 0.012, [Z_SUB]: 0.024, [Z_MID]: 0.034, [Z_IND]: 0.029, [Z_PARK]: 0.012, [Z_PLAZA]: 0.012 },
+  city: 0.018, mtn: 0.0145,
 };
 
 function isCutAt(x, y) {
@@ -495,8 +575,7 @@ function isCutAt(x, y) {
 
 // What a point of lowland is worth to the trench (0 if already eaten, not
 // lowland, or a downtown it can't swallow).
-function trenchDensity(x, y) {
-  const h = landH(x, y);
+function trenchDensity(x, y, h = landH(x, y)) {
   if (h <= 0 || h >= MASSIF_H || isCutAt(x, y)) return 0;
   const bi = Math.floor(x / CITY.SX), bj = Math.floor(y / CITY.SY), z = cellZone(bi, bj);
   if (z === Z_DOWN) return 0;
@@ -522,27 +601,32 @@ function trenchStep() {
   // there (just past the old front, moved some way along)
   for (let k = 0; k < 6; k++) {
     const t = Math.random(), a = Math.atan2(ny, nx) + (Math.random() - 0.5) * Math.PI;
-    const px = lx + Math.cos(a) * r * 1.001 + nx * d * t, py = ly + Math.sin(a) * r * 1.001 + ny * d * t, rho = trenchDensity(px, py);
+    const px = lx + Math.cos(a) * r * 1.001 + nx * d * t, py = ly + Math.sin(a) * r * 1.001 + ny * d * t, h = landH(px, py);
+    if (h > 0) land++;
+    const rho = trenchDensity(px, py, h);
     mass += rho;
-    if (rho > 0) {
-      land++;
-      if (Math.random() < 0.7) {
-        const z = cellZone(Math.floor(px / CITY.SX), Math.floor(py / CITY.SY));
-        addSuck(px, py, rpick(SUCK_COLS[z] || DUST_COLS), Math.random() < 0.3 ? 2 : 1, 0.6 + Math.random() * 0.5);
-      }
+    if (rho > 0 && Math.random() < 0.7) {
+      const z = cellZone(Math.floor(px / CITY.SX), Math.floor(py / CITY.SY));
+      addSuck(px, py, rpick(SUCK_COLS[z] || DUST_COLS), Math.random() < 0.3 ? 2 : 1, 0.6 + Math.random() * 0.5);
     }
   }
+  // out over open sea there's nothing to dig (the next cut onto land starts from here)
+  if (!land && landH(x, y) <= 0) { SW.cut = null; return; }
   mass *= (2 * r * d) / 6;
   ISLE_STATS.trench += mass;
   if (land && Math.random() < 0.25) addDust(x + nx * r * 0.6, y + ny * r * 0.6, r * 0.35);
   const c = SW.cut;
   if (c && c.bx === lx && c.by === ly && Math.abs(c.r - r) < c.r * 0.03) {
     const cl = Math.hypot(c.bx - c.ax, c.by - c.ay);
-    if (cl < 1e-6 || Math.abs((c.bx - c.ax) / cl * ny - (c.by - c.ay) / cl * nx) < 0.035) {
+    // carry the cut straight on (but not too far, so water can be seen running along it)
+    if (cl < r * 2.5 && (cl < 1e-6 || Math.abs((c.bx - c.ax) / cl * ny - (c.by - c.ay) / cl * nx) < 0.035)) {
       c.bx = x; c.by = y;
       swathBox(c);
       indexCut(c);
-      patchCut(makeSwath(lx, ly, x, y, c.r)); // only the new stretch needs painting
+      const inc = makeSwath(lx, ly, x, y, c.r);
+      inc.wet = c.wet;
+      patchCut(inc); // only the new stretch needs painting
+      if (!c.wet && !c.fq && (cutTouchesSea(inc) || touchesWet(inc))) wetten(c);
       if (mass > 0) grow(mass);
       return;
     }
@@ -574,7 +658,7 @@ function captureLand(ax, ay, bx, by, reach, dt) {
   for (const [x, y, h] of pts) {
     if (h < MASSIF_H) continue;
     const m = massifAt(x, y);
-    if (!GONE.has(m.id) && canEat('massif', m.fit)) eatMassif(m);
+    if (!GONE.has(m.id) && canEatWhole('massif', m.fit)) eatMassif(m);
   }
   if (reach > MASSIF_S * 0.4) {
     const S = MASSIF_S, W = MASSIF_W;
@@ -582,7 +666,7 @@ function captureLand(ax, ay, bx, by, reach, dt) {
       for (let mi = Math.floor((Math.min(ax, bx) - reach - W) / S); mi <= Math.floor((Math.max(ax, bx) + reach + W) / S); mi++) {
         if (GONE.has('mf' + mi + ',' + mj) || !continentNear(mi * S, mj * S, (mi + 1) * S, (mj + 1) * S)) continue;
         const m = massifInfo(mi, mj);
-        if (m.n && segDist2(m.x, m.y, ax, ay, bx, by) < reach * reach && canEat('massif', m.fit)) eatMassif(m);
+        if (m.n && segDist2(m.x, m.y, ax, ay, bx, by) < reach * reach && canEatWhole('massif', m.fit)) eatMassif(m);
       }
   }
   // whole cities
@@ -595,7 +679,7 @@ function captureLand(ax, ay, bx, by, reach, dt) {
     if (partOfMetro(c, near)) continue;
     if (segDist2(c.x, c.y, ax, ay, bx, by) > reach * reach && !pts.some(([x, y, h]) => h > 0 && cityOwnDensity(c, x, y) >= CITY_TOUCH)) continue;
     const fit = cityFit(c);
-    if (canEat('city', fit)) eatCity(c, fit, near);
+    if (canEatWhole('city', fit)) eatCity(c, fit, near);
   }
 }
 
@@ -609,7 +693,20 @@ function partOfMetro(c, list) {
 
 function cityCut(c) {
   const R = c.r + 1300;
-  return { kind: 'city', id: c.id, x: c.x, y: c.y, r: c.r, peak: c.peak, pw: c.pw, x0: c.x - R, y0: c.y - R, x1: c.x + R, y1: c.y + R };
+  const cut = { kind: 'city', id: c.id, x: c.x, y: c.y, r: c.r, peak: c.peak, pw: c.pw, x0: c.x - R, y0: c.y - R, x1: c.x + R, y1: c.y + R };
+  // probes: the middle, and the edge of the footprint along 16 rays
+  cut.probe = [[c.x, c.y]];
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+    let last = null;
+    for (let d = c.r * 0.2; d < R; d += c.r * 0.08) {
+      const x = c.x + ca * d, y = c.y + sa * d;
+      if (cityOwnDensity(cut, x, y) < CITY_FOOT) break;
+      last = [x, y];
+    }
+    if (last) cut.probe.push(last);
+  }
+  return cut;
 }
 
 function eatCity(c, fit, near) {
@@ -635,7 +732,7 @@ function eatCity(c, fit, near) {
 
 function eatMassif(m) {
   GONE.add(m.id);
-  const cut = { kind: 'mtn', id: m.id, mi: m.mi, mj: m.mj, x: m.x, y: m.y, x0: m.x0, y0: m.y0, x1: m.x1, y1: m.y1 };
+  const cut = { kind: 'mtn', id: m.id, mi: m.mi, mj: m.mj, x: m.x, y: m.y, x0: m.x0, y0: m.y0, x1: m.x1, y1: m.y1, probe: m.pts };
   const spr = cutSnapshot(cut);
   addCut(cut);
   ISLE_STATS.mtn += m.mass;
@@ -704,7 +801,7 @@ function drawIsleHitboxes(x0, y0, x1, y1) {
   for (const c of centresNear(x0, y0, x1, y1)) {
     if (GONE.has(c.id)) continue;
     const fit = cityFit(c);
-    if (smallFade(fit) > 0) hbWorldCircle(c.x, c.y, fit / 2, canEat('city', fit) ? HB.eat : HB.block);
+    if (smallFade(fit) > 0) hbWorldCircle(c.x, c.y, fit / 2, canEatWhole('city', fit) ? HB.eat : HB.block);
   }
   const S = MASSIF_S;
   for (let mj = Math.floor(y0 / S) - 1; mj <= Math.floor(y1 / S) + 1; mj++)
@@ -712,6 +809,6 @@ function drawIsleHitboxes(x0, y0, x1, y1) {
       if (!continentNear(mi * S, mj * S, (mi + 1) * S, (mj + 1) * S)) continue;
       const m = massifInfo(mi, mj);
       if (!m.n || GONE.has(m.id) || smallFade(m.fit) <= 0) continue;
-      hbWorldCircle(m.x, m.y, m.fit / 2, canEat('massif', m.fit) ? HB.eat : HB.block);
+      hbWorldCircle(m.x, m.y, m.fit / 2, canEatWhole('massif', m.fit) ? HB.eat : HB.block);
     }
 }
