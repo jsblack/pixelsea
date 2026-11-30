@@ -279,6 +279,7 @@ function spaceMove(dt) {
   boat.vx += (px * C.maxSpd - boat.vx) * k;
   boat.vy += (py * C.maxSpd - boat.vy) * k;
   if (boat.thrust) boat.a += angDiff(Math.atan2(py, px), boat.a) * (1 - Math.exp(-dt * 8));
+  if (C.space === 'orbit') holdInOrbit(); // the planetoid keeps to its orbit over the planet
   boat.x += boat.vx * dt; boat.y += boat.vy * dt;
   boat.bump = Math.max(0, boat.bump - dt);
 }

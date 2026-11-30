@@ -5,12 +5,14 @@
 // When the moon blots out the view, the floating island collapses into a
 // planetoid in orbit over the very spot it was flying above. This realm has
 // its own coordinates, in km, with the planet (globe.js) at the origin,
-// spinning so every continent comes round. The planetoid drifts in space
-// (push the way you want to go) and in front of the planet when over it:
+// spinning so every continent comes round. The planetoid stays in orbit over
+// the planet's face (free flight comes with the gas giant): you push the way
+// you want to go across it, and the planet turns beneath you:
 //   - it tears whole landmasses off the planet as it passes over them, once
 //     they fit: islets first, then small continents, then the great ones
 //     (ice caps give a little sooner); the rest is too big and stays put
-//   - ring stations circle in low orbit and asteroids drift by: snacks
+//   - ring stations circle in low orbit, over the face, and asteroids drift
+//     by: snacks
 //   - once big enough its gravity pulls the moon out of orbit and in
 //   - and finally it swallows the planet itself
 // A ring of debris round it thickens as it grows (its progress cue).
@@ -28,7 +30,7 @@ const SPACE = {
 const MOON_ORBIT = 520, MOON_KM = 36;   // its orbit's radius and its own
 const MOON_PULL = 90, PLANET_PULL = 170; // planetoid sizes (km) at which they come in
 const MOON_MASS = 3800;
-const LAND_SLACK = 1.3, ICE_SLACK = 2; // how much bigger than the planetoid a landmass / ice cap can be and still come away
+const LAND_SLACK = 1.3, ICE_SLACK = 2.5; // how much bigger than the planetoid a landmass / ice cap can be and still come away
 
 // ---- entering and leaving ---------------------------------------------------------------
 function spaceEnter(wx, wy) {
@@ -47,10 +49,24 @@ function spaceEnter(wx, wy) {
   SPACE.rocks = []; SPACE.bits = []; SPACE.flies = [];
   SPACE.stations = [];
   const R = rng(ihash(3, 4, 8900));
-  for (let i = 0; i < 12; i++) SPACE.stations.push({ r: PLANET_KM * (1.12 + R() * 0.55), a: R() * Math.PI * 2, w: (R() < 0.5 ? -1 : 1) * (0.18 + R() * 0.2), s: 3 + R() * 6, seed: (R() * 1e6) | 0 });
+  for (let i = 0; i < 12; i++) SPACE.stations.push({ r: PLANET_KM * (0.3 + R() * 0.62), a: R() * Math.PI * 2, w: (R() < 0.5 ? -1 : 1) * (0.18 + R() * 0.2), s: 3 + R() * 6, seed: (R() * 1e6) | 0 });
   SPACE.on = true;
   lastView = null;
   zoomTo(zoomFor(boat.len), true);
+}
+
+// The planetoid stays in orbit over the planet's face, eating the planet below. Moving out
+// toward the limb it slows (its outward speed falls to nothing at ORBIT_HOLD of the
+// planet's radius) and slides along the edge instead. Let go while the planet is whole.
+const ORBIT_SOFT = 0.55, ORBIT_HOLD = 0.8;
+function holdInOrbit() {
+  const p = SPACE.planet;
+  if (!p || p.state !== 0) return;
+  const dx = boat.x - p.x, dy = boat.y - p.y, d = Math.hypot(dx, dy), R0 = PLANET_KM * ORBIT_SOFT, R1 = PLANET_KM * ORBIT_HOLD;
+  if (d <= R0) return;
+  const nx = dx / d, ny = dy / d, out = boat.vx * nx + boat.vy * ny, cap = boat.cls.maxSpd * clamp((R1 - d) / (R1 - R0), 0, 1);
+  if (out > cap) { boat.vx -= (out - cap) * nx; boat.vy -= (out - cap) * ny; }
+  if (d > R1) { boat.x = p.x + nx * R1; boat.y = p.y + ny * R1; } // (knocked out by a rock)
 }
 
 // Leaving orbit: back down to the world (dev keys), or on to the star system.
@@ -216,12 +232,23 @@ function updateSpace(dt) {
   }
   // ring stations circling in low orbit
   for (const st of S.stations) { st.a += st.w * dt; st.x = p.x + Math.cos(st.a) * st.r * (p.state ? 1 - p.k : 1); st.y = p.y + Math.sin(st.a) * st.r * (p.state ? 1 - p.k : 1); }
-  // asteroids drifting through (sized to the planetoid, so there's always something to eat)
+  // asteroids (sized to the planetoid, so there's always something to eat), falling in from
+  // off screen across the planet's face, where the planetoid keeps its orbit
   const [vw, vh] = [VW / ZOOM, VH / ZOOM], diag = Math.hypot(vw, vh);
-  if (S.rocks.length < 12 && Math.random() < dt * 2) {
+  // (in a drought, when nothing on the planet fits yet, more of them, and more aimed at you)
+  if ((S.droughtT = (S.droughtT || 0) - dt) <= 0) {
+    S.droughtT = 0.5; S.drought = false;
+    if (p.state === 0) { S.drought = true; for (let i = 1; i < GLOBE.labels.length; i++) { const Lb = GLOBE.labels[i]; if (Lb && Lb.km2 > 400 && !Lb.eaten && landFits(Lb)) { S.drought = false; break; } } }
+  }
+  if (S.rocks.length < (S.drought ? 14 : 10) && Math.random() < dt * (S.drought ? 2.6 : 1.3)) {
     const a = Math.random() * Math.PI * 2, d = diag * (0.65 + Math.random() * 0.3), big = Math.random() < 0.15;
-    const r = L * (big ? 0.6 + Math.random() * 0.3 : 0.03 + Math.pow(Math.random(), 1.5) * 0.22), h = a + Math.PI + (Math.random() - 0.5) * 1.4, v = L * (0.08 + Math.random() * 0.2);
-    S.rocks.push({ x: cam.x + Math.cos(a) * d, y: cam.y + Math.sin(a) * d, vx: Math.cos(h) * v, vy: Math.sin(h) * v, r, seed: (Math.random() * 1e6) | 0 });
+    const r = L * (big ? 0.6 + Math.random() * 0.3 : 0.03 + Math.pow(Math.random(), 1.5) * 0.22), v = L * (0.12 + Math.random() * 0.2);
+    const x = cam.x + Math.cos(a) * d, y = cam.y + Math.sin(a) * d;
+    let tx, ty; // aimed near the planetoid, or anywhere over the face
+    if (Math.random() < (S.drought ? 0.6 : 0.3)) { tx = boat.x + (Math.random() - 0.5) * L * 4; ty = boat.y + (Math.random() - 0.5) * L * 4; }
+    else { const b = Math.random() * Math.PI * 2, q = Math.sqrt(Math.random()) * PLANET_KM * ORBIT_HOLD; tx = p.x + Math.cos(b) * q; ty = p.y + Math.sin(b) * q; }
+    const h = Math.atan2(ty - y, tx - x);
+    S.rocks.push({ x, y, vx: Math.cos(h) * v, vy: Math.sin(h) * v, r, seed: (Math.random() * 1e6) | 0 });
   }
   for (let i = S.rocks.length - 1; i >= 0; i--) {
     const r = S.rocks[i];
@@ -286,7 +313,7 @@ function captureSpace(dt) {
       if (d < reach + r.r * 0.8) {
         spaceFly(rockSprite(r.seed, Math.max(1, Math.round(r.r * ZOOM))).cv, r.x, r.y);
         S.rocks.splice(i, 1);
-        grow(0.18 * fit * fit);
+        grow(0.12 * fit * fit);
       }
     } else if (d < L * 0.5 + r.r) {
       const nx = (boat.x - r.x) / (d || 1), ny = (boat.y - r.y) / (d || 1), closing = boat.vx * nx + boat.vy * ny;
