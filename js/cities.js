@@ -231,10 +231,11 @@ function cellZone(bi, bj) {
 
 // What hoovered ground looks like, and how much each kind of cell is worth.
 const DIRT = SS('#a07a52');
+// (tuned so a sky ship that keeps finding land fills up in about 5-6 minutes)
 const CELL_EAT = {
-  [Z_MEADOW]: { kind: 'meadow', mass: 0.25 }, [Z_FOREST]: { kind: 'forest', mass: 0.7 }, [Z_FARM]: { kind: 'farm', mass: 0.5 },
-  [Z_SUB]: { kind: 'suburb', mass: 1.6 }, [Z_MID]: { kind: 'midtown', mass: 2.4 }, [Z_IND]: { kind: 'industry', mass: 2 },
-  [Z_PARK]: { kind: 'park', mass: 0.8 }, [Z_PLAZA]: { kind: 'park', mass: 0.8 }, [Z_DOWN]: { kind: 'downtown', mass: 6 },
+  [Z_MEADOW]: { kind: 'meadow', mass: 0.19 }, [Z_FOREST]: { kind: 'forest', mass: 0.52 }, [Z_FARM]: { kind: 'farm', mass: 0.38 },
+  [Z_SUB]: { kind: 'suburb', mass: 1.2 }, [Z_MID]: { kind: 'midtown', mass: 1.8 }, [Z_IND]: { kind: 'industry', mass: 1.5 },
+  [Z_PARK]: { kind: 'park', mass: 0.6 }, [Z_PLAZA]: { kind: 'park', mass: 0.6 }, [Z_DOWN]: { kind: 'downtown', mass: 4.5 },
 };
 const ZONE_COL = {
   [Z_MEADOW]: '#7cc15a', [Z_FOREST]: '#3f8743', [Z_FARM]: '#d9b85a', [Z_SUB]: '#e2574c', [Z_MID]: '#d8d0c4',
