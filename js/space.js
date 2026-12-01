@@ -9,8 +9,8 @@
 // the planet under you. Push the way you want to go and the planet turns that
 // way beneath you, over the poles and all (and it turns slowly on its own):
 //   - landmasses that fit tear off whole as they pass under you: islets
-//     first, then small continents, then the great ones; the ice caps come
-//     away in pieces
+//     first, then small continents, then the great ones; the ice caps are
+//     ripped up wherever you roll over them (and pieces that fit go whole)
 //   - cities, volcanoes, hurricanes and satellites go whole (surface.js)
 //   - asteroids fall in toward you: snacks
 //   - the moon goes round on a tilted orbit, in front and behind; once you're
@@ -52,7 +52,7 @@ function spaceEnter(wx, wy) {
   if (GLOBE.next < 0) globeStart(wx, wy);
   globeBuild(Infinity);
   globeLabels();
-  GLOBE.hot.fill(0); GLOBE.burn = 0;
+  GLOBE.hot.fill(0); GLOBE.cloud.fill(0); GLOBE.burn = 0;
   surfaceInit();
   const S = SPACE, [lon, lat] = globeLonLat(wx, wy);
   S.home = { x: wx, y: wy };
@@ -448,10 +448,17 @@ function captureSpace(dt) {
     for (let j = Math.max(0, Math.floor(sy - rp)); j < Math.min(VH, Math.ceil(sy + rp)); j++)
       for (let i = Math.max(0, Math.floor(sx - rp)); i < Math.min(VW, Math.ceil(sx + rp)); i++) {
         if ((i - sx) ** 2 + (j - sy) ** 2 > rp * rp) continue;
-        const t = S.tex[j * VW + i];
+        const o = j * VW + i, t = S.tex[o];
         if (t < 0) continue;
         const Lb = GLOBE.labels[GLOBE.label[t]];
-        if (Lb && !Lb.eaten && landFits(Lb)) mass += eatLabel(Lb);
+        if (Lb && !Lb.eaten && landFits(Lb)) { mass += eatLabel(Lb); continue; }
+        // ice is ripped up wherever it rolls under you, whatever your size: chunks fly up
+        // into you and dark polar sea opens behind
+        if (GLOBE.kind[t] === G_ICE) {
+          const c = S.buf[o];
+          mass += globeEatTexel(t);
+          if (Math.random() < 0.2) spaceBit((i + v.ox) / v.Z, (j + v.oy) / v.Z, rgbHex(c & 255, (c >>> 8) & 255, (c >>> 16) & 255), Math.random() < 0.4);
+        }
       }
     if (mass > 0) grow(mass);
     surfaceCapture(rp, v.P, v.Z);

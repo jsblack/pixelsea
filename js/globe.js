@@ -25,7 +25,8 @@ const GLOBE = {
   kind: null,         // G_SEA, G_LAND, G_ICE, G_SCAR (dug out by the island), G_EATEN (by the planetoid)
   land: null,         // 1 where the texel was land before anything was eaten
   city: null,         // 1 for city texels (lights on the night side)
-  hot: null,          // magma glowing through cracks (0..255), at the planet's end
+  hot: null,          // lava glowing (0..255): volcanoes' craters, and the cracks at the planet's end
+  cloud: null,        // cloud over the surface (0..255): hurricanes, volcanoes' ash
   burn: 0,            // how scorched the whole planet looks (0..1), at its end
   label: null,        // continent / ice cap id per texel (0: none)
   labels: [null],
@@ -140,7 +141,7 @@ function globeStart(x, y) {
   Object.assign(G, {
     x0: x, y0: y, next: 0, cityNext: 0, done: false, labels: [null],
     col: new Uint32Array(n), kind: new Uint8Array(n), land: new Uint8Array(n), city: new Uint8Array(n), label: new Int32Array(n),
-    hot: new Uint8Array(n), burn: 0,
+    hot: new Uint8Array(n), cloud: new Uint8Array(n), burn: 0,
   });
 }
 
@@ -268,6 +269,7 @@ function globeLeft(kind) { // texels of land / ice still uneaten
 // the left, a little behind us), so the planet turns under it.
 const G_LIGHT = pk('#d9a441'), G_LIGHT2 = pk('#fff2b0'); // city lights on the night side
 const G_SUN = (() => { const L = [-0.52, -0.46, 0.72], l = Math.hypot(...L); return L.map(x => x / l); })();
+const G_BOLT = pk('#e8f4ff'); // lightning
 const G_MAGMA = ['#5a1206', '#a8260c', '#e8501a', '#ff8a2a', '#ffc85a', '#fff0b0'].map(h => pk(h));
 
 function m3id() { return new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]); }
@@ -356,12 +358,22 @@ function drawGlobe(buf, tex, w, h, cx, cy, P, M) {
       let R2 = Math.min(255, (c & 255) * s), G2 = Math.min(255, ((c >>> 8) & 255) * s), B2 = Math.min(255, ((c >>> 16) & 255) * s);
       // scorched, at the end: dark and reddened
       if (burn > 0) { const k = burn * (0.75 + d * 0.3); R2 += (R2 * 0.55 + 40 - R2) * k; G2 += (G2 * 0.3 + 8 - G2) * k; B2 += (B2 * 0.25 + 6 - B2) * k; }
+      // cloud (hurricanes, ash), lit like the ground under it; lightning flickers in the thick of it at night
+      const cl = G.cloud[t];
+      if (cl) {
+        const k = (cl / 255) * 1.3 * (1 - burn) + d * 0.35;
+        if (k > 0.2) {
+          if (lit < 0.15 && cl > 170 && hash01(t >> 2, flick, 7610) < 0.006) { buf[o] = G_BOLT; continue; }
+          const A = k > 0.85 ? 1 : k * 0.9, cs = Math.min(1, s * 1.08);
+          R2 += (236 * cs - R2) * A; G2 += (241 * cs - G2) * A; B2 += (250 * cs - B2) * A;
+        }
+      }
       // haze toward the limb on the day side (thinner over the poles, so the ice caps show)
       if (r2 > 0.38) {
         const a = G_HAZE[((r2 - 0.38) * 412.9) | 0] * clamp(lit + 0.35, 0, 1) * (0.85 - 0.45 * by * by) * (1 - burn) + d * 0.1;
         if (a > 0.05) { const A = Math.min(1, a); R2 += (hr - R2) * A; G2 += (hg - G2) * A; B2 += (hb - B2) * A; }
       }
-      buf[o] = (255 << 24 | (B2 | 0) << 16 | (G2 | 0) << 8 | (R2 | 0)) >>> 0;
+      buf[o] = (255 << 24 | (B2 > 255 ? 255 : B2 | 0) << 16 | (G2 > 255 ? 255 : G2 | 0) << 8 | (R2 > 255 ? 255 : R2 | 0)) >>> 0;
     }
   }
 }

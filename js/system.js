@@ -357,16 +357,113 @@ function drawSun(buf, w, h, cx, cy, P, ang, s) {
   }
 }
 
+// The gas giant you've become: no calm banded world but a churning, menacing one. Its
+// bands shear past each other (each latitude turning at its own speed), torn by
+// turbulence; storms wheel in them, the biggest a baleful red eye; lightning forks in
+// the dark. Having swallowed the Sun it burns: the same churn, in fire, its storms dark
+// as sunspots, plasma arcing where the lightning was.
+const GSELF = {
+  turb: null,
+  storms: [ // latitude, longitude, size (rad), swirl, the eye?
+    { lat: 0.38, lon: 0.6, rx: 0.42, ry: 0.24, swirl: 3.2, eye: true },
+    { lat: -0.52, lon: 2.4, rx: 0.24, ry: 0.15, swirl: -3.6 },
+    { lat: -0.12, lon: 4.1, rx: 0.2, ry: 0.12, swirl: 4.2 },
+    { lat: 0.78, lon: 3.3, rx: 0.2, ry: 0.13, swirl: -3 },
+  ],
+  bolts: [],
+};
+const GS_DARK = ['#1e1426', '#3d1a30', '#6e2230', '#9c3a2a', '#c06a34', '#5a3a5e', '#2c2440', '#7a2a3a'].map(h => SS(h));
+const GS_FIRE = ['#7a1408', '#c8320e', '#ff6a1c', '#ffb040', '#ffe8a0', '#ff8a2a', '#e8501a', '#ffd36a'].map(h => SS(h));
+// band speeds by latitude: the bands shear past each other
+const gsSpin = lat => 0.32 + 0.16 * Math.sin(lat * 7.3) + 0.06 * Math.sin(lat * 17);
+
+// turbulence in (longitude, latitude), wrapping east-west
+function gsTurb() {
+  if (GSELF.turb) return GSELF.turb;
+  const W = 256, H = 128, t = new Float32Array(W * H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const a = i / W * Math.PI * 2, y = j / H * 6;
+    t[j * W + i] = fbm(Math.cos(a) * 2.2 + 9, Math.sin(a) * 2.2 + y * 1.7, 9300, 4) - 0.5;
+  }
+  return (GSELF.turb = { W, H, t });
+}
+
 function drawGiant(cx, cy, R) {
-  const star = !!SYS.light, look = star ? 'star' : 'self', [lx, ly] = lightFrom(), k = star ? 0 : (((Math.round(Math.atan2(ly - boat.y, lx - boat.x) / (Math.PI * 2) * 32) % 32) + 32) % 32);
-  const { c, W, H } = sphereBuf(look, R, k, 9030, T * 0.25);
-  const img = new ImageData(new Uint8ClampedArray(c.buffer), W, H), cv = makeCanvas(W, H);
-  cv.getContext('2d').putImageData(img, 0, 0);
+  const star = !!SYS.light, [lx0, ly0] = lightFrom(), la = Math.atan2(ly0 - boat.y, lx0 - boat.x);
+  const L = [Math.cos(la) * 0.9, Math.sin(la) * 0.9, 0.25], ll = Math.hypot(...L); // (from the side: half of it in shadow, where the lightning shows)
+  const PAL = star ? GS_FIRE : GS_DARK, TB = gsTurb(), W = 2 * R + 2, c = new Uint32Array(W * W), tt = T;
+  // lightning: forks spring up in the storms and along the dark bands, flicker and die
+  const B = GSELF.bolts;
+  if (Math.random() < (star ? 0.35 : 0.22)) {
+    const st = GSELF.storms[(Math.random() * GSELF.storms.length) | 0], near = Math.random() < 0.6;
+    B.push({ lat: near ? st.lat + (Math.random() - 0.5) * st.ry * 2 : (Math.random() - 0.5) * 2.4, lon: near ? st.lon + tt * gsSpin(st.lat) + (Math.random() - 0.5) * st.rx * 2 : Math.random() * Math.PI * 2, life: 0.12 + Math.random() * 0.22, seed: (Math.random() * 1e6) | 0 });
+  }
+  for (let i = B.length - 1; i >= 0; i--) if ((B[i].life -= 1 / 60) <= 0) B.splice(i, 1);
+  const flashes = [];
+  for (const b of B) {
+    const sl = b.lon - tt * gsSpin(b.lat); // it rides its band round: where that puts it on the disc
+    flashes.push({ x: Math.cos(b.lat) * Math.sin(sl), y: Math.sin(b.lat), z: Math.cos(b.lat) * Math.cos(sl), b });
+  }
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    const x = (i + 0.5 - W / 2) / R, y = (j + 0.5 - W / 2) / R, r2 = x * x + y * y;
+    if (r2 > 1) continue;
+    const z = Math.sqrt(1 - r2), lat = Math.asin(y), cl = Math.cos(lat);
+    let lon = Math.atan2(x, z) + tt * gsSpin(lat), lt = lat, tint = 0, eye = 0;
+    // storms: the bands are wound round them
+    for (const st of GSELF.storms) {
+      const slon = st.lon + tt * gsSpin(st.lat);
+      let dl = ((lon - slon) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
+      const du = dl * cl / st.rx, dv = (lat - st.lat) / st.ry, d = Math.hypot(du, dv);
+      if (d >= 1) continue;
+      const a = st.swirl * (1 - d) * (1 - d) + tt * 0.8 * Math.sign(st.swirl), ca = Math.cos(a), sa = Math.sin(a);
+      const ru = du * ca - dv * sa, rv = du * sa + dv * ca;
+      lon = slon + ru * st.rx / Math.max(0.2, cl); lt = st.lat + rv * st.ry;
+      tint = Math.max(tint, 1 - d);
+      if (st.eye) eye = 1 - d;
+    }
+    const ti = TB.t[(((lt / Math.PI + 0.5) * TB.H) | 0) * TB.W + ((((lon / (Math.PI * 2)) % 1 + 1) % 1 * TB.W) | 0)] || 0;
+    const band = lt * 5.5 + ti * 2.2 + 0.35 * Math.sin(lon * 2 + lt * 4);
+    let S = PAL[((Math.floor(band) % PAL.length) + PAL.length) % PAL.length];
+    const fr = band - Math.floor(band);
+    // the storms darken (or, in fire, blacken like sunspots); the great one is an eye
+    if (tint > 0) S = star ? (tint > 0.55 ? GS_DARK[0] : tint > 0.3 ? GS_DARK[2] : S) : (tint > 0.5 ? GS_DARK[2] : tint > 0.25 ? GS_DARK[1] : S);
+    if (eye > 0.72) S = star ? GS_FIRE[4] : GS_DARK[0];
+    else if (eye > 0.55) S = star ? GS_DARK[0] : GS_FIRE[2];
+    let l = star ? 0.55 + (fr - 0.5) * 0.3 + ti * 0.4 : (x * L[0] + y * L[1] + z * L[2]) / ll * 1.3 - 0.2;
+    l += (bayer(i, j) - 0.5) * 0.22 - (1 - z) * 0.25; // and darker toward the limb
+    if (eye > 0.55 && eye <= 0.72 && !star) l = Math.max(l, 0.5); // the eye's ring glows, day or night
+    let col = l > 0.85 ? S.l2 : l > 0.55 ? S.l1 : l > 0.25 ? S.base : l > 0 ? S.d1 : l > -0.3 ? S.d2 : S.d3;
+    // lightning lights up the cloud round it (it shows in the shadow; by day only the bolt does)
+    if (star || l < 0.35) for (const f of flashes) {
+      if (f.z <= 0) continue;
+      const dd = (x - f.x) ** 2 + (y - f.y) ** 2;
+      if (dd < 0.008 && bayer(i, j) < (1 - dd / 0.008) * 0.8) col = star ? pk('#fff6d0') : pk('#8f7fe0');
+    }
+    c[j * W + i] = col;
+  }
+  outlineBuf(c, W, W, pk('#0b0d18'));
   if (star) { // it shines now: a dithered halo, breathing
     const g = haloSprite(R, Math.floor(T * 4) % 4);
     ctx.drawImage(g, Math.round(cx - g.width / 2), Math.round(cy - g.height / 2));
   }
-  ctx.drawImage(cv, Math.round(cx - W / 2), Math.round(cy - H / 2));
+  ctx.drawImage(bufToCanvas(c, W, W), Math.round(cx - W / 2), Math.round(cy - W / 2));
+  // the bolts themselves: a jagged fork of light
+  for (const f of flashes) {
+    if (f.z <= 0) continue;
+    // a main stroke zigzagging one way, and a branch off it
+    const seg = Math.max(2, R * 0.075), dir = hash01(f.b.seed, 0, 9311) * Math.PI * 2;
+    ctx.fillStyle = star ? '#ffffff' : '#f4f2ff';
+    for (const [n, a0, x0, y0] of [[4 + (f.b.seed % 3), dir, cx + f.x * R, cy + f.y * R], [2, dir + 0.9, null, null]]) {
+      let px = x0 === null ? f.bx : x0, py = y0 === null ? f.by : y0;
+      if (px === undefined) continue;
+      for (let k = 0; k < n; k++) {
+        const a = a0 + (hash01(f.b.seed, k + (x0 === null ? 9 : 0), 9310) - 0.5) * 1.6, nx = px + Math.cos(a) * seg, ny = py + Math.sin(a) * seg;
+        for (let q = 0; q <= 4; q++) { const qx = px + (nx - px) * q / 4, qy = py + (ny - py) * q / 4; if ((qx - cx) ** 2 + (qy - cy) ** 2 < (R - 1) * (R - 1)) ctx.fillRect(Math.round(qx), Math.round(qy), 1, 1); }
+        px = nx; py = ny;
+        if (x0 !== null && k === 1) { f.bx = px; f.by = py; }
+      }
+    }
+  }
 }
 
 // A round glow round the ignited giant: bright pixels dithered thinner outward.
@@ -389,7 +486,7 @@ function haloSprite(R, f) {
 }
 
 // The gas giant's own rings, thickening as it grows (back half behind it, front half before).
-const GIANT_RING = ['#d9e6e2', '#a8c8c2', '#eef3f0', '#7fa8a0', '#c9d8c0'];
+const GIANT_RING = ['#8a6a7a', '#5a4a6a', '#b0848a', '#3d2a40', '#c98a6a'];
 function drawGiantRing(cx, cy, R, front) {
   const n = Math.round(20 + growthProgress() * 260), spread = 0.2 + growthProgress() * 0.9;
   for (let i = 0; i < n; i++) {

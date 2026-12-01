@@ -8,6 +8,10 @@
 // Each goes whole once it fits (up to FEAT_SLACK times the planetoid's size)
 // and leaves its mark: a city's ground and a volcano's crater are dug out.
 // Positions are on the planet (body frame, see globe.js), so they roll with it.
+// Volcanoes and hurricanes are part of the planet's own picture: a volcano is
+// painted into its map (cone, crater, lava, which glows) with an ash plume in
+// its cloud layer, and a hurricane is painted into the cloud layer as it turns
+// and drifts, so both curve, darken and haze with the planet.
 // ---------------------------------------------------------------------------
 
 const FEAT_SLACK = 1.15;
@@ -47,15 +51,17 @@ function surfaceInit() {
   for (let k = 0; k < 600 && vols.length < 40 && cand.length; k++) {
     const t = cand[(R() * cand.length) | 0], [lat, lon] = texLatLon(t), b = globeBody(lat, lon);
     if (vols.some(v => v.b[0] * b[0] + v.b[1] * b[1] + v.b[2] * b[2] > 0.996)) continue; // (about 12 km apart)
-    vols.push({ kind: 'volcano', b, t0: t, fit: 3 + Math.pow(R(), 1.6) * 13, seed: (R() * 1e6) | 0, eaten: false });
+    vols.push({ kind: 'volcano', b, lat, lon, t0: t, fit: 3 + Math.pow(R(), 1.6) * 13, seed: (R() * 1e6) | 0, eaten: false });
   }
+  for (const v of vols) paintVolcano(v);
   // hurricanes: over warm seas, drifting west and poleward
   const storms = [];
   for (let k = 0; k < 400 && storms.length < 7; k++) {
     const t = (R() * n) | 0, [lat, lon] = texLatLon(t);
     if (G.kind[t] !== G_SEA || Math.abs(lat) < 0.14 || Math.abs(lat) > 0.7) continue;
-    storms.push({ kind: 'storm', lat, lon, b: globeBody(lat, lon), fit: 16 + R() * 46, dlon: -(0.006 + R() * 0.01), dlat: Math.sign(lat) * 0.0015, hand: lat > 0 ? 1 : -1, seed: (R() * 1e6) | 0, eaten: false });
+    storms.push({ kind: 'storm', lat, lon, b: globeBody(lat, lon), fit: 16 + R() * 46, dlon: -(0.006 + R() * 0.01), dlat: Math.sign(lat) * 0.0015, hand: lat > 0 ? 1 : -1, seed: (R() * 1e6) | 0, cl: [], eaten: false });
   }
+  for (const f of storms) paintStorm(f);
   SURF.feats = feats.concat(vols, storms);
   // satellites: circles round the planet (normal n), a little above it
   SURF.sats = [];
@@ -69,13 +75,16 @@ function surfaceInit() {
   }
 }
 
-// Hurricanes drift and satellites go round.
+// Hurricanes drift (and turn: one is painted again each frame) and satellites go round.
 function surfaceUpdate(dt) {
+  const storms = [];
   for (const f of SURF.feats) {
     if (f.kind !== 'storm' || f.eaten) continue;
     f.lon += f.dlon * dt; f.lat = clamp(f.lat + f.dlat * dt, -1.1, 1.1);
     f.b = globeBody(f.lat, f.lon);
+    storms.push(f);
   }
+  if (storms.length) paintStorm(storms[FRAME % storms.length]);
   for (const s of SURF.sats) {
     s.ph += s.w * dt;
     const c = Math.cos(s.ph) * s.alt, n = Math.sin(s.ph) * s.alt;
@@ -109,11 +118,15 @@ function surfaceCapture(rp, P, Z) {
       for (const t of f.texels) mass += globeEatTexel(t);
       for (let k = 0; k < 14; k++) spaceBit(x + (Math.random() - 0.5) * f.fit, y + (Math.random() - 0.5) * f.fit, rpick(['#fff2b0', '#d9a441', '#d8d0c4', '#7f9fd0']));
     } else if (f.kind === 'volcano') {
-      spaceFly(volcanoSprite(Math.max(2, Math.round(f.fit * Z / 2)), f.seed & 3).cv, x, y);
-      mass += FEAT_K.volcano * f.fit * f.fit + crater(f.t0, f.fit * 0.5);
+      const set = new Set(f.cone), cut = frameCut(t => set.has(t));
+      if (cut) spaceFly(cut.cv, cut.x, cut.y);
+      mass += FEAT_K.volcano * f.fit * f.fit + crater(f.t0, f.fit * VOLC_BASE);
+      for (const t of f.ash) GLOBE.cloud[t] = 0; // its plume goes with it (the crater still glows)
       for (let k = 0; k < 24; k++) spaceBit(x + (Math.random() - 0.5) * f.fit, y + (Math.random() - 0.5) * f.fit, rpick(['#ff6a1c', '#ffc85a', '#5a4038', '#a8260c']));
     } else {
-      spaceFly(hurricaneSprite(Math.max(3, Math.round(f.fit * Z / 2)), 0, f.hand).cv, x, y);
+      const set = new Set(f.cl), cut = frameCut(t => set.has(t) && GLOBE.cloud[t] > 90);
+      if (cut) spaceFly(cut.cv, cut.x, cut.y);
+      for (const t of f.cl) GLOBE.cloud[t] = 0;
       mass += FEAT_K.storm * f.fit * f.fit;
       for (let k = 0; k < 20; k++) spaceBit(x + (Math.random() - 0.5) * f.fit, y + (Math.random() - 0.5) * f.fit, rpick(['#ffffff', '#dfe8f2', '#b8c8dc']));
     }
@@ -131,45 +144,86 @@ function surfaceCapture(rp, P, Z) {
 
 // Dig out a round crater (radius r km) about texel t0; returns what its land was worth.
 function crater(t0, r) {
-  const G = GLOBE, TW = G.TW, TH = G.TH, [lat0, lon0] = texLatLon(t0), b0 = globeBody(lat0, lon0), ca = Math.cos(r / PLANET_KM);
-  const dr = Math.ceil(r / GLOBE_TEXEL_KM) + 1, dc = Math.ceil(dr / Math.max(0.15, Math.cos(lat0))), r0 = (t0 / TW) | 0, c0 = t0 % TW;
+  const [lat, lon] = texLatLon(t0);
   let m = 0;
-  for (let rr = Math.max(0, r0 - dr); rr <= Math.min(TH - 1, r0 + dr); rr++) for (let k = -dc; k <= dc; k++) {
-    const t = rr * TW + ((c0 + k) % TW + TW) % TW, [lat, lon] = texLatLon(t), b = globeBody(lat, lon);
-    if (b[0] * b0[0] + b[1] * b0[1] + b[2] * b0[2] < ca) continue;
-    m += globeEatTexel(t);
-  }
+  forDisc(lat, lon, r, t => { m += globeEatTexel(t); });
   return m;
 }
 
-// ---- drawing ----------------------------------------------------------------------------------
-// Volcanoes, hurricanes and satellites over the planet's disc (centre cx, cy, radius P px).
-function drawSurface(cx, cy, P, Z) {
-  const M = SPACE.rot;
-  for (const f of SURF.feats) {
-    if (f.kind === 'city' || featGone(f)) continue;
-    const v = globeView(M, f.b);
-    if (v[2] < 0.1) continue;
-    const a = smallFade(f.fit) * clamp((v[2] - 0.1) / 0.2, 0, 1);
-    if (a <= 0) continue;
-    const R = Math.max(1, Math.round(f.fit * Z / 2 * Math.sqrt(v[2]))), x = Math.round(cx + v[0] * P), y = Math.round(cy + v[1] * P);
-    ctx.globalAlpha = a;
-    if (f.kind === 'volcano') {
-      const s = volcanoSprite(R, f.seed & 3);
-      ctx.drawImage(s.cv, x - s.R, y - s.R);
-      // the crater flickers, and smoke drifts off it
-      if (R >= 3) { ctx.fillStyle = hash01(f.seed, Math.floor(T * 6), 9110) < 0.5 ? '#ffe8a0' : '#ff8a2a'; ctx.fillRect(x, y, 1, 1); }
-      for (let k = 0; k < 4; k++) {
-        const u = (k + ((T * 0.35 + hash01(f.seed, 0, 9111)) % 1)) / 4, pr = Math.max(1, Math.round(R * (0.25 + u * 0.45)));
-        ctx.globalAlpha = a * (1 - u) * 0.75;
-        ctx.drawImage(plumeSprite(pr).cv, Math.round(x - u * R * 1.2) - pr, Math.round(y - u * R * 2.2) - pr);
-      }
-    } else {
-      const s = hurricaneSprite(R, Math.floor(T * 3 + f.seed) % 16, f.hand);
-      ctx.drawImage(s.cv, x - s.R, y - s.R);
+// Every texel within r km of (lat0, lon0): fn(t, x, y, q) with x east and y north of the
+// centre (km) and q the distance over r.
+const _colTrig = { sin: null, cos: null };
+function forDisc(lat0, lon0, r, fn) {
+  const G = GLOBE, TW = G.TW, TH = G.TH, rr = r / PLANET_KM, cosR = Math.cos(rr);
+  if (!_colTrig.sin) { _colTrig.sin = new Float64Array(TW); _colTrig.cos = new Float64Array(TW); for (let c = 0; c < TW; c++) { const lon = (c + 0.5) / TW * Math.PI * 2 - Math.PI; _colTrig.sin[c] = Math.sin(lon); _colTrig.cos[c] = Math.cos(lon); } }
+  const CS = _colTrig.sin, CC = _colTrig.cos, b0 = globeBody(lat0, lon0);
+  const E = [Math.cos(lon0), 0, -Math.sin(lon0)], N = [-Math.sin(lat0) * Math.sin(lon0), -Math.cos(lat0), -Math.sin(lat0) * Math.cos(lon0)];
+  const r0 = Math.floor((Math.PI / 2 - lat0) / Math.PI * TH), c0 = Math.floor((lon0 + Math.PI) / (Math.PI * 2) * TW);
+  const dr = Math.ceil(rr / Math.PI * TH) + 1, dc = Math.min(TW >> 1, Math.ceil(dr / Math.max(0.08, Math.cos(lat0))) + 1);
+  for (let row = Math.max(0, r0 - dr); row <= Math.min(TH - 1, r0 + dr); row++) {
+    const lat = Math.PI / 2 - (row + 0.5) / TH * Math.PI, cl = Math.cos(lat), by = -Math.sin(lat);
+    for (let k = -dc; k <= dc; k++) {
+      const c = ((c0 + k) % TW + TW) % TW, bx = cl * CS[c], bz = cl * CC[c];
+      if (bx * b0[0] + by * b0[1] + bz * b0[2] < cosR) continue;
+      const x = (bx * E[0] + by * E[1] + bz * E[2]) * PLANET_KM, y = (bx * N[0] + by * N[1] + bz * N[2]) * PLANET_KM;
+      fn(row * TW + c, x, y, Math.hypot(x, y) / r);
     }
   }
-  ctx.globalAlpha = 1;
+}
+
+// A volcano, painted into the planet: a ragged cone of ridges and gullies (shaded as if lit
+// from the north-west), a dark crater rim round glowing lava, a lava flow down one flank,
+// and an ash plume drifting off west in the cloud layer.
+const VOLC_BASE = 0.85; // the cone's radius, over the volcano's size
+const VS = { ash: SS('#5a4f48'), rock: SS('#7a6a5c'), rim: pk('#2a1a16') };
+function paintVolcano(f) {
+  const G = GLOBE, rb = f.fit * VOLC_BASE, a0 = hash01(f.seed, 1, 9130) * Math.PI * 2, wob = f.seed & 255;
+  f.cone = []; f.ash = [];
+  forDisc(f.lat, f.lon, rb, (t, x, y, q) => {
+    if (G.kind[t] !== G_LAND) return;
+    const a = Math.atan2(y, x), r = q / (0.82 + 0.18 * vnoise(a * 1.8 + 4, wob, 9120));
+    if (r > 1) return;
+    f.cone.push(t);
+    if (r < 0.17) { G.hot[t] = 230; return; }
+    if (r < 0.24) { G.col[t] = VS.rim; return; }
+    const da = Math.abs(((a - a0 - 0.35 * Math.sin(r * 7) + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI);
+    if (r < 0.92 && da < 0.17 * (1.15 - r)) { G.hot[t] = Math.round(150 - r * 90); return; } // lava running down
+    const ridge = Math.sin(a * 9 + vnoise(r * 3, a * 2, 9121 + wob) * 4), l = (-x * 0.6 + y * 0.8) / Math.max(0.05, Math.hypot(x, y)) * 0.75 + ridge * 0.3 * r + (hash01(t, 3, 9122) - 0.5) * 0.2;
+    const P2 = r < 0.5 ? VS.ash : VS.rock;
+    G.col[t] = l > 0.55 ? P2.l2 : l > 0.2 ? P2.l1 : l > -0.15 ? P2.base : l > -0.5 ? P2.d1 : P2.d2;
+  });
+  // the ash plume: a streak off to the west, widening and thinning as it goes
+  const len = rb * 3.2, wx = -0.94, wy = 0.34;
+  forDisc(f.lat, f.lon, len, (t, x, y) => {
+    const u = x * wx + y * wy, v = -x * wy + y * wx;
+    if (u < 0) return;
+    const w = rb * (0.25 + 0.55 * u / len), k = 1 - u / len;
+    if (Math.abs(v) > w) return;
+    const d = Math.round(255 * Math.sqrt(k) * (1 - Math.abs(v) / w) * (0.75 + 0.5 * vnoise(u * 0.6, v * 0.6, 9131 + wob)));
+    if (d > G.cloud[t]) { G.cloud[t] = Math.min(255, d); f.ash.push(t); }
+  });
+}
+
+// A hurricane, painted into the cloud layer: two spiral arms round a clear eye, turning
+// (one way in the north, the other in the south). Its last paint is wiped first.
+function paintStorm(f) {
+  const G = GLOBE, rad = f.fit / 2, rot = T * 0.5 * f.hand, wob = f.seed & 255;
+  for (const t of f.cl) G.cloud[t] = 0;
+  f.cl = [];
+  forDisc(f.lat, f.lon, rad, (t, x, y, r) => {
+    if (r < 0.08) return;
+    const a = fatan2(y, x * f.hand) + rot, arm = Math.sin(2 * a + Math.log(r + 0.04) * 4.4) * 0.5 + 0.5;
+    const dens = (arm * (1 - r * r) + (r < 0.3 ? 0.5 * (1 - r / 0.3) : 0)) * (0.7 + 0.6 * vnoise(x * 0.2 + wob, y * 0.2, 9140));
+    if (dens < 0.12) return;
+    const d = Math.min(255, Math.round(dens * 255));
+    if (d > G.cloud[t]) { G.cloud[t] = d; f.cl.push(t); }
+  });
+}
+
+// ---- drawing ----------------------------------------------------------------------------------
+// Satellites over the planet's disc (centre cx, cy, radius P px), hidden when behind it.
+function drawSurface(cx, cy, P, Z) {
+  const M = SPACE.rot;
   for (const s of SURF.sats) {
     if (s.eaten) continue;
     const v = globeView(M, s.b);
@@ -181,59 +235,4 @@ function drawSurface(cx, cy, P, Z) {
     ctx.drawImage(sp.cv, Math.round(cx + v[0] * P - sp.R), Math.round(cy + v[1] * P - sp.R));
   }
   ctx.globalAlpha = 1;
-}
-
-// A volcano R px across its base, seen from above: a ragged cone of ridges and gullies lit
-// from the upper left, a dark crater rim round glowing lava, and a lava flow down one
-// flank (four of them, v = 0..3, differ in outline and where the lava runs).
-function volcanoSprite(R, v) {
-  return spaceSprite('v' + R + ':' + v, () => {
-    const W = 2 * R + 2, c = new Uint32Array(W * W), S = SS('#7a6a5c'), ASH = SS('#5a4f48'), a0 = v * 1.7 + 0.6;
-    const LAVA = pk('#e8501a'), LAVA2 = pk('#a8260c'), HOT = pk('#ffc85a'), WHITE = pk('#ffe8a0'), RIM = pk('#2a1a16');
-    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-      const x = (i + 0.5 - W / 2) / R, y = (j + 0.5 - W / 2) / R, a = Math.atan2(y, x);
-      const r = Math.hypot(x, y) / (0.8 + 0.2 * vnoise(a * 1.8 + 4, v, 9120));
-      if (r > 1) continue;
-      const o = j * W + i;
-      if (r < 0.1) { c[o] = WHITE; continue; }
-      if (r < 0.17) { c[o] = HOT; continue; }
-      if (r < 0.26) { c[o] = RIM; continue; }
-      const da = Math.abs(((a - a0 - 0.35 * Math.sin(r * 7) + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI);
-      if (r < 0.9 && da < 0.16 * (1.1 - r)) { c[o] = r < 0.6 ? LAVA : LAVA2; continue; }
-      const ridge = Math.sin(a * 9 + vnoise(r * 3, a * 2, 9121 + v) * 4), l = -(x * 0.52 + y * 0.46) / Math.max(0.05, Math.hypot(x, y)) * 0.5 + ridge * 0.22 * r + (bayer(i, j) - 0.5) * 0.2;
-      const P2 = r < 0.5 ? ASH : S;
-      c[o] = l > 0.3 ? P2.l1 : l > 0 ? P2.base : l > -0.3 ? P2.d1 : P2.d2;
-    }
-    outlineBuf(c, W, W, pk('#3a2e28'));
-    return { cv: bufToCanvas(c, W, W), R: W / 2 };
-  });
-}
-
-// A puff of grey smoke, dithered thinner toward its edge.
-function plumeSprite(R) {
-  return spaceSprite('p' + R, () => {
-    const W = 2 * R + 1, c = new Uint32Array(W * W), A = pk('#c9ccd6'), B = pk('#9fa3b2');
-    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-      const r = Math.hypot(i + 0.5 - W / 2, j + 0.5 - W / 2) / R;
-      if (r < 1 && 1 - r > bayer(i, j) * 0.8) c[j * W + i] = r < 0.5 ? A : B;
-    }
-    return { cv: bufToCanvas(c, W, W), R: W / 2 };
-  });
-}
-
-// A hurricane R px across: two spiral arms of cloud round a clear eye, frame k of 16
-// of its turn (hand: 1 turns one way, -1 the other).
-function hurricaneSprite(R, k, hand) {
-  return spaceSprite('h' + R + ':' + k + ':' + hand, () => {
-    const W = 2 * R + 1, c = new Uint32Array(W * W), WH = pk('#ffffff'), L1 = pk('#dfe8f2'), L2 = pk('#b8c8dc'), rot = (k / 16) * Math.PI * 2;
-    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-      const x = (i + 0.5 - W / 2) / R * hand, y = (j + 0.5 - W / 2) / R, r = Math.hypot(x, y);
-      if (r > 1 || r < 0.09) continue;
-      const a = Math.atan2(y, x) + rot, arm = Math.sin(2 * a + Math.log(r + 0.04) * 4.4) * 0.5 + 0.5;
-      const dens = arm * (1 - r * r) + (r < 0.3 ? 0.45 * (1 - r / 0.3) : 0);
-      if (dens < 0.32 + bayer(i, j) * 0.3) continue;
-      c[j * W + i] = dens > 0.75 ? WH : dens > 0.5 ? L1 : L2;
-    }
-    return { cv: bufToCanvas(c, W, W), R: W / 2 };
-  });
 }
