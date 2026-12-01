@@ -6,21 +6,28 @@
 // Drawn straight into the low-res canvas, so its pixels are the world's
 // pixels. The logo uses a rounded stroke font rasterised at whatever size
 // fits the screen (letters are slabs, like the town's roofs and walls, and
-// cast a shadow on the water); the hint uses a 1px bitmap font.
+// cast a shadow on the water); the hint uses a 1px bitmap font. While the
+// card is up the camera frames the boat a little low, to make room for it.
 //
-//   ?title=Sea%20Change   try another name (empty hides the card)
-//   T (dev mode)          cycle through TITLE_IDEAS and bring the card back
+// Titles split into lines on '/', and a line starting with '~' is set small:
+// '~THE/BIGGEST/~OF BOATS' makes BIGGEST the biggest word.
+//
+//   ?title=~The/Biggest/~of%20Boats   try another name or layout (empty hides the card)
+//   T (dev mode)                      cycle through TITLE_IDEAS and bring the card back
 // ---------------------------------------------------------------------------
 
-const TITLE_IDEAS = ['PIXEL SEA', 'SEA CHANGE', 'SWELL', 'SMALL FRY', 'BIGGER BOAT', 'SWALLOW THE SEA', 'LEVIATHAN', 'FLOTSAM'];
+// the working title, set a few ways (the first is the default)
+const TITLE_IDEAS = ['~THE/BIGGEST/~OF BOATS', 'THE BIGGEST/OF BOATS', 'THE BIGGEST OF BOATS'];
 const TITLE_HINT = 'WASD to move';
 // fade by distance sailed, in boat lengths: [starts fading, gone]
 const TITLE_FADE = [1, 9];
 const HINT_FADE = [0.3, 3.5];
 const TITLE_COL = { top: '#fbf6e9', hi: '#ffffff', side: '#c9d3e6', sideDark: '#9eabc9', shadow: '#22184c' };
+const TITLE_SMALL = 0.5;  // a '~' line's letter height, relative to the big lines
+const TITLE_LIFT = 0.15;  // camera frames the boat this much of the screen below centre
 
 const TITLE = {
-  text: 'PIXEL SEA', on: true, idea: 0,
+  text: TITLE_IDEAS[0], on: true, idea: 0,
   travel: 0, lx: NaN, ly: NaN, t0: 0,
   cache: null,
 };
@@ -202,31 +209,62 @@ function logoMetrics(text, cap) {
   return { sw, s, gap, space, w };
 }
 
-// px kept clear between the bottom of the card and the middle of the screen (the boat)
-const TITLE_CLEAR = 38;
+// px kept clear between the bottom of the card and the boat
+const TITLE_CLEAR = 32;
 const titleDepth = cap => Math.max(2, Math.round(cap * 0.09));
 const titleGapY = cap => Math.max(6, Math.round(cap * 0.34));
-const titleBlockH = cap => cap + titleDepth(cap) + 2 + titleGapY(cap) + 11;
+const titleLineGap = cap => Math.max(1, Math.round(cap * 0.08));
+const titleLineCap = (cap, small) => (small ? Math.max(10, Math.round(cap * TITLE_SMALL)) : cap);
+const titleLineH = c => c + titleDepth(c) + 2;
+
+function titleLines(text) {
+  return text.split('/').map(l => ({ text: l.replace(/^~/, '').trim(), small: l.trim().startsWith('~') })).filter(l => l.text);
+}
+
+function titleBlockH(lines, cap) {
+  let h = titleLineGap(cap) * (lines.length - 1) + titleGapY(cap) + 11; // + the hint
+  for (const l of lines) h += titleLineH(titleLineCap(cap, l.small));
+  return h;
+}
+
+function titleVis() {
+  const dpr = window.devicePixelRatio || 1;
+  return [Math.floor((innerWidth * dpr) / SCALE), Math.floor((innerHeight * dpr) / SCALE)];
+}
+
+// Where the boat sits on screen while the card is up (px below the top).
+const titleBoatY = visH => visH / 2 + Math.round(visH * TITLE_LIFT);
 
 function titleLayout(visW, visH) {
   const key = TITLE.text + '|' + visW + '|' + visH;
   if (TITLE.cache && TITLE.cache.key === key) return TITLE.cache;
   // as big as fits: by height, by width (82% of the screen), and between the
   // top margin and the boat
-  const fits = c => logoMetrics(TITLE.text, c).w <= visW * 0.82 && titleBlockH(c) <= visH / 2 - TITLE_CLEAR - visH * 0.06;
+  const lines = titleLines(TITLE.text), room = titleBoatY(visH) - TITLE_CLEAR - visH * 0.06;
+  const fits = c => titleBlockH(lines, c) <= room &&
+    lines.every(l => logoMetrics(l.text, titleLineCap(c, l.small)).w <= visW * 0.82);
   let cap = Math.round(Math.min(52, Math.max(18, visH * 0.17)));
   while (cap > 12 && !fits(cap)) cap--;
-  const M = logoMetrics(TITLE.text, cap), D = titleDepth(cap);
-  const letters = [];
-  let x = 0;
-  for (const ch of TITLE.text) {
-    if (!LOGO_FONT[ch]) { x += M.space; continue; }
-    const g = logoGlyph(ch, M.s, M.sw, D);
-    letters.push({ x, g });
-    x += g.w + M.gap;
+  const rows = [];
+  let y = 0;
+  for (const l of lines) {
+    const c = titleLineCap(cap, l.small), M = logoMetrics(l.text, c), D = titleDepth(c);
+    const letters = [];
+    let x = 0;
+    for (const ch of l.text) {
+      if (!LOGO_FONT[ch]) { x += M.space; continue; }
+      const g = logoGlyph(ch, M.s, M.sw, D);
+      letters.push({ x, g });
+      x += g.w + M.gap;
+    }
+    rows.push({ y, w: M.w, letters });
+    y += titleLineH(c) + titleLineGap(cap);
   }
   const hint = hintSprite(TITLE_HINT);
-  TITLE.cache = { key, cap, D, w: M.w, letters, hint, shx: Math.max(2, Math.round(cap * 0.1)), shy: Math.max(4, Math.round(cap * 0.28)) };
+  TITLE.cache = {
+    key, cap, rows, hint, logoH: y - titleLineGap(cap), blockH: titleBlockH(lines, cap),
+    shx: Math.max(2, Math.round(cap * 0.1)), shy: Math.max(4, Math.round(cap * 0.28)),
+  };
   return TITLE.cache;
 }
 
@@ -243,27 +281,43 @@ function fadeBy(range, d) {
   return 1 - t * t * (3 - 2 * t);
 }
 
+// Camera framing while the card is up, in world units added to the camera's
+// target y: sit above the boat to make room for the card, and don't let the
+// look-ahead (leadY) carry a southbound boat up into it. Both ease off as the
+// logo fades.
+function titleCamShift(leadY) {
+  if (!TITLE.on) return 0;
+  const a = fadeBy(TITLE_FADE, TITLE.travel), [, visH] = titleVis();
+  return -(Math.round(visH * TITLE_LIFT) / ZOOM + Math.max(0, leadY)) * a;
+}
+
 function drawTitle() {
   if (!TITLE.on) return;
   const appear = clamp((T - TITLE.t0) / 0.8, 0, 1);
   const aLogo = fadeBy(TITLE_FADE, TITLE.travel) * appear, aHint = fadeBy(HINT_FADE, TITLE.travel) * appear;
   if (aLogo <= 0 && aHint <= 0) return;
-  const dpr = window.devicePixelRatio || 1;
-  const visW = Math.floor((innerWidth * dpr) / SCALE), visH = Math.floor((innerHeight * dpr) / SCALE);
+  const [visW, visH] = titleVis();
   const L = titleLayout(visW, visH);
-  const gapY = titleGapY(L.cap), blockH = titleBlockH(L.cap);
-  const x0 = Math.round((visW - L.w) / 2) - 1;
-  // the card ends a little above the boat, which the camera keeps mid-screen
-  const y0 = Math.max(Math.round(visH * 0.06), Math.round(visH / 2 - TITLE_CLEAR - blockH));
-  // letters bob on the swell one pixel at a time, like the buoys, a wave rolling through the word
+  // centred in the space between the top margin and the boat (on a wide
+  // screen the card fills it, so it ends just above the boat)
+  const top = Math.round(visH * 0.06), room = titleBoatY(visH) - TITLE_CLEAR - top;
+  const y0 = top + Math.max(0, Math.round((room - L.blockH) / 2));
+  // letters bob on the swell one pixel at a time, like the buoys, a wave rolling through the words
   const bob = i => (Math.sin(T * 2.1 - i * 0.75) > 0.25 ? 1 : 0);
   if (aLogo > 0) {
     ctx.globalAlpha = aLogo;
-    for (const l of L.letters) ctx.drawImage(l.g.sh, x0 + l.x + L.shx, y0 + L.shy);
-    L.letters.forEach((l, i) => ctx.drawImage(l.g.cv, x0 + l.x, y0 + bob(i)));
+    for (const r of L.rows) {
+      const x0 = Math.round((visW - r.w) / 2) - 1;
+      for (const l of r.letters) ctx.drawImage(l.g.sh, x0 + l.x + L.shx, y0 + r.y + L.shy);
+    }
+    let i = 0;
+    for (const r of L.rows) {
+      const x0 = Math.round((visW - r.w) / 2) - 1;
+      for (const l of r.letters) ctx.drawImage(l.g.cv, x0 + l.x, y0 + r.y + bob(i++));
+    }
   }
   if (aHint > 0) {
-    const hx = Math.round((visW - L.hint.W) / 2), hy = y0 + L.cap + L.D + 2 + gapY;
+    const hx = Math.round((visW - L.hint.W) / 2), hy = y0 + L.logoH + titleGapY(L.cap);
     ctx.globalAlpha = aHint;
     ctx.drawImage(L.hint.sh, hx + 1, hy + 2);
     ctx.drawImage(L.hint.cv, hx, hy);

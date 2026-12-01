@@ -1,4 +1,4 @@
-# Pixel Sea gameplan
+# The Biggest of Boats gameplan
 
 Status: draft, updated 2026-11-30. Forms 1–4 (raft to aircraft carrier) are built and live. Milestone 1 (continents with sprawling port cities and mountain ranges) is built and live. Milestone 2 is under way: the sky ship (form 5) is built.
 
@@ -175,4 +175,5 @@ Each milestone is playable and deployed before the next begins.
 | 2026-11-30 | Sky ship timing (about 5–6 minutes) confirmed by playtest; downtowns get megastructures and supertall towers; suction made more violent and extended to the sea |
 | 2026-11-30 | The view is anchored on the player's pixel (no more 1px flicker against the world, in any form); no screen shake |
 | 2026-11-30 | The sky ship eats small clouds from 30% grown; storms and supercells wait for the sky fortress |
+| 2026-12-01 | Working title: The Biggest of Boats (was Pixel Sea). It opens on a title card that fades as you sail off |
 | Open | Ending |

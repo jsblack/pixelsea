@@ -373,7 +373,9 @@ function frame(now) {
   FRAME++;
   SPRITE_BUDGET = ZOOM > 3 ? 1 : 2;
   updateBoat(dt);
-  const tx = boat.x + boat.vx * 0.55, ty = boat.y + boat.vy * 0.55 - boat.alt * 0.6; // keep a flyer and its shadow in view
+  // look ahead, keep a flyer and its shadow in view, and leave room for the title card
+  const leadY = boat.vy * 0.55;
+  const tx = boat.x + boat.vx * 0.55, ty = boat.y + leadY - boat.alt * 0.6 + titleCamShift(leadY);
   const k = 1 - Math.exp(-dt * 3.2);
   cam.x += (tx - cam.x) * k;
   cam.y += (ty - cam.y) * k;
@@ -426,7 +428,7 @@ function boot() {
   setStage(Math.max(0, st));
   zoomTo(zoomFor(boat.len), true);
   placeBoatAtStart();
-  cam.x = boat.x; cam.y = boat.y - 2 / ZOOM * 10;
+  cam.x = boat.x; cam.y = boat.y + Math.min(-20 / ZOOM, titleCamShift(0));
   requestAnimationFrame(t => { last = t; frame(t); });
 }
 boot();

@@ -1,4 +1,6 @@
-# Pixel Sea
+# The Biggest of Boats
+
+*Working title; formerly Pixel Sea.*
 
 An endless, procedurally generated pixel-art ocean dotted with island towns, with whole continents and sprawling port cities further out.
 You start on a barely-floating raft of barrels and boards and grow by absorbing things, Katamari-style. There is no UI apart from a one-pixel progress line, and a title card over the opening sea (the name, with "WASD to move" beneath it) that fades away once you get under way.
@@ -20,7 +22,7 @@ python3 -m http.server 8000
 
 Every page load rolls a new world. Add `?seed=1234` to the URL to revisit a specific one.
 
-**Title card.** The logo is drawn in the game's own pixels: a rounded stroke font, rasterised at whatever size fits the screen, with slab letters that bob on the swell and cast a shadow on the water. The hint fades over your first ~3 boat lengths and the logo by ~9, then the card is gone for the session. The name is a working title: add `?title=Sea%20Change` to the URL to try another (`?title=` with nothing after it hides the card), or press `T` in dev mode to cycle through the ideas in `TITLE_IDEAS` (`js/title.js`).
+**Title card.** The logo is drawn in the game's own pixels: a rounded stroke font, rasterised at whatever size fits the screen, with slab letters that bob on the swell and cast a shadow on the water. The hint fades over your first ~3 boat lengths and the logo by ~9, then the card is gone for the session. Titles can run over several lines (split on `/`), and a line starting with `~` is set at half size; the default, `~THE/BIGGEST/~OF BOATS`, makes BIGGEST the biggest word. While the card is up, the camera frames the boat a little below centre to make room for it, easing back as the logo fades. Add `?title=The%20Biggest/of%20Boats` to the URL to try another layout or name (`?title=` with nothing after it hides the card), or press `T` in dev mode to cycle through the layouts in `TITLE_IDEAS` (`js/title.js`).
 
 **Dev tools.** `Shift`+`D` toggles dev mode (`D` alone steers). The other dev keys only work while dev mode is on, and turning it off also hides the hitboxes.
 
