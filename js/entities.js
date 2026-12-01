@@ -52,25 +52,25 @@ const HULLS = {
     probes: [],
   },
   // the gas giant, in the star system (km): heavier, a little slower to answer
-  giant: {
-    baseLen: 60, beam: 60, speed: 1.05, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
-    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'system', alt: 0, deck: 0, push: 1.9, drag: 0.5,
+  giant: { // (quicker since playtesting: the system's big, and seen in 3D it should rush past)
+    baseLen: 60, beam: 60, speed: 2.1, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
+    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'system', alt: 0, deck: 0, push: 1.6, drag: 0.6,
     probes: [],
   },
   // the red giant you swell into: slow and heavy (system.js)
   redgiant: {
-    baseLen: 60, beam: 60, speed: 0.5, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
+    baseLen: 60, beam: 60, speed: 0.8, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
     sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'system', alt: 0, deck: 0, push: 1.2, drag: 0.5,
     probes: [],
   },
   // the black holes, in the galaxy (light-years): quick to answer, they drift when you let go (galaxy.js)
-  bh: {
-    baseLen: 60, beam: 60, speed: 1.15, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
+  bh: { // (twice as quick since playtesting: it drives itself on its jets)
+    baseLen: 60, beam: 60, speed: 2.4, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
     sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'galaxy', alt: 0, deck: 0, push: 2.2, drag: 0.55,
     probes: [],
   },
-  quasar: { // (majestic: a sweep across the galaxy takes a while)
-    baseLen: 60, beam: 60, speed: 0.4, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
+  quasar: { // (majestic, but not slow: a sweep across the galaxy)
+    baseLen: 60, beam: 60, speed: 0.7, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
     sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'galaxy', alt: 0, deck: 0, push: 1.6, drag: 0.5,
     probes: [],
   },
@@ -93,11 +93,11 @@ const HULLS = {
 const ZOOM_LADDER = [];
 for (let k = -19; k <= 100; k++) { const z = Math.pow(0.885, k); if (z <= 9.1) ZOOM_LADDER.push(z >= 0.01 ? +z.toFixed(4) : +z.toPrecision(4)); }
 function zoomFor(len) {
-  const S = STAGES[boat.stage];
-  const ideal = clamp(S.screen / len, S.minZoom || 0.1, 9.1);
+  const S = STAGES[boat.stage], mz = typeof S.minZoom === 'function' ? S.minZoom() : S.minZoom;
+  const ideal = clamp(S.screen / len, mz || 0.1, 9.1);
   let best = 1, bd = 1e9;
   for (const z of ZOOM_LADDER) { const d = Math.abs(Math.log(z / ideal)); if (d < bd) { bd = d; best = z; } }
-  return Math.max(best, S.minZoom || 0);
+  return Math.max(best, mz || 0);
 }
 
 const boat = {
@@ -118,7 +118,7 @@ function makeClass() {
     accel: maxSpd * H.accel, brake: maxSpd * H.brake, rev: maxSpd * H.rev, revMax: maxSpd * H.revMax,
     turn0: H.turn0, turn1: H.turn1, turnRef: maxSpd * 0.5,
     sternU: H.sternU * s, half: H.half * s, spray: H.spray, fly: !!H.fly,
-    alt: (H.alt ?? 0.32) * len,  // flying height (flyers only)
+    alt: (H.alt ?? (def === 'sky' ? 0.28 + 0.16 * growthProgress() : 0.32)) * len,  // flying height (flyers only; the sky ship climbs as it grows)
     deck: (H.deck ?? 4) * s,     // height of the deck / top surface above the hull's base
     space: H.space || false, drag: H.drag, grip: H.grip, push: H.push, // its realm in space ('orbit', 'system'); drag along the heading and grip across it; in space, how fast it answers a push
     smoke: H.smoke && { u: H.smoke.u * s, z: H.smoke.z * s },
@@ -271,11 +271,13 @@ function controls() {
   if (keys.KeyW || keys.ArrowUp) throttle += 1;
   if (keys.KeyS || keys.ArrowDown) throttle -= 1;
   if (!turn && !throttle && touch.active) {
-    const dx = touch.x - innerWidth / 2, dy = touch.y - innerHeight / 2;
+    // steer from the boat itself (the camera leads it): aiming just ahead of a fast boat
+    // used to land behind the middle of the screen and cut the throttle, so it lurched
+    const [dx, dy] = pointerFromPlayer();
     if (Math.hypot(dx, dy) > 12) {
       const da = angDiff(Math.atan2(dy, dx), boat.a);
       turn = clamp(da * 3, -1, 1);
-      throttle = Math.cos(da) > 0 ? 1 : 0;
+      throttle = clamp(Math.cos(da) * 2 + 0.6, 0, 1); // full ahead unless it's well behind you, easing off (never a hard cut)
     }
   }
   return { turn, throttle };
@@ -289,7 +291,7 @@ function spaceControls() {
   if (keys.KeyD || keys.ArrowRight) x += 1;
   if (keys.KeyW || keys.ArrowUp) y -= 1;
   if (keys.KeyS || keys.ArrowDown) y += 1;
-  if (!x && !y && touch.active) { x = touch.x - innerWidth / 2; y = touch.y - innerHeight / 2; if (Math.hypot(x, y) <= 12) x = y = 0; }
+  if (!x && !y && touch.active) { [x, y] = pointerFromPlayer(); if (Math.hypot(x, y) <= 12) x = y = 0; }
   const d = Math.hypot(x, y);
   return d ? [x / d, y / d] : [0, 0];
 }
@@ -298,7 +300,8 @@ function spaceControls() {
 // stop when you let go. The body turns to face the push (its dust puffs out behind).
 function spaceMove(dt) {
   if (boat.cls.space === 'orbit') { spaceRoll(dt); return; } // the planetoid rolls the planet instead (space.js)
-  if (boat.cls.space === 'web') { boat.vx = boat.vy = 0; boat.thrust = 0; return; } // the end: it doesn't move
+  if (boat.cls.space === 'system') { systemSteer(dt); return; } // the star system is seen in 3D, from behind you: steer like a ship (system3d.js)
+  if (boat.cls.space === 'web') return; // the end: it drifts about the screen (web.js)
   const C = boat.cls, [px, py] = spaceControls();
   boat.thrust = px || py ? 1 : 0;
   const k = 1 - Math.exp(-dt * (boat.thrust ? C.push : C.drag));
@@ -331,6 +334,7 @@ function updateBoat(dt) {
   const C = boat.cls;
   tryCaptures(dt);
   if (C.space) { spaceMove(dt); return; }
+  updateCues(dt);
   const { turn, throttle } = controls();
   let fx = Math.cos(boat.a), fy = Math.sin(boat.a);
   let fwd = boat.vx * fx + boat.vy * fy, lat = -boat.vx * fy + boat.vy * fx;
@@ -339,7 +343,7 @@ function updateBoat(dt) {
     const rate = C.turn0 + Math.min(1, Math.abs(fwd) / C.turnRef) * C.turn1; // rad/s, snappier when under way
     rotateBoat(boat.a + turn * rate * dt, stuck);
   }
-  if (throttle > 0) fwd += C.accel * throttle * dt;
+  if (throttle > 0) fwd = Math.max(fwd, Math.min(fwd + C.accel * dt, C.maxSpd * throttle));
   else if (throttle < 0) {
     if (fwd > C.maxSpd * 0.015) fwd = Math.max(0, fwd - C.brake * dt); // brake
     else fwd -= C.rev * dt;                                            // stopped: ease astern
@@ -580,6 +584,7 @@ const NPC_KINDS = {
   motor: { len: 12.3, beam: 5.8, spd: [8, 12], defs: ['motor0', 'motor1', 'motor2'], mass: 60 },
   canoe: { len: 4.4, beam: 0.9, spd: [1.8, 3], defs: ['canoe0', 'canoe1', 'canoe2'], mass: 10 },
   raft: { len: 2.3, beam: 2.1, spd: [0.8, 1.4], defs: ['raft'], mass: 8 },
+  kayak: { len: 4, beam: 0.7, spd: [2, 2.8], defs: ['kayak0', 'kayak1', 'kayak2', 'kayak3'], mass: 9 }, // (they come in flotillas: cues.js)
 };
 const npcs = [];
 
@@ -623,22 +628,27 @@ function updateNPCs(dt) {
     const n = npcs[i];
     if (Math.hypot(n.x - boat.x, n.y - boat.y) > diag * 2.2 + 60) npcs.splice(i, 1);
   }
+  updateFlotillas(dt);
   const mix = npcMix();
-  const small = npcs.filter(n => n.len < 6).length, big = npcs.length - small;
+  const small = npcs.filter(n => n.len < 6 && !n.flock).length, big = npcs.filter(n => n.len >= 6).length;
   if (Math.random() < dt * 1.5) {
     if (small < mix.small) spawnNPC(Math.random() < 0.6 ? 'canoe' : 'raft');
     else if (big < mix.big) spawnNPC(Math.random() < 0.6 ? 'sail' : 'motor');
   }
   for (const n of npcs) {
-    n.wander -= dt;
-    if (n.wander <= 0) { n.wander = 3 + Math.random() * 6; n.ta = n.a + (Math.random() - 0.5) * 1.8; }
+    if (n.flock) flockSteer(n, dt);
+    else {
+      n.wander -= dt;
+      if (n.wander <= 0) { n.wander = 3 + Math.random() * 6; n.ta = n.a + (Math.random() - 0.5) * 1.8; }
+    }
     const probe = Math.max(4, n.len * 2);
     const look = (ang, d) => fieldPoint(n.x + Math.cos(ang) * d, n.y + Math.sin(ang) * d);
     if (look(n.a, probe) > -0.08 || look(n.a, probe * 0.5) > -0.05) {
       const l = look(n.a - 0.7, probe * 0.9), r = look(n.a + 0.7, probe * 0.9);
       n.ta = n.a + (l < r ? -1.2 : 1.2);
     }
-    n.a += clamp(angDiff(n.ta, n.a), -0.7 * dt, 0.7 * dt);
+    const tr = n.flock ? 1.8 : 0.7;
+    n.a += clamp(angDiff(n.ta, n.a), -tr * dt, tr * dt);
     const fx = Math.cos(n.a), fy = Math.sin(n.a);
     const nx = n.x + fx * n.spd * dt, ny = n.y + fy * n.spd * dt;
     if (fieldPoint(nx + fx * n.len * 0.5, ny + fy * n.len * 0.5) < -0.02) { n.x = nx; n.y = ny; }

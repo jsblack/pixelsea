@@ -234,7 +234,7 @@ function globeLabels() {
 // The densities are set per planet (globeLabels), so that all its land, and
 // both ice caps, are worth the same whatever the world: G_WORTH.
 const G_RHO = { [G_LAND]: 0.085, [G_ICE]: 0.07 };
-const G_WORTH = { [G_LAND]: 17000, [G_ICE]: 4500 };
+const G_WORTH = { [G_LAND]: 5600, [G_ICE]: 1800 }; // (tuned so rolling most of it up, with its cities, volcanoes and storms, brings the moon down: about 6 minutes)
 const G_CITY_W = 0.6; // a city texel's worth against open land's (it's mostly roofs)
 function globeTexelKm2(t) {
   const r = (t / GLOBE.TW) | 0, lat = Math.PI / 2 - ((r + 0.5) / GLOBE.TH) * Math.PI;

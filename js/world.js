@@ -26,16 +26,19 @@ function genCell(cx, cy) {
   const ox = cx * CELL, oy = cy * CELL;
   const islands = [];
   const origin = cx === 0 && cy === 0;
-  if (origin || R() < 0.72) {
-    const r = origin ? 50 : 21 + R() * 35;
+  // along a chain: nearly every cell has an island, bigger, often joined up with lobes along
+  // the chain; out in the gaps between chains, the odd small one
+  const A = origin ? 1 : archAt(ox + CELL / 2, oy + CELL / 2);
+  if (origin || R() < 0.05 + 0.92 * A) {
+    const r = origin ? 50 : 17 + R() * 14 + A * (8 + R() * 20);
     const I = makeIsland(ox + 104 + R() * 112, oy + 104 + R() * 112, r, R, 'main', cx + ',' + cy + ',0');
     if (origin) {
       I.cx = ox + 160; I.cy = oy + 150; I.mtn = null; I.landScale = 0.46;
       setBounds(I);
-    }
+    } else if (A > 0.3) alongChain(I, R, A);
     if (origin || offshore(I)) islands.push(I);
   }
-  const nIslets = R() < 0.45 ? 0 : 1 + Math.floor(R() * 3);
+  const nIslets = R() < 0.85 - A * 0.55 ? 0 : 1 + Math.floor(R() * (1 + A * 2.5));
   for (let k = 0; k < nIslets; k++) {
     for (let tries = 0; tries < 8; tries++) {
       const r = 4 + R() * 9;
@@ -51,6 +54,48 @@ function genCell(cx, cy) {
     }
   }
   return { cx, cy, islands };
+}
+
+// ---- the archipelago's shape -----------------------------------------------------------------
+// Islands run in winding chains, along the ridges where a broad, warped noise field crosses
+// its middle, on shallow banks; between the chains, a few km of open sea. (Seen from a sky
+// ship a grid of lone round islands looked like polka dots.)
+const ARCH_S = 4600;
+let ARCH_OFF = null; // the field is shifted so that a chain runs through the home island
+function archRaw(x, y) {
+  const wx = vnoise(x / 9000 + 3.1, y / 9000 - 1.7, 4411) - 0.5, wy = vnoise(x / 9000 - 5.3, y / 9000 + 2.9, 4412) - 0.5;
+  return 1 - Math.abs(vnoise(x / ARCH_S + wx * 1.6, y / ARCH_S + wy * 1.6, 4410) - 0.5) * 2;
+}
+function archRidge(x, y) { // 1 along a chain
+  if (!ARCH_OFF) {
+    ARCH_OFF = [0, 0];
+    for (let k = 0, best = -1; k < 400; k++) {
+      const a = k * 2.39996, r = Math.sqrt(k) * 260, px = Math.cos(a) * r, py = Math.sin(a) * r, v = archRaw(px, py);
+      if (v > best) { best = v; ARCH_OFF = [px - 160, py - 150]; }
+      if (v > 0.985) break;
+    }
+  }
+  return archRaw(x + ARCH_OFF[0], y + ARCH_OFF[1]);
+}
+function archAt(x, y) {
+  const home = 1 - Math.hypot(x - 160, y - 150) / 1400; // (the home waters are always busy)
+  return Math.max(smooth01(0.8, 0.95, archRidge(x, y)), home);
+}
+// An island on a chain lies along it (the way the chain runs: across the ridge field's
+// slope), drawn out long, and the bigger ones grow a lobe or two along it, so neighbours
+// reach toward each other and join up.
+function alongChain(I, R, A) {
+  const e = 60, g1 = archRidge(I.cx + e, I.cy) - archRidge(I.cx - e, I.cy), g2 = archRidge(I.cx, I.cy + e) - archRidge(I.cx, I.cy - e), gl = Math.hypot(g1, g2) || 1;
+  const tx = -g2 / gl, ty = g1 / gl, rot = Math.atan2(ty, tx) + (R() - 0.5) * 1.1, el = 1.05 + R() * 0.6 * A;
+  I.cos = Math.cos(rot); I.sin = Math.sin(rot); I.sx = el; I.sy = 1 / el;
+  if (I.r > 22 && R() < A * 0.9) {
+    const n = 1 + (R() < 0.55 ? 1 : 0);
+    for (let k = 0; k < n; k++) {
+      const side = k % 2 ? -1 : 1, off = I.r * el * (0.9 + R() * 0.45), j = (R() - 0.5) * I.r * 0.5;
+      I.lobes.push({ x: (tx * off - ty * j) * side, y: (ty * off + tx * j) * side, s: 0.42 + R() * 0.3 });
+    }
+  }
+  setBounds(I);
 }
 
 // keep islands well clear of continents (coasts can wander by up to maxDetail)
@@ -75,6 +120,7 @@ function makeIsland(x, y, r, R, kind, id) {
     city: kind === 'main',
     seed: (R() * 4294967296) >>> 0,
     content: null,
+    lobes: [{ x: 0, y: 0, s: 1 }], // (a big island on a chain may have more: addLobes)
   };
   if (kind === 'main' && r > 33 && R() < 0.42) {
     const a = R() * Math.PI * 2, dd = r * (0.15 + R() * 0.25);
@@ -85,8 +131,8 @@ function makeIsland(x, y, r, R, kind, id) {
 }
 
 function setBounds(I) {
-  I.Rmax = I.r * 1.3 * I.sx;
-  I.Rinf = I.r * 2.8 * I.sx;
+  I.Rmax = 0; I.Rinf = 0;
+  for (const lb of I.lobes) { const o = Math.hypot(lb.x, lb.y); I.Rmax = Math.max(I.Rmax, o + I.r * 1.3 * I.sx * lb.s); I.Rinf = Math.max(I.Rinf, o + I.r * 2.8 * I.sx * lb.s); }
   const pad = 26;
   I.bx0 = Math.floor(I.cx - I.Rmax - pad);
   I.by0 = Math.floor(I.cy - I.Rmax - pad - 14);
@@ -101,14 +147,17 @@ let F_cont = false; // last fieldAt point was continent land or shelf
 let islandR = 1;
 
 function islandF(I, x, y) {
-  const dx = x - I.cx, dy = y - I.cy;
-  const u = (dx * I.cos + dy * I.sin) / I.sx;
-  const v = (-dx * I.sin + dy * I.cos) / I.sy;
-  const d = Math.sqrt(u * u + v * v);
+  // distance (relative to each lobe's size) to the nearest lobe: the island is their union
+  let d = Infinity, s = 1;
+  for (const lb of I.lobes) {
+    const dx = x - I.cx - lb.x, dy = y - I.cy - lb.y;
+    const u = (dx * I.cos + dy * I.sin) / I.sx, v = (-dx * I.sin + dy * I.cos) / I.sy, dl = Math.sqrt(u * u + v * v) / lb.s;
+    if (dl < d) { d = dl; s = lb.s; }
+  }
   if (d > I.r * 2.75) return -9;
   const n = fbm(x * I.nf, y * I.nf, I.ns, 6);
   const R = I.r * (0.72 + 0.56 * n);
-  islandR = R;
+  islandR = R * s;
   return 1 - d / R;
 }
 
@@ -132,11 +181,12 @@ function landHeight(I, f, x, y) {
 // is drawn from a much broader, smoother field instead.
 let BASE_OCT = 5;
 function baseDepth(x, y) {
-  if (BASE_OCT <= 0) return -0.79 + (fbm(x / 30000, y / 30000, 998, 2) - 0.5) * 0.42 + (vnoise(x / 6000, y / 6000, 997) - 0.5) * 0.12; // open ocean, seen from very high
+  const bank = smooth01(0.6, 0.97, archRidge(x, y)) * 0.55; // (the chains stand on shallow banks)
+  if (BASE_OCT <= 0) return Math.min(-0.25, -0.79 + (fbm(x / 30000, y / 30000, 998, 2) - 0.5) * 0.42 + (vnoise(x / 6000, y / 6000, 997) - 0.5) * 0.12 + bank * 0.5); // open ocean, seen from very high
   // domain-warped so the deep-sea basins get organic, wandering edges
   const qx = x * 0.0034 + (fbm(x * 0.006, y * 0.006, 555, 2) - 0.5) * 2.2;
   const qy = y * 0.0034 + (fbm(x * 0.006 + 40, y * 0.006, 556, 2) - 0.5) * 2.2;
-  return -1.3 + 0.9 * fbm(qx, qy, 999, BASE_OCT);
+  return Math.min(-0.22, -1.3 + 0.9 * fbm(qx, qy, 999, BASE_OCT) + bank);
 }
 
 // Chunks pass precomputed continent values: cb = contBase (or -9 for none),
@@ -512,7 +562,7 @@ function genChunk(R, kx, ky) {
 
 const T_DECK = 11; // decal over water (piers): not sailable, no surf
 const ISLAND_LOD = 0.25; // zoomed out further, islands are bare terrain (no buildings, decals or harbour life)
-const ISLAND_FIT_MAX = 160;      // the biggest island's size, for the fade-out rule
+const ISLAND_FIT_MAX = 300;      // the biggest island's size (lobes and all), for the fade-out rule
 // Zoomed out as far as the floating island sees, islands under a few pixels
 // are left out of the terrain (they would only speckle the sea), so the
 // archipelago thins out smallest first and is gone a few km into its growth.

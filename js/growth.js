@@ -31,14 +31,14 @@ const STAGES = [
   { def: 'sky', len0: 200, evolveAt: 700, screen: 48, minZoom: 0.02 },
   { def: 'isle', len0: 1200, evolveAt: Infinity, maxLen: 18000, screen: 52, minZoom: 0.002, finale: 'moon' },
   // (lengths in km from here on: the orbit realm has its own units)
-  { def: 'planetoid', len0: 25, evolveAt: Infinity, maxLen: 240, screen: 40, minZoom: 0.05, finale: 'planet' },
+  { def: 'planetoid', len0: 25, evolveAt: Infinity, maxLen: 120, screen: 40, minZoom: () => planetoidMinZoom(), finale: 'planet' },
   { def: 'giant', len0: 300, evolveAt: Infinity, maxLen: 9000, screen: 40, minZoom: 0.002, finale: 'sun' },
   // the swell and collapse, played as a stage of its own in the star system: you swell as you
   // burn, and at full size collapse in a supernova (system.js)
   { def: 'redgiant', len0: 9000, evolveAt: Infinity, maxLen: 90000, screen: 44, minZoom: 1e-9, finale: 'nova' },
   // (light-years from here on: the galaxy realm, galaxy.js)
-  { def: 'bh', len0: 5, evolveAt: 40, screen: 46, minZoom: 1e-9 },
-  { def: 'quasar', len0: 40, evolveAt: Infinity, maxLen: 60000, screen: 46, minZoom: 1e-9, finale: 'core' },
+  { def: 'bh', len0: 5, evolveAt: 40, screen: 60, minZoom: 1e-9 },
+  { def: 'quasar', len0: 40, evolveAt: Infinity, maxLen: 60000, screen: 52, minZoom: 1e-9, finale: 'core' },
   // the end: the black hole at the centre of the cosmic web (web.js), no steering
   { def: 'end', len0: 100, evolveAt: Infinity, maxLen: 1000, screen: 60, minZoom: 1e-9, finale: 'end' },
 ];
@@ -47,7 +47,7 @@ const STAGES = [
 // first stage that can eat each kind of thing
 const EAT_STAGE = {
   part: 0, fish: 0,
-  rock: 1, pier: 1, raft: 1, canoe: 1, bigfish: 1,
+  rock: 1, pier: 1, raft: 1, canoe: 1, kayak: 1, bigfish: 1,
   buoy: 2, dock: 2, moored: 2, sail: 2, motor: 2,
   island: 3, bird: 3,
   meadow: 4, forest: 4, farm: 4, suburb: 4, midtown: 4, industry: 4, park: 4, plane: 4, balloon: 4,
@@ -90,11 +90,36 @@ function setStage(i, len) {
   if (to === 'web') webEnter();
 }
 
-function grow(mass) {
+// how: undefined for a pickup (it counts toward the combo, and the combo multiplies it),
+// 'flow' for continuous eating (a trench, the hoover, a nebula drunk, the planet rolled up:
+// no combo, or it would never lapse), 'raw' for set pieces (no combo either way).
+function grow(mass, how) {
   const S = STAGES[boat.stage];
+  if (!how) { comboHit(); mass *= COMBO.mult; }
   boat.lenTarget = Math.min(S.maxLen || Infinity, Math.sqrt(boat.lenTarget * boat.lenTarget + GROW_K * mass));
   boat.flash = 0.12;
   if (boat.lenTarget >= S.evolveAt && boat.stage < STAGES.length - 1 && !S.finale) evolve();
+}
+
+// ---- the combo: eat in quick succession and each pickup is worth more ------------------------
+// Each pickup within COMBO_WIN s of the last adds to the streak (pickups in the same instant,
+// like a whole school of fish, count once per COMBO_MERGE s); the multiplier climbs 10% a step
+// to COMBO_MAX.
+const COMBO = { n: 0, t: 99, mult: 1, pop: 0, best: 0 };
+const COMBO_WIN = 1.8, COMBO_MERGE = 0.12, COMBO_STEP = 0.1, COMBO_MAX = 2;
+function comboHit() {
+  if (COMBO.t < COMBO_MERGE && COMBO.n) { COMBO.t = 0; return; }
+  COMBO.n = COMBO.t < COMBO_WIN ? COMBO.n + 1 : 1;
+  COMBO.t = 0;
+  const m = Math.min(COMBO_MAX, 1 + (COMBO.n - 1) * COMBO_STEP);
+  if (m > COMBO.mult + 1e-6) COMBO.pop = 0.5;
+  COMBO.mult = m;
+  COMBO.best = Math.max(COMBO.best, m);
+}
+function updateCombo(dt) {
+  COMBO.t += dt;
+  COMBO.pop = Math.max(0, COMBO.pop - dt);
+  if (COMBO.t > COMBO_WIN) { COMBO.n = 0; COMBO.mult = 1; }
 }
 
 function evolve() {
@@ -393,7 +418,7 @@ function captureCells(ax, ay, bx, by, reach) {
       ripCell(z, cx, cy);
     }
   }
-  if (mass > 0) grow(mass);
+  if (mass > 0) grow(mass, 'flow');
 }
 
 // ---- the carrier mows down islands ------------------------------------------------
@@ -413,10 +438,15 @@ function captureIslands(ax, ay, bx, by, reach) {
     if (boat.cls.fly) ripIsland(I);
   };
   if (boat.cls.fly) {
-    const pad = reach * 1.2 + 90;
-    for (const I of islandsNear(Math.min(ax, bx) - pad, Math.min(ay, by) - pad, Math.max(ax, bx) + pad, Math.max(ay, by) + pad)) {
-      const r = reach * 1.15 + I.Rmax * 0.6;
-      if (!GONE.has(I.id) && islandShown(I, RZ) && segDist2(I.cx, I.cy, ax, ay, bx, by) < r * r) eat(I);
+    // it flies high above its shadow: an island passing under either the ship you see or its
+    // shadow is eaten (each lobe of it tested, so a long island goes when you touch any of it)
+    const up = boat.alt * 0.85, pad = reach * 1.2 + 200 + up;
+    for (const I of islandsNear(Math.min(ax, bx) - pad, Math.min(ay, by) - pad - up, Math.max(ax, bx) + pad, Math.max(ay, by) + pad)) {
+      if (GONE.has(I.id) || !islandShown(I, RZ)) continue;
+      for (const lb of I.lobes) {
+        const lx = I.cx + lb.x, ly = I.cy + lb.y, r = reach * 1.1 + I.r * I.sx * lb.s * 0.75;
+        if (segDist2(lx, ly, ax, ay, bx, by) < r * r || segDist2(lx, ly + up, ax, ay, bx, by) < r * r) { eat(I); break; }
+      }
     }
     return;
   }
@@ -472,12 +502,41 @@ function drawAbsorbing(ox, oy, R) {
   G.globalAlpha = 1;
 }
 
-// One pixel tall along the bottom edge: how close you are to evolving.
+// One pixel tall along the bottom edge: how close you are to evolving. It runs hotter
+// with the combo (gold, orange, pink, white), and the combo's multiplier rides its tip.
+const COMBO_COLS = ['#ffd86a', '#ffb347', '#ff8a5a', '#ff6aa0', '#ffc8f0'];
 function drawGrowthBar() {
   const dpr = window.devicePixelRatio || 1;
   const visW = (innerWidth * dpr) / SCALE, row = Math.floor((innerHeight * dpr) / SCALE) - 1;
   const w = Math.round(visW * growthProgress());
-  if (w <= 0) return;
-  ctx.fillStyle = boat.flash > 0 ? '#ffffff' : '#ffd86a';
-  ctx.fillRect(0, row, w, 1);
+  const heat = clamp(Math.floor((COMBO.mult - 1) / (COMBO_MAX - 1) * (COMBO_COLS.length - 1) + 0.5), 0, COMBO_COLS.length - 1);
+  if (w > 0) {
+    ctx.fillStyle = boat.flash > 0 ? '#ffffff' : COMBO_COLS[heat];
+    ctx.fillRect(0, row, w, 1);
+    if (COMBO.mult > 1.25) { ctx.globalAlpha = 0.45; ctx.fillRect(0, row - 1, w, 1); ctx.globalAlpha = 1; } // (a hot streak: it thickens)
+  }
+  if (COMBO.n >= 2 && !PAUSE.on) {
+    const s = pixText('x' + COMBO.mult.toFixed(1), COMBO_COLS[heat]), lapse = clamp(1 - (COMBO.t - COMBO_WIN * 0.6) / (COMBO_WIN * 0.4), 0, 1);
+    const x = clamp(w - (s.W >> 1), 1, Math.floor(visW) - s.W - 1), y = row - s.H - 2 - (COMBO.pop > 0.35 ? 2 : COMBO.pop > 0 ? 1 : 0);
+    ctx.globalAlpha = lapse;
+    ctx.drawImage(s.cv, x, y);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// Little 1px-font labels (the title's hint font) in a colour, cached.
+const _pixText = new Map();
+function pixText(text, col) {
+  const key = text + col;
+  let s = _pixText.get(key);
+  if (s) return s;
+  const gl = [...text].map(c => HINT_FONT[c] || HINT_FONT[c.toUpperCase()] || HINT_FONT['?']);
+  const W = gl.reduce((a, g) => a + g.w + 1, -1) + 2, H = 11, buf = new Uint32Array(W * H), c = pk(col);
+  let x = 1;
+  for (const g of gl) { g.rows.forEach((row, y) => { for (let i = 0; i < row.length; i++) if (row[i] === '#') buf[(y + 1) * W + x + i] = c; }); x += g.w + 1; }
+  outlineBuf(buf, W, H, P_OUT);
+  s = { cv: bufToCanvas(buf, W, H), W, H };
+  if (_pixText.size > 80) _pixText.delete(_pixText.keys().next().value);
+  _pixText.set(key, s);
+  return s;
 }

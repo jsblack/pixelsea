@@ -1,6 +1,6 @@
 # The Biggest of Boats gameplan
 
-Status: draft, updated 2026-12-01. The whole loop is built (2026-12-01), from the raft to the end and back to a new world's beach: the gas giant swells and collapses into a black hole, which eats its way out through the galaxy, and the run ends with the black hole drawing in the whole cosmic web, imploding to a point of light, and the game beginning again on a beach. Milestone 1 (continents with sprawling port cities and mountain ranges) is built and live. The sky ship (form 5) is built, and so is the floating island (form 6, built as "milestone 6"), which eats whole cities and mountain ranges and first shows the curve of the planet. The sky fortress was dropped: the sky ship grows straight into the floating island. The floating continent was dropped too: the island hands over to the planetoid (form 7) in orbit, which eats the continents, ice caps and moon and finally the whole planet (taking over the ringed world's role). The gas giant (form 8) is built: it eats its way through the star system with the Sun as its teaser, and ends by swallowing the Sun, which is what ignites the star (form 9). The run's target is now 70 minutes.
+Status: draft, updated 2026-12-01. A full playtest round (2026-12-01, see the decisions log) added a pause, combos and jackpots, progress cues on every form, island chains, reworked storms, a rolled-up planet with the moon falling onto it, the star system in 3D, and black holes that drive themselves on jets. The whole loop is built (2026-12-01), from the raft to the end and back to a new world's beach: the gas giant swells and collapses into a black hole, which eats its way out through the galaxy, and the run ends with the black hole drawing in the whole cosmic web, imploding to a point of light, and the game beginning again on a beach. Milestone 1 (continents with sprawling port cities and mountain ranges) is built and live. The sky ship (form 5) is built, and so is the floating island (form 6, built as "milestone 6"), which eats whole cities and mountain ranges and first shows the curve of the planet. The sky fortress was dropped: the sky ship grows straight into the floating island. The floating continent was dropped too: the island hands over to the planetoid (form 7) in orbit, which eats the continents, ice caps and moon and finally the whole planet (taking over the ringed world's role). The gas giant (form 8) is built: it eats its way through the star system with the Sun as its teaser, and ends by swallowing the Sun, which is what ignites the star (form 9). The run's target is now 70 minutes.
 
 ## Vision
 
@@ -104,16 +104,18 @@ The one-pixel bar stays for now. Each form should eventually show progress in th
 | Form | Progress cue |
 |---|---|
 | Raft | Salvage is lashed on visibly and it sits lower; at full it creaks and splits into the tug |
-| Tug | A tow-line drags a growing heap of junk |
-| Small ship | A **load line** painted on the hull sinks under the water |
-| Carrier | The deck fills with captured planes and palm trees |
-| Sky ship | You fly higher as you grow; eaten city blocks pile into the hull |
+| Tug ✅ | A tow-line drags your old raft, heaped higher with salvage |
+| Small ship ✅ | Containers come aboard, a bay at a time, three tiers high |
+| Carrier ✅ | The deck fills with parked jets |
+| Sky ship ✅ | You fly higher as you grow; what you eat piles up on the deck |
 | Floating island ✅ | Eaten towns, cities (as glass towers) and mountains visibly rebuild on its top |
 | Planetoid ✅ | A debris ring thickens round it, and collapses into the gas giant |
 | Gas giant ✅ | Its own ring thickens and widens; once it swallows the Sun it glows |
 | Swell and collapse | You swell across the orbits as you burn |
-| Black holes | The accretion disk round you brightens and widens as you feed, and the ring where space bends round you (your reach) grows; jets fire when you feed hardest |
-| The end | The disk glows hotter and hotter as the web pours in, to the crescendo |
+| Black holes ✅ | The stellar one starts as a bare shadow; its disk grows in as you feed, brightens and heats; jets fire when you feed hardest |
+| The end ✅ | The disk glows hotter and hotter as the web pours in, to the crescendo |
+
+Beside the line, the combo's multiplier rides its tip, and the line runs hotter (gold to pink) with the streak.
 
 ## The world
 
@@ -239,3 +241,4 @@ Each milestone is playable and deployed before the next begins.
 | 2026-12-01 | The whole loop is built: the red giant and its supernova, the two black holes in a galaxy realm, the end in a web realm, and the beach a new world opens on. The game still opens moored by the pier the first time; New Game+ comes later |
 | 2026-12-01 | The ending: zoom into the point of light, white, fade to a beach with soft waves for about a minute, then a boat drifts up and a new run begins. The cosmic web is drawn in the sea's colours so the loop lands |
 | 2026-12-01 | Working title: The Biggest of Boats (was Pixel Sea). Each run opens on a title card that fades as you sail off (after the end, once the beach is done) |
+| 2026-12-01 | Playtest round, the whole run. **Everywhere:** a pause (P, Esc, a two-finger tap, or leaving the tab); a combo (pickups in quick succession worth up to twice as much, continuous eating excluded); rare jackpots, something golden in every realm worth an eighth of a stage, pointed to from the screen's edge; pointer steering aimed from the player, not the screen's middle (it made the fast sky ship lurch start-stop). **Tug:** kayak flotillas; tows a raft of salvage. **Small ship, carrier, sky ship:** containers, parked jets, a heap on deck (and it climbs). **Sky ship:** spiral storms redrawn (feathery bands, soft edges, a clear eye for hurricanes); a tornado throws up spray over the sea (it was a brown bar); islands are eaten under the ship you see as well as its shadow; a green chevron points to land when you're out at sea; the archipelago runs in chains on shallow banks (lone round islands on a grid looked like polka dots from up there). **Floating island:** a little richer, and its pull reaches further once the planet curves (3 to 5 minutes by bot, was 6). **Planetoid:** no asteroids and only three satellites; the camera keeps the planet filling the view; whatever rolls under you is eaten, leaving a dark track; at 85% the moon is dragged down onto the planet and its impact starts the break-up, which you can roll through (4 to 5.5 minutes by bot, was 2 to 2.5; from about 70% it used to leave you stuck over a small planet). **Gas giant:** seen in 3D from a chase camera, steered like a ship, worth more and quicker (2.5 to 3 minutes by bot, was 5.5 to 9). **Red giant:** a slower swell that engulfing things speeds up, and a longer collapse (about 3 minutes, was under 2). **Black holes:** the stellar one starts as only bent light and a shadow and grows an Interstellar-style disk; both drive themselves on rainbow jets, twice as quick, the view scaling out with speed; stars with spikes, eaten stars torn into streams; the quasar's slowness fixed (a sprite per nebula overran the cache every frame, and the lensing is now worked out per 2x2 block away from the hole). **The end:** quicker to start, violet, and you can move: frame dragging, rips in spacetime, galaxies to catch that bring the crescendo sooner |

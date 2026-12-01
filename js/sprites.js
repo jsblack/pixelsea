@@ -8,6 +8,10 @@
 const BOAT_DIRS = 32;
 const BOAT_DEFS = {};
 let SPRITE_BUDGET = 2; // boat headings we may rasterise this frame
+// How full each form looks (its in-world progress cue: js/cues.js sets these and drops the
+// form's cached sprites when they change): containers stacked on the small ship, jets
+// parked on the carrier's deck, the heap of eaten city on the sky ship's.
+const CUE = { ship: 3, carrier: 2, sky: 0 };
 const W_SHADOW = pk('#0c1646', 56);
 const LIGHT = (() => { const l = Math.hypot(0.45, 0.6, 0.66); return [-0.45 / l, -0.6 / l, 0.66 / l]; })();
 
@@ -355,6 +359,34 @@ function defBoat(name, d) { d.cache = new Map(); d.name = name; BOAT_DEFS[name] 
   });
 })();
 
+// ---- kayaks (a paddler in a slim decked hull, a double paddle): they go about in flotillas --
+(function () {
+  const kHW = u => { const t = Math.abs(u) / 2; return t >= 1 ? -1 : 0.34 * Math.pow(1 - t * t, 0.7); };
+  const SKIN = pk('#f0c9a0'), SHAFT = pk('#4a4458'), DECK = SS('#f4efe6');
+  [['#f0b043', '#e0473f', '#3f7fd1'], ['#e0473f', '#f0b043', '#39a68e'], ['#39a68e', '#f39ac0', '#f0b043'], ['#3f7fd1', '#f0b043', '#e0473f']].forEach(([hull, vest, helm], i) => {
+    const H = SS(hull), V = SS(vest), HM = SS(helm), BL = SS(helm);
+    defBoat('kayak' + i, {
+      rad: 2.3, zmax: 1.3, foot: (u, v) => Math.abs(v) < kHW(u),
+      layers: [
+        { z0: 0, z1: 0.22, fn: (u, v, ca, sa, top) => Math.abs(v) < kHW(u) ? (top ? H.l1 : H.d1) : 0 },
+        { z0: 0.22, z1: 0.3, fn(u, v, ca, sa, top, R) {
+          const w = kHW(u);
+          if (Math.abs(v) >= w) return 0;
+          if (Math.abs(u + 0.1) < 0.42 && Math.abs(v) < 0.24) return pk('#2a2340'); // the cockpit
+          return Math.abs(v) < Math.max(0.05, 0.5 / R) && Math.abs(u) > 0.6 ? DECK.base : H.base;
+        } },
+        { z0: 0.3, z1: 0.72, fn: (u, v, ca, sa, top) => (u + 0.1) ** 2 + v * v < 0.045 ? (top ? V.l1 : V.base) : 0 },
+        { z0: 0.72, z1: 0.92, fn: (u, v, ca, sa, top) => (u + 0.1) ** 2 + v * v < 0.022 ? (top ? HM.l1 : SKIN) : 0 },
+      ],
+      extra(set, R) { // the double paddle across the cockpit, a blade at each end
+        const st = 0.35 / R;
+        for (let v = -1.15; v <= 1.15; v += st) set(0.05 + v * 0.22, v, 0.55 + v * 0.12, SHAFT);
+        for (const e of [-1, 1]) for (let v = 0.85; v <= 1.2; v += st) for (let du = -0.09; du <= 0.09; du += st) set(0.05 + e * v * 0.22 + du, e * v, 0.55 + e * v * 0.12, e > 0 ? BL.base : BL.d1);
+      },
+    });
+  });
+})();
+
 // ---- the small ship: a little coastal freighter --------------------------------------
 (function () {
   const hw = u => {
@@ -370,11 +402,13 @@ function defBoat(name, d) { d.cache = new Map(); d.name = name; BOAT_DEFS[name] 
   const GLASS = SS('#3d5488'), FUN = SS('#f2c14e'), SOOT = pk('#2a2340'), POST = SS('#f3b833');
   const BOXC = ['#e0473f', '#3f7fd1', '#39a68e', '#f0b043', '#8b62d1', '#e2e0ea'].map(c => SS(c));
   // container grid on the foredeck: 5 bays x 3 rows, 1-2 high
+  // (they're loaded as it grows: CUE.ship of them, a bay at a time from the bridge forward,
+  // the first tier, then the second, then the third)
   const rr = rng(777), box = [];
   for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) {
-    box.push({ u0: -3.6 + i * 2.6, u1: -3.6 + i * 2.6 + 2.45, v0: -2.6 + j * 1.75, v1: -2.6 + j * 1.75 + 1.6, C: pick(rr, BOXC), C2: pick(rr, BOXC), two: rr() < 0.55 });
+    box.push({ u0: -3.6 + i * 2.6, u1: -3.6 + i * 2.6 + 2.45, v0: -2.6 + j * 1.75, v1: -2.6 + j * 1.75 + 1.6, C: pick(rr, BOXC), C2: pick(rr, BOXC), C3: pick(rr, BOXC), k: i * 3 + [1, 0, 2][j] });
   }
-  const boxAt = (u, v) => { for (const b of box) if (u >= b.u0 && u < b.u1 && v >= b.v0 && v < b.v1) return b; return null; };
+  const boxAt = (u, v, tier) => { for (const b of box) if (u >= b.u0 && u < b.u1 && v >= b.v0 && v < b.v1) return b.k + tier * 15 < CUE.ship ? b : null; return null; };
   const ribbed = (C, u, R) => (R >= 2 && Math.floor(u * R * 0.8) % 2 === 0) ? C.d1 : C.base;
   defBoat('ship', {
     rad: 13, zmax: 8,
@@ -390,13 +424,18 @@ function defBoat(name, d) { d.cache = new Map(); d.name = name; BOAT_DEFS[name] 
         return DECK.base;
       } },
       { z0: 2.5, z1: 3.7, fn(u, v, ca, sa, top, R) {
-        const b = boxAt(u, v);
+        const b = boxAt(u, v, 0);
         if (b) return top ? b.C.l1 : ribbed(b.C, u + v, R);
         return 0;
       } },
-      { z0: 3.7, z1: 4.9, fn(u, v, ca, sa, top, R) {
-        const b = boxAt(u, v);
-        if (b && b.two) return top ? b.C2.l1 : ribbed(b.C2, u + v, R);
+      { z0: 3.7, z1: 4.9, skip: () => CUE.ship <= 15, fn(u, v, ca, sa, top, R) {
+        const b = boxAt(u, v, 1);
+        if (b) return top ? b.C2.l1 : ribbed(b.C2, u + v, R);
+        return 0;
+      } },
+      { z0: 4.9, z1: 6.1, skip: () => CUE.ship <= 30, fn(u, v, ca, sa, top, R) {
+        const b = boxAt(u, v, 2);
+        if (b) return top ? b.C3.l1 : ribbed(b.C3, u + v, R);
         return 0;
       } },
       // superstructure: two decks with window bands, then the wheelhouse
@@ -442,9 +481,14 @@ function defBoat(name, d) { d.cache = new Map(); d.name = name; BOAT_DEFS[name] 
   const AX = -28, AY = -1.2, BX = 8, BY = -6.4, AL = Math.hypot(BX - AX, BY - AY), ux = (BX - AX) / AL, uy = (BY - AY) / AL;
   const inIsland = (u, v) => u > -4 && u < 6 && v > 3.4 && v < 5.5;
   const inIsland2 = (u, v) => u > -1.2 && u < 4.2 && v > 3.7 && v < 5.2;
-  const JETS = [[-23, 3.6, 0.3], [-20, 3.6, 0.3], [-17, 3.6, 0.3], [14, 3.9, 2.6], [17, 3.9, 2.6], [20, 3.6, 2.6], [-25, -3.2, 0], [12, -3, 3.1]];
+  // parking spots, filled in this order as it grows (CUE.carrier of them): along the
+  // starboard edge, the bow, then the port side, clear of the angled landing lane
+  const JETS = [[-23, 3.6, 0.3], [14, 3.9, 2.6], [-20, 3.6, 0.3], [17, 3.9, 2.6], [-25, -3.2, 0], [12, -3, 3.1], [-17, 3.6, 0.3], [20, 3.6, 2.6],
+    [23, 3.4, 2.6], [26, 2.4, 2.6], [-8, 3.9, 0.3], [9, 3.9, 2.6], [15.5, -2.6, 3.1], [19, -2.2, 3.1], [-27.5, 2.2, 0.3], [-14, 3.9, 0.3],
+    [22.5, -1.6, 3.1], [-22, -3.5, 0], [-19, -3.9, 0], [6, 4.1, 2.6], [26, -0.8, 3.1], [-11, 4.2, 0.3], [11, 1.4, 2.6], [15, 1.4, 2.6], [19, 1.2, 2.6], [23, 1.0, 2.6]];
   const jetAt = (u, v) => {
-    for (const [ju, jv, ja] of JETS) {
+    for (let k = 0; k < Math.min(CUE.carrier, JETS.length); k++) {
+      const [ju, jv, ja] = JETS[k];
       const ca = Math.cos(ja), sa = Math.sin(ja), du = u - ju, dv = v - jv;
       const a = du * ca + dv * sa, b = -du * sa + dv * ca;
       if (Math.abs(b) < 0.28 && Math.abs(a) < 1.5) return true;
@@ -454,7 +498,7 @@ function defBoat(name, d) { d.cache = new Map(); d.name = name; BOAT_DEFS[name] 
     return false;
   };
   const HULL = SS('#4c515b'), SIDE = SS('#6f7580'), DECK = SS('#575c64'), WHITE = pk('#ece8dc'), YEL = pk('#e9c95a');
-  const TRACK = pk('#3a3d44'), ISL = SS('#8b9099'), GLASS = SS('#2f3b52'), JET = SS('#9aa1ab'), MAST = SS('#5d626b');
+  const TRACK = pk('#3a3d44'), ISL = SS('#8b9099'), GLASS = SS('#2f3b52'), JET = SS('#dfe4ec'), MAST = SS('#5d626b');
   defBoat('carrier', {
     rad: 31.5, zmax: 16,
     foot: (u, v) => deckIn(u, v),
@@ -518,6 +562,16 @@ const SKY_POD_Z = 4.6, SKY_POD_R = 3.6, SKY_POD_IN = 2.7;
   const inTower2 = (u, v) => u > -15 && u < -9.5 && Math.abs(v - 0.4) < 1.8;
   const WHITE = SS('#eef1f6'), BAND = SS('#3f7fd1'), UNDER = SS('#8a96a8'), DECK = SS('#c9d3e0');
   const GOLD = pk('#f0c15a'), DUCT = SS('#2b3346'), GLASS = SS('#2f3b52'), FIN = SS('#3f7fd1'), YEL = pk('#e9c95a');
+  // the heap of eaten city on the deck, forward of the tower: blocks of roofs, trees, earth
+  // and glass, higher in the middle, growing with CUE.sky
+  const HEAP = ['#e2574c', '#ee7d47', '#4b8c4a', '#7cc15a', '#8f6a47', '#c9a77a', '#5f8fd0', '#d8d0c4'].map(c => SS(c));
+  const heapH = (u, v) => {
+    if (CUE.sky <= 0 || u < -5 || u > 27) return 0;
+    const bu = Math.floor(u * 0.9), bv = Math.floor(v * 1.1), cu = (bu + 0.5) / 0.9, cv = (bv + 0.5) / 1.1; // blocky
+    const f = 1 - ((cu - 11) / 16) ** 2 - (cv / 4.6) ** 2;
+    if (f <= 0) return 0;
+    return f * (0.6 + 6.5 * CUE.sky) * (0.7 + 0.6 * hash01(bu, bv, 97)) * Math.min(1, CUE.sky * 4);
+  };
   defBoat('sky', {
     rad: 32, zmax: 12.5, noShadow: true,
     foot: (u, v) => inHull(u, v) || podD(u, v) < SKY_POD_R,
@@ -543,6 +597,13 @@ const SKY_POD_Z = 4.6, SKY_POD_R = 3.6, SKY_POD_IN = 2.7;
         if (Math.abs(v + 1.4) < e * 0.6 && u > -4 && u < 26 && (Math.floor(u * 0.8) & 1)) return YEL; // runway centreline
         if ((Math.abs(v + 1.4 - 2.4) < e * 0.5 || Math.abs(v + 1.4 + 2.4) < e * 0.5) && u > -4 && u < 26) return WHITE.l2;
         return R >= 2 && hash01(Math.floor(u * 2), Math.floor(v * 2), 96) < 0.06 ? DECK.d1 : DECK.base;
+      } },
+      { z0: 4.4, z1: 11.4, zdep: true, skip: () => CUE.sky <= 0, rz: () => 28, fn(u, v, ca, sa, top, R, z) {
+        if (!inHull(u, v, 0.92)) return 0;
+        const h = heapH(u, v);
+        if (z - 4.4 > h || h < 0.3) return 0;
+        const S = HEAP[(hash01(Math.floor(u * 0.9), Math.floor(v * 1.1), 98) * HEAP.length) | 0];
+        return z - 4.4 > h - 0.7 / R ? S.l1 : S.d1;
       } },
       { z0: 4.4, z1: 8.6, zdep: true, fn(u, v, ca, sa, top, R, z) {
         if (!inTower(u, v)) return 0;

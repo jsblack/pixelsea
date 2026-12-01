@@ -10,6 +10,7 @@
 //            can (cyan) or can't (red) be eaten right now
 //   Shift+C  jump to the nearest port city on a continent
 //   T        title card: show the next title layout (js/title.js)
+//   J        a jackpot, now (js/jackpot.js)
 //   ]        step up, for testing evolutions and set pieces: in the first
 //            half of a form it grows it to 99% (eat a little to evolve, or
 //            watch its set piece start); in the second half it evolves into
@@ -42,6 +43,9 @@ addEventListener('keydown', e => {
     devPanel();
   } else if (e.code === 'KeyT' && !e.shiftKey) {
     cycleTitle();
+  } else if (e.code === 'KeyJ' && !e.shiftKey) {
+    JACK.it = null; const k = jackKind(); if (k) jackSpawn(k); // a jackpot, now
+    devPanel();
   } else if (e.code === 'KeyC' && e.shiftKey) {
     devJumpToCity();
     DEV.coastT = -9;
@@ -85,6 +89,7 @@ function devPanel() {
     `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]     step ] 99% / next form   [ back`,
     `coast    ${DEV.coast ? (DEV.coast.r / 1000 * 1.4).toFixed(1) + ' km ' + compass(DEV.coast.a) : 'none within 170 km'}   [Shift+C: jump to a port city]`,
   ];
+  lines.splice(5, 0, `combo    x${COMBO.mult.toFixed(1)} (${COMBO.n} in a row, best x${COMBO.best.toFixed(1)})   jackpot ${JACK.it ? JACK.it.kind + ' out there, ' + Math.max(0, JACK_LIFE - JACK.it.t).toFixed(0) + ' s left' : jackKind() ? 'in ' + Math.max(0, JACK.next).toFixed(0) + ' s' : 'none here'} (${JACK.caught} caught)   [J: one now]`);
   if (boat.cls.space === 'system') { // the star system: what is left of it
     lines.pop();
     const left = k => SYS.bodies.filter(b => b.kind === k && !b.eaten).length;
@@ -96,7 +101,7 @@ function devPanel() {
     const labs = GLOBE.labels.slice(1).filter(L => L.km2 > 400), left = k => labs.filter(L => L.kind === k && !L.eaten).length; // (not counting islets)
     const feats = k => SURF.feats.filter(f => f.kind === k && !featGone(f)).length;
     lines.push(`planet   ${left(G_LAND)} of ${labs.filter(L => L.kind === G_LAND).length} continents, ${left(G_ICE)} pieces of ice, ${feats('city')} cities, ${feats('volcano')} volcanoes, ${feats('storm')} hurricanes, ${SURF.sats.filter(s => !s.eaten).length} satellites left`);
-    lines.push(`         moon ${['in orbit', 'coming in', 'eaten'][SPACE.moon.state]} (pulled in at ${MOON_PULL} km)   planet ${['whole', 'breaking up', 'gone'][SPACE.planet.state]} (cracks open at ${CRACK_AT * 100}% grown)`);
+    lines.push(`         moon ${['in orbit', 'falling', 'down'][SPACE.moon.state]} (pulled down at ${MOON_AT * 100}% grown, or when the planet is bare)   planet ${['whole', 'breaking up', 'gone'][SPACE.planet.state]} (from the moon's impact)`);
   }
   if (boat.cls.def === 'redgiant') { // swelling, then the collapse
     const n = SYS.rg && SYS.rg.nova;
@@ -280,7 +285,7 @@ function drawHitboxes() {
   const col = ok => ok ? HB.eat : HB.block;
   // islands the carrier could swallow
   if (boat.stage >= EAT_STAGE.island) {
-    for (const I of visIslands) if (smallFade(2 * I.Rmax * 0.85) > 0) hbWorldCircle(I.cx, I.cy, I.Rmax, col(canEat('island', 2 * I.Rmax * 0.85)));
+    for (const I of visIslands) if (smallFade(2 * I.Rmax * 0.85) > 0) for (const lb of I.lobes) hbWorldCircle(I.cx + lb.x, I.cy + lb.y, I.r * I.sx * lb.s, col(canEat('island', 2 * I.Rmax * 0.85)));
   }
   // piers / docks (solid unless edible)
   for (const C of visContents) {

@@ -15,7 +15,7 @@
 // ---------------------------------------------------------------------------
 
 const FEAT_SLACK = 1.15;
-const FEAT_K = { volcano: 1.2, storm: 0.3, sat: 1.1 }; // mass per km² of size (a city is worth its land)
+const FEAT_K = { volcano: 0.4, storm: 0.1, sat: 1.1 }; // mass per km² of size (a city is worth its land)
 const SURF = { feats: [], sats: [] };
 
 function texLatLon(t) {
@@ -65,7 +65,7 @@ function surfaceInit() {
   SURF.feats = feats.concat(vols, storms);
   // satellites: circles round the planet (normal n), a little above it
   SURF.sats = [];
-  for (let k = 0; k < 14; k++) {
+  for (let k = 0; k < 3; k++) { // (just a few: the planet's the thing)
     const z = R() * 2 - 1, a = R() * Math.PI * 2, nr = [Math.sqrt(1 - z * z) * Math.cos(a), z, Math.sqrt(1 - z * z) * Math.sin(a)];
     const ref = Math.abs(nr[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
     let e1 = [nr[1] * ref[2] - nr[2] * ref[1], nr[2] * ref[0] - nr[0] * ref[2], nr[0] * ref[1] - nr[1] * ref[0]];

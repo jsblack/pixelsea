@@ -27,7 +27,7 @@ const GTEX = 512, GTEX_SPAN = 112000, GTEX_LY = GTEX_SPAN / GTEX; // the galaxy'
 const GMASK = 2048, GMASK_LY = GTEX_SPAN / GMASK;                 // what's been swept up, finer
 const STAR_CELL = 12, BIG_CELL = 160;
 const CORE_FIT = 22000;     // the core's size (bulge and its black hole), a wall until it fits
-const GAL_K = { star: 0.04, remnant: 0.03, nebula: 0.04, cluster: 0.04, pulsar: 0.08, blackhole: 0.06, globular: 0.3, complex: 0.25, dwarf: 0.3 };
+const GAL_K = { star: 0.028, remnant: 0.022, nebula: 0.03, cluster: 0.03, pulsar: 0.06, blackhole: 0.045, globular: 0.3, complex: 0.25, dwarf: 0.3 }; // (the stellar ones trimmed when it got quicker on its jets)
 const GAL = {
   on: false, t: 0, view: null, img: null, buf: null, stars: null, starKey: '',
   tex: null, mask: null, texK: 0,
@@ -37,7 +37,7 @@ const GAL = {
   falling: [], bits: [], ripples: [], sparks: [], flies: [],
   remnant: [], dance: null, merge: null, core: null, cool: new Map(),
   big: [],                  // the galactic-scale things: complexes, globulars, dwarf galaxies
-  flash: 0, zoomK: 1, feed: 0, camX: 0, camY: 0, swept: 0,
+  flash: 0, zoomK: 1, feed: 0, camX: 0, camY: 0, swept: 0, kick: 0, jetA: 0,
 };
 
 // ---- the galaxy's picture ------------------------------------------------------------------
@@ -181,6 +181,10 @@ function galaxyFrame(dt) {
 function updateGalaxy(dt) {
   const L = boat.cls.len;
   GAL.t += dt;
+  // surging along on your jets: the view scales out with your speed, the jets swing round after you
+  const spd = Math.hypot(boat.vx, boat.vy) / Math.max(1e-9, boat.cls.maxSpd);
+  GAL.kick += (clamp(spd, 0, 1) * (boat.thrust ? 1 : 0.6) - GAL.kick) * (1 - Math.exp(-dt * 2.2));
+  if (spd > 0.05) GAL.jetA = Math.atan2(boat.vy, boat.vx);
   GAL.flash = Math.max(0, GAL.flash - dt * 0.9);
   GAL.feed = Math.max(0, GAL.feed - dt * 0.6);
   for (const b of GAL.big) if (b.kind === 'dwarf') { b.a += b.w * dt; b.x = Math.cos(b.a) * b.r; b.y = Math.sin(b.a) * b.r; }
@@ -269,7 +273,7 @@ function captureGalaxy(dt) {
       if (!near(o.x, o.y, o.fit * 0.4)) continue;
       const left = GAL.drain.has(o.id) ? GAL.drain.get(o.id) : 1, rate = Math.min(left, dt * clamp(L / o.fit, 0.15, 2) * 0.45);
       GAL.drain.set(o.id, left - rate);
-      grow(GAL_K.nebula * o.fit * o.fit * rate); GAL.feed = Math.min(1.5, GAL.feed + dt * 0.8);
+      grow(GAL_K.nebula * o.fit * o.fit * rate, 'flow'); GAL.feed = Math.min(1.5, GAL.feed + dt * 0.8);
       for (let i = 0; i < 3; i++) { const a = Math.random() * 6.3, r = Math.random() * o.fit * 0.5 * left; galBit(o.x + Math.cos(a) * r, o.y + Math.sin(a) * r, NEB_PALS[o.pal][(Math.random() * 3) | 0]); }
       if (left - rate <= 0.02) GAL.gone.add(o.id);
       continue;
@@ -308,7 +312,7 @@ function captureGalaxy(dt) {
       mass += dd * GAL.texK;
       if (Math.random() < 0.05) galBit(x, y, dd > 0.9 ? '#ffe6b0' : '#cfe0ff');
     }
-    if (mass > 0) { grow(mass); GAL.feed = Math.min(1.5, GAL.feed + dt * 1.2); }
+    if (mass > 0) { grow(mass, 'flow'); GAL.feed = Math.min(1.5, GAL.feed + dt * 1.2); }
     // the core holds you off until you're big enough to take it
     if (!galFits(CORE_FIT)) push(0, 0, L * 0.3 + 3000); // (close enough to sweep the bulge's edge)
   }
@@ -343,51 +347,65 @@ function galCoreStep(dt) {
 
 // ---- drawing --------------------------------------------------------------------------------
 const NEB_PALS = [['#5a1a4a', '#c8467a', '#ff9ac0'], ['#123a4a', '#2f8fa0', '#9fe8f0'], ['#2a1a5a', '#6a4ac8', '#c0a8ff']];
-const DISK_PALS = [ // the accretion disk, inner to outer, as it heats up
+const DISK_PALS = [ // the accretion disk, inner to outer, as it heats up (and, at the very end, violet)
   ['#fff0c0', '#ffc060', '#f08030', '#c04018', '#7a1a0a', '#3a0a06'],
   ['#fff8e0', '#ffd890', '#ffa040', '#e86020', '#a02810', '#4a0e08'],
   ['#ffffff', '#fff0c0', '#ffc870', '#ff8a3a', '#d04a1a', '#6a1a0a'],
   ['#ffffff', '#e8f4ff', '#fff0c0', '#ffc060', '#ff7a30', '#a02810'],
+  ['#ffffff', '#f4e4ff', '#e0b0ff', '#b070f0', '#7a38d0', '#3a1478'],
 ].map(p => p.map(h => pk(h)));
-const BH_BLACK = pk('#000000'), BH_RING = pk('#fff4dc');
+const DISK_VIOLET = 4;
+const BH_BLACK = pk('#000000'), BH_RING = pk('#fff4dc'), BH_RING_V = pk('#f4e4ff');
 
-// A black hole with its accretion disk, R px to the disk's rim: the shadow, a thin ring of
-// light bent all the way round it, the disk tilted toward us (its near half in front, its
-// far half behind and lensed up over the top as an arch), turning (frame f of 8), brighter
-// on the side turning toward us. heat 0..3 picks how hot the disk glows.
-function bhSprite(R, f, heat) {
-  return spaceSprite('bh' + R + ':' + f + ':' + heat, () => {
-    const W = 2 * R + 3, c = new Uint32Array(W * W), C = W / 2, rh = Math.max(1, R * 0.3), rin = rh * 1.45, t = 0.3, ph = f / 8 * Math.PI * 2;
-    const A = Math.max(1, (R - rin) * 0.28), pal = DISK_PALS[heat], N = pal.length;
-    const disk = (x, y, q) => {
-      const a = Math.atan2(y / t, x) - ph * (1.6 - q), band = Math.sin(a * 3 + q * 9) * 0.5 + vnoise(a * 2 + 3, q * 6, 9600) * 0.6 - 0.3;
-      const b = (1 - q) * 0.95 * (1 + 0.45 * (-x / R)) + band * 0.22 + (bayer(Math.round(x + 64), Math.round(y + 64)) - 0.5) * 0.25;
+// A black hole, R px to its disk's rim, the way Interstellar drew one: the shadow, ringed by
+// a thin bright photon ring, and the accretion disk seen almost edge-on: its near side a thin
+// band across the shadow, its far side bent by the hole up over the top in a thick arc (and
+// under the bottom in a thin one). The side turning toward us is brighter; streaks in the
+// gas wind round (frame f of 8, the inner gas faster). disk 0..1 grows it in: at 0 there's
+// no disk at all, only the shadow and the bent light (the stellar black hole starts so).
+function bhSprite(R, f, heat, disk = 1) {
+  const dq = Math.round(clamp(disk, 0, 1) * 8);
+  return spaceSprite('bh' + R + ':' + f + ':' + heat + ':' + dq, () => {
+    const D = dq / 8, W = 2 * R + 3, c = new Uint32Array(W * W), C = W / 2;
+    const rh = Math.max(1.5, R * 0.3), ring = rh * 1.08 + 0.6, t = 0.12, ph = f / 8 * Math.PI * 2;
+    const rin = rh * 1.5, rout = rin + (R - rin) * (0.25 + 0.75 * D), arcA = (rout - rin) * 0.55;
+    const pal = DISK_PALS[heat], N = pal.length, ringC = heat === DISK_VIOLET ? BH_RING_V : BH_RING;
+    const gas = (x, q, a, dim) => {
+      const streak = vnoise(a * 4 + ph * (2.2 - q * 1.4), q * 16, 9600) - 0.5;
+      const b = (Math.pow(1 - q, 0.7) * 0.95 * (1 + 0.55 * (-x / R)) + streak * 0.45) * (0.45 + 0.55 * D) * dim + (bayer(Math.round(x + 64), Math.round(a * 40)) - 0.5) * 0.2;
       return pal[clamp(N - 1 - Math.floor(b * N), 0, N - 1)];
     };
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-      const x = i + 0.5 - C, y = j + 0.5 - C, rr = Math.hypot(x, y), ud = Math.hypot(x, y / t), inDisk = ud >= rin && ud <= R, q = (ud - rin) / (R - rin);
+      const x = i + 0.5 - C, y = j + 0.5 - C, r = Math.hypot(x, y), ud = Math.hypot(x, y / t), a = Math.atan2(y / t, x);
+      const inDisk = D > 0 && ud >= rin && ud <= rout, q = (ud - rin) / (rout - rin);
       let col = 0;
-      if (inDisk && y >= 0) col = disk(x, y, q);                                       // the near half
-      else if (rr < rh) col = BH_BLACK;                                               // the shadow
-      else if (rr < rh * 1.12 + 0.5) col = BH_RING;                                   // light bent round it
-      else if (rr < rh * 1.12 + A && (y < 0 || rr < rh * 1.12 + A * 0.4)) col = disk(x * 1.6, -Math.abs(y) * t, clamp((rr - rh * 1.12) / A, 0, 1) * 0.6); // the far side, lensed over the top
-      else if (inDisk) col = disk(x, y, q);                                            // the far half
+      if (inDisk && y >= 0) col = gas(x, q, a, 1);                       // the near side, across the shadow
+      else if (r < rh) col = BH_BLACK;                                   // the shadow
+      else if (r < ring) col = ringC;                                    // the photon ring
+      else if (D > 0) {
+        const rr = r - ring, up = -y / r, thick = up > 0 ? arcA * (0.25 + 0.75 * up) : arcA * 0.3 * -up;
+        if (rr < thick) col = gas(x, rr / Math.max(1, thick) * 0.9, Math.atan2(y, x) * 2, 0.9); // the far side, bent over the top (and under)
+        else if (inDisk) col = gas(x, q, a, 0.8);                        // the far side, beside the shadow
+      }
       if (col) c[j * W + i] = col;
     }
     return { cv: bufToCanvas(c, W, W), R: W / 2 };
   });
 }
 
-// A star, R px: a glowing ball, darker to its limb, in a little dithered corona.
-function starSprite(R, col) {
-  return spaceSprite('st' + R + col, () => {
-    const E = 1.5, W = Math.ceil(R * E) * 2 + 1, c = new Uint32Array(W * W), S = SS(col);
+// A star, R px: a glowing ball, white-hot in the middle, in a little dithered corona, with
+// diffraction spikes (longer on the bigger ones) that twinkle (frame tw of 2).
+function starSprite(R, col, tw = 0) {
+  return spaceSprite('st' + R + col + tw, () => {
+    const E = 1.6, sp = Math.round(R * (2.2 + tw * 0.5) + 2), W = Math.max(Math.ceil(R * E), sp) * 2 + 1, c = new Uint32Array(W * W), S = SS(col), WH = pk('#ffffff');
+    const C = (W - 1) / 2;
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-      const r = Math.hypot(i + 0.5 - W / 2, j + 0.5 - W / 2) / R;
-      if (r > E) continue;
-      if (r > 1) { if (Math.pow(1 - (r - 1) / (E - 1), 2) * 0.7 > bayer(i, j)) c[j * W + i] = S.base; continue; }
-      const l = Math.sqrt(1 - r * r) + (bayer(i, j) - 0.5) * 0.25;
-      c[j * W + i] = l > 0.75 ? S.l2 : l > 0.45 ? S.l1 : l > 0.2 ? S.base : S.d1;
+      const dx = i - C, dy = j - C, r = Math.hypot(dx, dy) / R, o = j * W + i;
+      if (r <= 1) { const l = Math.sqrt(1 - r * r) + (bayer(i, j) - 0.5) * 0.25; c[o] = l > 0.82 ? WH : l > 0.6 ? S.l2 : l > 0.35 ? S.l1 : S.base; continue; }
+      if (r < E && Math.pow(1 - (r - 1) / (E - 1), 2) * 0.65 > bayer(i, j)) { c[o] = S.base; continue; }
+      // the spikes: a cross, thinning out
+      const ax = Math.abs(dx), ay = Math.abs(dy);
+      if ((ax < 0.6 && ay < sp) || (ay < 0.6 && ax < sp)) { const q = Math.max(ax, ay) / sp; if (1 - q > bayer(i, j) * 0.9) c[o] = q < 0.4 ? WH : S.l1; }
     }
     return { cv: bufToCanvas(c, W, W), R: W / 2 };
   });
@@ -395,11 +413,15 @@ function starSprite(R, col) {
 
 // Sprites of soft things are made at a ladder of sizes and drawn scaled to the size wanted,
 // so a nebula draining away (or a camera zooming) doesn't make new ones every frame.
-const SIZE_STEPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 17, 20, 24, 28, 33, 40, 48, 56, 66, 80, 96];
+const SIZE_STEPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 17, 20, 24, 28, 33, 40, 48, 56, 66, 80, 96, 110];
 function sizeStep(R, cap) { R = Math.min(R, cap); for (const s of SIZE_STEPS) if (s >= R * 0.92) return s; return cap; }
 // A nebula, R px: clouds of glowing gas.
+// (Each comes in one of a dozen-odd looks: with hundreds in view, one sprite per nebula
+// overran the sprite cache every frame.)
+const LOOKS_N = 13;
 function nebulaSprite(R, seed, pal) {
   const Rg = sizeStep(R, 96);
+  seed = (seed % LOOKS_N) * 7919 + 11;
   const s = spaceSprite('nb' + Rg + ':' + seed + ':' + pal, () => {
     const W = 2 * Rg + 1, c = new Uint32Array(W * W), P = NEB_PALS[pal].map(h => pk(h));
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
@@ -417,6 +439,7 @@ function nebulaSprite(R, seed, pal) {
 // and yellower).
 function clusterSprite(R, seed, glob) {
   const Rg = sizeStep(R, 80);
+  seed = (seed % LOOKS_N) * 7919 + 13;
   const s = spaceSprite('cl' + Rg + ':' + seed + ':' + (glob ? 1 : 0), () => {
     const W = 2 * Rg + 1, c = new Uint32Array(W * W), cols = (glob ? ['#fff0c0', '#ffd890', '#ffffff'] : ['#bcd4ff', '#ffffff', '#fff0c0']).map(h => pk(h)), Rr = rng(seed);
     const n = Math.round(Rg * Rg * (glob ? 1.6 : 0.7) + 12);
@@ -432,6 +455,7 @@ function clusterSprite(R, seed, glob) {
 // A dwarf galaxy, R px: a small, ragged swirl of stars round a bright middle.
 function dwarfSprite(R, seed) {
   const Rg = sizeStep(R, 80);
+  seed = (seed % LOOKS_N) * 7919 + 17;
   const s = spaceSprite('dw' + Rg + ':' + seed, () => {
     const W = 2 * Rg + 1, c = new Uint32Array(W * W), P = ['#5a6aa8', '#a8b8e8', '#e8eeff', '#fff4dc'].map(h => pk(h)), rot = (seed % 628) / 100;
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
@@ -446,6 +470,13 @@ function dwarfSprite(R, seed) {
   return { cv: s.cv, R: s.R, k: R / Rg };
 }
 
+// A black hole of any size Rp px, from a ladder of sprite sizes, scaled (sizes that change every
+// frame, as the view scales out with your speed, would otherwise make a new sprite every frame).
+function drawBH(x, y, Rp, f, heat, disk, cap = 110) {
+  const R = sizeStep(Math.max(3, Rp), cap), sp = bhSprite(R, f, heat, disk);
+  drawScaled({ cv: sp.cv, k: Rp / R }, x, y);
+}
+
 function drawScaled(sp, x, y, a) {
   const W2 = Math.max(1, Math.round(sp.cv.width * (sp.k || 1)));
   if (a !== undefined) ctx.globalAlpha = a;
@@ -453,42 +484,72 @@ function drawScaled(sp, x, y, a) {
   ctx.globalAlpha = 1;
 }
 
+// How far the disk has grown in: the stellar black hole starts as only a shadow and the
+// light bent round it, and its disk forms as it feeds (the galactic one has it whole).
+function galDisk() { return boat.cls.def === 'bh' ? clamp(smooth01(0.04, 0.6, growthProgress()) + GAL.feed * 0.15, 0, 1) : 1; }
+// The disk's colours: hotter as you grow and feed, turning violet as you take the core.
+function galHeat() {
+  if (GAL.core && GAL.core.t > 3) return DISK_VIOLET;
+  return clamp(Math.floor(growthProgress() * 2 + GAL.feed * 1.2), 0, 3);
+}
+
 function renderGalaxy() {
-  const S = GAL, w = VW, h = VH, Z = ZOOM;
+  const S = GAL, w = VW, h = VH, Z = ZOOM * (1 - 0.3 * S.kick); // (the view scales out as you surge along)
   if (!S.img || S.img.width !== w || S.img.height !== h) { S.img = new ImageData(w, h); S.buf = new Uint32Array(S.img.data.buffer); }
   const buf = S.buf, ox = Math.round(boat.x * Z) - Math.round((boat.x - cam.x) * Z + w / 2), oy = Math.round(boat.y * Z) - Math.round((boat.y - cam.y) * Z + h / 2);
-  const bx = boat.x * Z - ox, by = boat.y * Z - oy, Rp = Math.max(3, Math.round(boat.len * Z / 2)), rE = Rp * 0.19, rE2 = rE * rE;
+  const bx = boat.x * Z - ox, by = boat.y * Z - oy, Rp = Math.max(4, Math.round(boat.len * Z / 2)), rE = Rp * 0.15, rE2 = rE * rE;
+  setPlayerScreen(bx, by);
   // the galaxy's glow: faint at a star's scale, the whole spiral further out; dark lanes where you've swept it
   const gain = 0.07 + 0.95 * smooth01(0.03, 0.0005, Z), core = S.core, k = core && core.t > 3 ? 1 - 0.6 * smooth01(3, 9.5, core.t) : 1, spin = core && core.t > 3 ? (core.t - 3) ** 2 * 0.06 : 0;
   const cs = Math.cos(spin), sn = Math.sin(spin), sx = Math.floor(cam.x * Z * 0.03), sy = Math.floor(cam.y * Z * 0.03), TD = S.tex.d, TC = S.tex.col, M = S.mask;
   const rip = S.ripples.map(r => ({ rr: r.t * Math.hypot(w, h) * 0.45, a: r.a * Math.max(0, 1 - r.t / 3) * 3 }));
-  const nr = rip.length, r4 = 4 * rE2;
-  if (!S.starTile) { S.starTile = new Uint8Array(65536); for (let q = 0; q < 65536; q++) { const hs = hash01(q & 255, q >> 8, 7991); S.starTile[q] = hs < 0.001 ? 2 : hs < 0.004 ? 1 : 0; } }
+  const nr = rip.length, r4 = 4 * rE2, dither = gain > 0.3, iZk = 1 / (Z * k), half = GTEX_SPAN / 2;
+  if (!S.starTile) { S.starTile = new Uint8Array(65536); for (let q = 0; q < 65536; q++) { const hs = hash01(q & 255, q >> 8, 7991); S.starTile[q] = hs < 0.0012 ? 2 : hs < 0.006 ? 1 : 0; } }
   const ST = S.starTile;
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const dx = i + 0.5 - bx, dy = j + 0.5 - by, d0 = Math.sqrt(dx * dx + dy * dy) || 1, o = j * w + i;
-    let d = d0;
-    for (let k2 = 0; k2 < nr; k2++) { const r = rip[k2], q = d - r.rr; if (q > -12 && q < 12) d += Math.sin(q * 0.55) * r.a * (1 - Math.abs(q) / 12); }
-    // light bent round the hole: what shows here comes from further out
-    if (d * d < r4) { buf[o] = 0xff000000; continue; }
-    const f = (d + Math.sqrt(d * d - r4)) / 2 / d0;
-    const ux = dx * f, uy = dy * f;
-    // the starfield behind
-    const st = ST[((Math.round(bx + ux) + sx) & 255) | (((Math.round(by + uy) + sy) & 255) << 8)];
-    let R2 = 6, G2 = 9, B2 = 20;
-    // the galaxy there (collapsing and turning into you at the very end)
-    let wx = (ux / Z) / k, wy = (uy / Z) / k;
+  // the galaxy's colour at screen offset (ux, uy) from you, into G3 (r, g, b, density)
+  const G3 = [0, 0, 0, 0];
+  const galAt = (ux, uy) => {
+    let wx = ux * iZk, wy = uy * iZk;
     if (spin) { const t2 = wx * cs - wy * sn; wy = wx * sn + wy * cs; wx = t2; }
-    wx += boat.x; wy += boat.y;
-    const ti = Math.floor((wx + GTEX_SPAN / 2) / GTEX_LY), tj = Math.floor((wy + GTEX_SPAN / 2) / GTEX_LY);
-    if (ti >= 0 && tj >= 0 && ti < GTEX && tj < GTEX) {
-      const t = tj * GTEX + ti, mi = Math.floor((wx + GTEX_SPAN / 2) / GMASK_LY), mj = Math.floor((wy + GTEX_SPAN / 2) / GMASK_LY);
-      let v = TD[t] * gain * (M[mj * GMASK + mi] ? 0.12 : 1);
-      if (gain > 0.3) v = Math.floor(v * 6 + bayer(i, j)) / 6; // (faint, it's a smooth tint: dithered it'd be a grid of dots)
-      if (v > 0) { const c = TC[t]; R2 += (c & 255) * v; G2 += ((c >>> 8) & 255) * v; B2 += ((c >>> 16) & 255) * v; }
-    }
+    wx += boat.x + half; wy += boat.y + half;
+    const ti = (wx / GTEX_LY) | 0, tj = (wy / GTEX_LY) | 0;
+    G3[3] = 0;
+    if (wx < 0 || wy < 0 || ti >= GTEX || tj >= GTEX) return;
+    const t = tj * GTEX + ti, v = TD[t] * gain * (M[((wy / GMASK_LY) | 0) * GMASK + ((wx / GMASK_LY) | 0)] ? 0.12 : 1), c = TC[t];
+    G3[0] = c & 255; G3[1] = (c >>> 8) & 255; G3[2] = (c >>> 16) & 255; G3[3] = v;
+  };
+  const put = (o, i, j, v, st) => {
+    let R2 = 6, G2 = 9, B2 = 20;
+    if (dither) v = Math.floor(v * 6 + BAYER4[((j & 3) << 2) | (i & 3)]) / 6; // (faint, it's a smooth tint: dithered it'd be a grid of dots)
+    if (v > 0) { R2 += G3[0] * v; G2 += G3[1] * v; B2 += G3[2] * v; }
     if (st) { R2 = Math.max(R2, st > 1 ? 255 : 154); G2 = Math.max(G2, st > 1 ? 255 : 166); B2 = Math.max(B2, st > 1 ? 255 : 214); }
     buf[o] = (255 << 24 | (B2 > 255 ? 255 : B2 | 0) << 16 | (G2 > 255 ? 255 : G2 | 0) << 8 | (R2 > 255 ? 255 : R2 | 0)) >>> 0;
+  };
+  // Light bent round the hole: what shows at a pixel comes from further out. Near the hole
+  // (or where a gravitational wave is passing) that's worked out pixel by pixel; elsewhere the
+  // bending is negligible and the galaxy's tint is smooth, so it's found once per 2x2 block
+  // (the stars are still looked up per pixel). (Pixel by pixel everywhere was the quasar's
+  // slowness.)
+  const lensR2 = (rE * 10) ** 2;
+  for (let j = 0; j < h; j += 2) for (let i = 0; i < w; i += 2) {
+    const cx0 = i + 1 - bx, cy0 = j + 1 - by, dd = cx0 * cx0 + cy0 * cy0;
+    let fine = dd < lensR2;
+    if (!fine && nr) { const d0 = Math.sqrt(dd); for (let k2 = 0; k2 < nr; k2++) if (Math.abs(d0 - rip[k2].rr) < 15) { fine = true; break; } }
+    if (!fine) {
+      galAt(cx0, cy0);
+      const v = G3[3];
+      for (let jj = j; jj < j + 2 && jj < h; jj++) for (let ii = i; ii < i + 2 && ii < w; ii++) put(jj * w + ii, ii, jj, v, ST[((ii + sx) & 255) | (((jj + sy) & 255) << 8)]);
+      continue;
+    }
+    for (let jj = j; jj < j + 2 && jj < h; jj++) for (let ii = i; ii < i + 2 && ii < w; ii++) {
+      const dx = ii + 0.5 - bx, dy = jj + 0.5 - by, d0 = Math.sqrt(dx * dx + dy * dy) || 1, o = jj * w + ii;
+      let d = d0;
+      for (let k2 = 0; k2 < nr; k2++) { const r = rip[k2], q = d - r.rr; if (q > -12 && q < 12) d += Math.sin(q * 0.55) * r.a * (1 - Math.abs(q) / 12); }
+      if (d * d < r4) { buf[o] = 0xff000000; continue; }
+      const f = (d + Math.sqrt(d * d - r4)) / 2 / d0, ux = dx * f, uy = dy * f;
+      galAt(ux, uy);
+      put(o, ii, jj, G3[3], ST[((Math.round(bx + ux) + sx) & 255) | (((Math.round(by + uy) + sy) & 255) << 8)]);
+    }
   }
   ctx.putImageData(S.img, 0, 0);
   // light bent round the hole pushes things near it outward too
@@ -497,8 +558,7 @@ function renderGalaxy() {
   const cxp = -ox, cyp = -oy, cR = Math.max(2, Math.round(3000 * Z));
   if (cxp > -cR && cyp > -cR && cxp < w + cR && cyp < h + cR && cR > 2) {
     drawJets(cxp, cyp, cR, 1.2, true);
-    const sp = bhSprite(Math.min(cR, 70), Math.floor(T * 4) % 8, 3);
-    drawScaled({ cv: sp.cv, k: cR > 70 ? cR / 70 : 1 }, cxp, cyp);
+    drawBH(cxp, cyp, cR, Math.floor(T * 4) % 8, 3, 1, 66);
   } else {
     const a = Math.atan2(-boat.y, -boat.x), ex = w / 2 + Math.cos(a) * w * 0.62, ey = h / 2 + Math.sin(a) * h * 0.62;
     for (let r = 18; r > 0; r -= 3) { ctx.globalAlpha = 0.07; ctx.fillStyle = '#ffe6b0'; ctx.beginPath(); ctx.arc(ex, ey, r, 0, Math.PI * 2); ctx.fill(); }
@@ -526,17 +586,24 @@ function renderGalaxy() {
     if (a <= 0) continue;
     const [x, y] = lens(o.x * Z - ox, o.y * Z - oy), R = o.fit * Z / 2;
     if (Math.hypot(x - bx, y - by) < Rp * 0.35) continue;
+    if ((o.kind === 'nebula' || o.kind === 'cluster') && R < 2.2) { // (too small for a sprite: a little smudge)
+      ctx.globalAlpha = a * 0.8; ctx.fillStyle = o.kind === 'nebula' ? NEB_PALS[o.pal][1] : '#dfe8ff';
+      ctx.fillRect(Math.round(x), Math.round(y), 1, 1); if (R > 1.1) { ctx.fillRect(Math.round(x) + 1, Math.round(y), 1, 1); ctx.fillRect(Math.round(x), Math.round(y) + 1, 1, 1); }
+      ctx.globalAlpha = 1; continue;
+    }
     if (o.kind === 'nebula') { const left = S.drain.has(o.id) ? S.drain.get(o.id) : 1, sp = nebulaSprite(Math.max(2, Math.round(R)), o.seed, o.pal); drawScaled({ cv: sp.cv, k: sp.k * (0.4 + 0.6 * left) }, x, y, a * (0.35 + 0.65 * left)); }
     else if (o.kind === 'cluster') drawScaled(clusterSprite(Math.max(2, Math.round(R)), o.seed, false), x, y, a);
-    else if (o.kind === 'blackhole') { const sp = bhSprite(Math.max(3, Math.min(90, Math.round(R))), Math.floor(T * 5 + o.seed) % 8, 1); drawScaled(sp, x, y, a); }
+    else if (o.kind === 'blackhole') { ctx.globalAlpha = a; drawBH(x, y, R, Math.floor(T * 5 + o.seed) % 8, 1, 1, 80); ctx.globalAlpha = 1; }
     else if (o.kind === 'pulsar') {
       const ang = o.a0 + o.w * S.t, len = o.fit * 22 * Z;
       ctx.fillStyle = '#c8f0ff';
       for (const s2 of [1, -1]) for (let q = 2; q < len; q += 1.5) { if (hash01(q | 0, s2 + 2, 9640) > (1 - q / len) * 0.8) continue; ctx.globalAlpha = a * (1 - q / len) * 0.8; ctx.fillRect(Math.round(x + Math.cos(ang) * q * s2), Math.round(y + Math.sin(ang) * q * s2), 1, 1); }
       ctx.globalAlpha = a; ctx.fillStyle = (FRAME >> 2) & 1 ? '#ffffff' : '#c8f0ff'; const pr = Math.max(1, Math.round(R * 0.4)); ctx.fillRect(Math.round(x) - (pr >> 1), Math.round(y) - (pr >> 1), pr, pr); ctx.globalAlpha = 1;
-    } else if (R < 1) { ctx.globalAlpha = a; ctx.fillStyle = o.col; ctx.fillRect(Math.round(x), Math.round(y), 1, 1); ctx.globalAlpha = 1; }
-    else drawScaled(starSprite(Math.max(1, Math.round(R)), o.col), x, y, a);
+    } else if (R < 0.7) { ctx.globalAlpha = a; ctx.fillStyle = o.col; ctx.fillRect(Math.round(x), Math.round(y), 1, 1); ctx.globalAlpha = 1; }
+    else if (R < 1.4) { ctx.globalAlpha = a; ctx.fillStyle = o.col; ctx.fillRect(Math.round(x) - 1, Math.round(y), 3, 1); ctx.fillRect(Math.round(x), Math.round(y) - 1, 1, 3); ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(x), Math.round(y), 1, 1); ctx.globalAlpha = 1; }
+    else drawScaled(starSprite(Math.max(1, Math.round(R)), o.col, ((FRAME >> 4) + (o.x * 7 | 0)) & 1), x, y, a);
   }
+  drawJackGalaxy(lens, ox, oy, Z);
   // your supernova's remnant
   for (const c of S.remnant) {
     if (S.gone.has(c.id) || smallFade(c.fit) <= 0) continue;
@@ -545,12 +612,18 @@ function renderGalaxy() {
     for (let k2 = 0; k2 < 3; k2++) ctx.fillRect(Math.round(x + (hash01(k2, c.a * 100, 9650) - 0.5) * R * 2), Math.round(y + (hash01(k2, c.a * 100, 9651) - 0.5) * R * 2), Math.max(1, R >> 1), Math.max(1, R >> 1));
     ctx.globalAlpha = 1;
   }
-  // things falling in, stretched along their fall
+  // things falling in: torn into a stream along the spiral they fall down (the tide spaghettifies
+  // them), thick and bright at the head, thinning back along the way they came, hotter as they near
   for (const f of S.falling) {
-    const x = f.x * Z - ox, y = f.y * Z - oy, ddx = f.x - boat.x, ddy = f.y - boat.y, dd = Math.hypot(ddx, ddy) || 1, tx = -ddy / dd * f.sw, ty = ddx / dd * f.sw;
-    const len = Math.max(2, f.fit * Z * (1 + 4 * f.t)), wid = Math.max(1, Math.min(3, f.fit * Z * 0.25 * (1 - f.t)));
-    ctx.fillStyle = f.col;
-    for (let q = 0; q < len; q += 1) { ctx.globalAlpha = 1 - q / len; ctx.fillRect(Math.round(x - tx * q), Math.round(y - ty * q), Math.ceil(wid), Math.ceil(wid)); }
+    const n = 22, back = Math.min(f.t, 0.45);
+    for (let q = n; q >= 0; q--) {
+      const tt = f.t - back * q / n, e = tt * tt, th = f.sw * tt * 2.2, c2 = Math.cos(th), s2 = Math.sin(th), kk = 1 - e;
+      const x = (boat.x + (f.dx * c2 - f.dy * s2) * kk) * Z - ox, y = (boat.y + (f.dx * s2 + f.dy * c2) * kk) * Z - oy, u = 1 - q / n;
+      const wid = Math.max(1, Math.min(4, f.fit * Z * 0.35 * u * (1 - f.t * 0.6)));
+      ctx.globalAlpha = u * 0.9;
+      ctx.fillStyle = f.t > 0.7 && u > 0.6 ? '#fff4dc' : f.col;
+      ctx.fillRect(Math.round(x - wid / 2), Math.round(y - wid / 2), Math.ceil(wid), Math.ceil(wid));
+    }
     ctx.globalAlpha = 1;
   }
   // whole galaxies and clusters flying in (stretched by the tide)
@@ -561,12 +634,13 @@ function renderGalaxy() {
     ctx.globalAlpha = 1 - f.t * 0.4; ctx.drawImage(f.cv, -f.cv.width / 2, -f.cv.height / 2); ctx.restore(); ctx.globalAlpha = 1;
   }
   // a smaller black hole spiralling into you
-  if (S.merge) { const h2 = S.merge.h, sp = bhSprite(Math.max(3, Math.min(90, Math.round(h2.fit * Z / 2))), Math.floor(T * 6) % 8, 1); drawScaled(sp, h2.x * Z - ox, h2.y * Z - oy); }
-  // you: jets when you feed hard, then the hole and its disk (hotter as you grow and feed)
-  const heat = clamp(Math.floor(growthProgress() * 2 + S.feed * 1.2), 0, 3);
-  if (S.feed > 0.6 || boat.cls.def === 'quasar') drawJets(bx, by, Rp, Math.max(S.feed - 0.4, boat.cls.def === 'quasar' ? 0.5 : 0), false);
-  const sp = bhSprite(Math.min(Rp, 110), Math.floor(T * 6) % 8, heat);
-  drawScaled({ cv: sp.cv, k: Rp > 110 ? Rp / 110 : 1 }, bx, by + (boat.bump > 0 ? 1 : 0));
+  if (S.merge) { const h2 = S.merge.h; drawBH(h2.x * Z - ox, h2.y * Z - oy, h2.fit * Z / 2, Math.floor(T * 6) % 8, 1, 1, 80); }
+  // you: rainbow jets streaming out behind as you surge along (and the polar jets when you feed
+  // hard), then the hole and its disk
+  const disk = galDisk(), heat = galHeat();
+  if (S.kick > 0.05) drawRainbowJets(bx, by, Rp, S.jetA, S.kick);
+  if ((S.feed > 0.6 || boat.cls.def === 'quasar') && disk > 0.3) drawJets(bx, by, Rp, Math.max(S.feed - 0.4, boat.cls.def === 'quasar' ? 0.5 : 0), false);
+  drawBH(bx, by + (boat.bump > 0 ? 1 : 0), Rp, Math.floor(T * 6) % 8, heat, disk);
   // matter spiralling in, and sparks
   for (const b of S.bits) {
     if (b.t < 0) continue;
@@ -579,14 +653,36 @@ function renderGalaxy() {
   if (S.flash > 0) { ctx.fillStyle = `rgba(255,250,236,${Math.min(1, S.flash).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
 }
 
+// Moving, a black hole drives itself on its jets: two beams out along the way it's going (the
+// long one streaming out behind), in bands of rainbow light that sweep round like a
+// lighthouse's as the hole precesses. power 0..1 (how fast you're going).
+const RAINBOW = ['#ff5a5a', '#ffa040', '#ffe060', '#7cff6a', '#5ad8ff', '#7a7aff', '#d870ff'];
+function drawRainbowJets(x, y, R, a, power) {
+  for (const [s, L0] of [[-1, 4.6], [1, 1.6]]) {
+    const len = R * L0 * (0.4 + 0.6 * power), sweep = Math.sin(T * 3.1) * 0.22 * (s < 0 ? 1 : -1), ang = a + (s < 0 ? Math.PI : 0) + sweep;
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    for (let q = R * 0.35; q < len; q += 1) {
+      const f = 1 - q / len;
+      if (hash01(q | 0, (T * 30) | 0, 9670 + s) > f * 0.85 + 0.25) continue; // flickering, thinning out
+      const wid = Math.max(1, Math.round((1 - f * 0.5) * R * 0.12 * power + 1)), band = ((q * 0.18 - T * 9) % 7 + 7) % 7;
+      const px = x + ca * q - sa * Math.sin(q * 0.15 - T * 6) * (1 - f) * 2, py = y + sa * q + ca * Math.sin(q * 0.15 - T * 6) * (1 - f) * 2;
+      ctx.globalAlpha = Math.min(1, f * 1.5) * power;
+      ctx.fillStyle = f > 0.85 ? '#ffffff' : RAINBOW[band | 0];
+      ctx.fillRect(Math.round(px - wid / 2), Math.round(py - wid / 2), wid, wid);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+const JET_COLS = ['#ffffff', '#c8e4ff', '#7fb0ff'];
 // Jets: two beams straight out of the disk's poles, up and down the screen, longer the
 // harder it feeds.
-function drawJets(x, y, R, feed, big) {
+function drawJets(x, y, R, feed, big, cols = JET_COLS) {
   const len = R * (big ? 5 : 1.2 + 2.4 * Math.min(1.5, feed)), wid = big ? Math.max(1, Math.round(R * 0.08)) : 1;
   for (const s of [-1, 1]) for (let q = R * 0.3; q < len; q += 1) {
     const f = 1 - q / len;
     if (hash01(q | 0, (T * 24) | 0, 9660 + s) > f * 0.8 + 0.2) continue; // flickering, thinning out
-    ctx.globalAlpha = Math.min(1, f * 1.3); ctx.fillStyle = f > 0.55 ? '#ffffff' : f > 0.25 ? '#c8e4ff' : '#7fb0ff';
+    ctx.globalAlpha = Math.min(1, f * 1.3); ctx.fillStyle = f > 0.55 ? cols[0] : f > 0.25 ? cols[1] : cols[2];
     ctx.fillRect(Math.round(x - wid / 2 + Math.sin(q * 0.2 + T * 4) * 0.5 * (1 - f)), Math.round(y + s * q), wid, 1);
   }
   ctx.globalAlpha = 1;

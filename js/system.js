@@ -85,6 +85,7 @@ function systemEnter() {
   SYS.light = null; SYS.zoomK = 1; SYS.flash = 1; SYS.t = 0; SYS.rg = null;
   if (boat.cls.def === 'redgiant') { SYS.sun.state = 2; SYS.light = true; } // (it was swallowed: dev keys straight here)
   boat.x = Math.cos(home) * HOME_ORBIT; boat.y = Math.sin(home) * HOME_ORBIT; boat.vx = boat.vy = 0; boat.alt = 0;
+  boat.a = Math.atan2(-boat.y, -boat.x) + 0.75; S3.yaw = NaN; // (the Sun ahead and off to the left)
   cam.x = boat.x; cam.y = boat.y;
   SYS.on = true;
   lastView = null;
@@ -123,8 +124,8 @@ function lightBucket(x, y) {
 // A world R px in radius with the given look, lit from direction bucket k (of
 // 32), with its rings if it has them. Planets' faces are fixed (their bands
 // and craters would barely move at this scale); the gas giant's own drifts.
-function sphereBuf(look, R, k, seed, spin = 0, ringsK = null) {
-  const L = LOOKS[look], la = (k / 32) * Math.PI * 2, lv = [Math.cos(la) * 0.85, Math.sin(la) * 0.85, 0.55];
+function sphereBuf(look, R, k, seed, spin = 0, ringsK = null, lz = 0.55) {
+  const L = LOOKS[look], la = (k / 32) * Math.PI * 2, lh = Math.sqrt(Math.max(0, 1 - lz * lz)), lv = [Math.cos(la) * lh, Math.sin(la) * lh, lz]; // (lz < 0: lit from behind, a crescent)
   const rings = ringsK || null, RO = rings ? rings[1] : 1, W = Math.ceil(2 * R * RO) + 4, H = rings ? Math.ceil(2 * R * Math.max(1, RO * 0.34)) + 4 : W;
   const c = new Uint32Array(W * H), cx = W / 2, cy = H / 2;
   const bands = L.bands && L.bands.map(b => SS(b)), base = SS(L.base || (L.bands && L.bands[0])), dark = SS(L.dark || L.base || L.bands[1]);
@@ -163,12 +164,13 @@ function sphereBuf(look, R, k, seed, spin = 0, ringsK = null) {
   return { c, W, H };
 }
 const _sysSpr = new Map();
-function bodySprite(b, R, k) {
-  const key = b.name + ':' + R + ':' + k;
+const BODY_LZ = [0.8, 0.4, 0, -0.45]; // how much the light comes from the viewer's side (3D: system3d.js)
+function bodySprite(b, R, k, zq = 1) {
+  const key = b.name + ':' + R + ':' + k + ':' + zq;
   let s = _sysSpr.get(key);
   if (!s) {
-    if (_sysSpr.size > 200) _sysSpr.delete(_sysSpr.keys().next().value);
-    const { c, W, H } = sphereBuf(b.look, R, k, ihash(b.name.length, b.orbit | 0, 9012), 0, b.rings);
+    if (_sysSpr.size > 300) _sysSpr.delete(_sysSpr.keys().next().value);
+    const { c, W, H } = sphereBuf(b.look, R, k, ihash(b.name.length, b.orbit | 0, 9012), 0, b.rings, BODY_LZ[zq]);
     s = { cv: bufToCanvas(c, W, H), W, H };
     _sysSpr.set(key, s);
   }
@@ -178,13 +180,10 @@ function bodySprite(b, R, k) {
 // ---- frame ------------------------------------------------------------------------------
 function systemFrame(dt) {
   updateBoat(dt);
-  const k = 1 - Math.exp(-dt * 3.2);
-  cam.x += (boat.x + boat.vx * 0.55 - cam.x) * k;
-  cam.y += (boat.y + boat.vy * 0.55 - cam.y) * k;
-  stepZoom(dt, true, SYS.zoomK);
+  s3Camera(dt); // (the chase camera, in 3D: system3d.js)
   updateSystem(dt);
   if (boat.cls.space !== 'system') return; // just left for the galaxy
-  renderSystem();
+  renderSystem3D();
 }
 
 function updateSystem(dt) {
@@ -207,7 +206,7 @@ function updateSystem(dt) {
     if (s.t >= 7.3) {
       s.state = 2; SYS.zoomK = 1; SYS.light = true; SYS.flash = 1.2;
       const top = STAGES[boat.stage].maxLen || boat.lenTarget * 1.3;
-      grow((top * top - boat.lenTarget * boat.lenTarget) / GROW_K + 1);
+      grow((top * top - boat.lenTarget * boat.lenTarget) / GROW_K + 1, 'raw');
     }
   }
   // the Sun gone, the giant burns: it swells into a red giant (the next stage)
@@ -216,15 +215,16 @@ function updateSystem(dt) {
   if (boat.cls.def === 'redgiant') { const r = updateRedGiant(dt); if (r === 'gone') return; still = r; }
   // drifting rocks, sized to the gas giant
   const diag = Math.hypot(VW, VH) / ZOOM;
-  if (!still && SYS.drift.length < 10 && Math.random() < dt * 2) {
-    const a = Math.random() * Math.PI * 2, d = diag * (0.65 + Math.random() * 0.3), big = Math.random() < 0.15;
-    const r = L * (big ? 0.6 + Math.random() * 0.3 : 0.03 + Math.pow(Math.random(), 1.5) * 0.22), h = a + Math.PI + (Math.random() - 0.5) * 1.4, v = L * (0.08 + Math.random() * 0.2);
-    SYS.drift.push({ x: cam.x + Math.cos(a) * d, y: cam.y + Math.sin(a) * d, vx: Math.cos(h) * v, vy: Math.sin(h) * v, r, seed: (Math.random() * 1e6) | 0 });
+  // (out ahead of you, where the camera looks, drifting across your path)
+  if (!still && SYS.drift.length < 12 && Math.random() < dt * 2.4) {
+    const fa = boat.a + (Math.random() - 0.5) * 1.3, d = diag * (0.5 + Math.random() * 1.6), big = Math.random() < 0.15;
+    const r = L * (big ? 0.6 + Math.random() * 0.3 : 0.04 + Math.pow(Math.random(), 1.5) * 0.24), h = Math.random() * Math.PI * 2, v = L * (0.08 + Math.random() * 0.2);
+    SYS.drift.push({ x: boat.x + Math.cos(fa) * d, y: boat.y + Math.sin(fa) * d, vx: Math.cos(h) * v, vy: Math.sin(h) * v, r, seed: (Math.random() * 1e6) | 0 });
   }
   for (let i = SYS.drift.length - 1; i >= 0; i--) {
     const r = SYS.drift[i];
     r.x += r.vx * dt; r.y += r.vy * dt;
-    if (Math.hypot(r.x - cam.x, r.y - cam.y) > diag * 1.4) SYS.drift.splice(i, 1);
+    if (Math.hypot(r.x - boat.x, r.y - boat.y) > diag * 2.6) SYS.drift.splice(i, 1);
   }
   for (let i = SYS.bits.length - 1; i >= 0; i--) { const b = SYS.bits[i]; b.t += dt / b.dur; if (b.t >= 1) SYS.bits.splice(i, 1); }
   for (let i = SYS.flies.length - 1; i >= 0; i--) { const f = SYS.flies[i]; f.t += dt / 0.7; if (f.t >= 1) SYS.flies.splice(i, 1); }
@@ -233,7 +233,7 @@ function updateSystem(dt) {
 function sysBit(x, y, col) {
   if (SYS.bits.length < 400) SYS.bits.push({ dx: x - boat.x, dy: y - boat.y, col, t: -Math.random() * 0.1, dur: 0.6 + Math.random() * 0.5, sw: 1 + Math.random() });
 }
-function sysFly(cv, x, y) { if (SYS.flies.length < 30) SYS.flies.push({ cv, x, y, t: 0, Z: ZOOM }); }
+function sysFly(cv, x, y) { if (SYS.flies.length < 30) { const p = s3P(x, y, 0); SYS.flies.push({ cv, x, y, t: 0, Z: ZOOM, pk: p ? p[3] : ZOOM }); } }
 
 // ---- the swell and collapse ------------------------------------------------------------
 // Having eaten the Sun you burn, and swell into a red giant: from 9,000 to 90,000 km over
@@ -241,8 +241,10 @@ function sysFly(cv, x, y) { if (SYS.flies.length < 30) SYS.flies.push({ cv, x, y
 // engulfing whatever it reaches. At full size the fuel runs out: you flicker, fall in on
 // yourself to a single bright point, hold in near silence, and blow apart in a supernova
 // (into the galaxy realm: galaxy.js).
-const RG_SWELL = 100;
-const NOVA = { flicker: 2.6, fall: 3.8, still: 5.6 };
+// (2026-12-01, after playtesting, it zipped by: a slower swell, which you speed up by steering
+// your surface over things to engulf them, and a longer collapse)
+const RG_SWELL = 190;
+const NOVA = { flicker: 4.2, fall: 6.6, still: 9.4 };
 function updateRedGiant(dt) {
   const S2 = STAGES[boat.stage];
   if (!SYS.rg) SYS.rg = { t: 0, nova: null };
@@ -257,20 +259,25 @@ function updateRedGiant(dt) {
     return true;
   }
   rg.t += dt;
-  boat.lenTarget = Math.min(S2.maxLen, boat.lenTarget * Math.exp(dt * Math.log(S2.maxLen / S2.len0) / RG_SWELL)); // (a steady swell, from wherever it is)
+  // a steady swell, from wherever it is, quicker for a while after each thing engulfed
+  rg.boost = Math.max(0, (rg.boost || 0) - dt * 0.15);
+  boat.lenTarget = Math.min(S2.maxLen, boat.lenTarget * Math.exp(dt * Math.log(S2.maxLen / S2.len0) / RG_SWELL * (1 + rg.boost)));
+  const feed = k => { rg.boost = Math.min(1.2, rg.boost + k * 0.6); };
   // whatever the surface reaches is engulfed
   const R = boat.len * 0.5, R2 = R * R, near = (x, y, r) => (x - boat.x) ** 2 + (y - boat.y) ** 2 < (R * 0.95 + r) ** 2;
   let mass = 0;
   for (const b of SYS.bodies) {
     if (b.eaten || !near(b.x, b.y, b.R * 0.3)) continue;
     b.eaten = true; mass += 0.2 * b.R * b.R;
-    for (let i = 0; i < 16; i++) { const a = Math.random() * Math.PI * 2; sysBit(b.x + Math.cos(a) * b.R, b.y + Math.sin(a) * b.R, rpick(['#ffd080', '#ff9a40', '#e8601e'])); }
+    feed(b.kind === 'giant' ? 0.9 : b.kind === 'moon' ? 0.25 : 0.5);
+    SYS.flash = Math.max(SYS.flash, b.kind === 'giant' ? 0.35 : 0.12);
+    for (let i = 0; i < (b.kind === 'giant' ? 60 : 20); i++) { const a = Math.random() * Math.PI * 2; sysBit(b.x + Math.cos(a) * b.R, b.y + Math.sin(a) * b.R, rpick(['#ffd080', '#ff9a40', '#e8601e', LOOKS[b.look].base || LOOKS[b.look].bands[0]])); }
   }
   const B = SYS.belt;
-  for (let i = 0; i < B.n; i++) if (!B.gone[i] && (B.x[i] - boat.x) ** 2 + (B.y[i] - boat.y) ** 2 < R2 * 0.9) { B.gone[i] = 1; mass += 0.05 * B.fit[i] * B.fit[i]; if (Math.random() < 0.1) sysBit(B.x[i], B.y[i], '#ff9a40'); }
-  for (const c of SYS.comets) if (!c.gone && near(c.x, c.y, 0)) { c.gone = true; mass += c.fit * c.fit; }
-  for (let i = SYS.drift.length - 1; i >= 0; i--) { const r = SYS.drift[i]; if (near(r.x, r.y, 0)) { SYS.drift.splice(i, 1); mass += 0.1 * r.r * r.r; } }
-  if (mass > 0) grow(mass);
+  for (let i = 0; i < B.n; i++) if (!B.gone[i] && (B.x[i] - boat.x) ** 2 + (B.y[i] - boat.y) ** 2 < R2 * 0.9) { B.gone[i] = 1; mass += 0.05 * B.fit[i] * B.fit[i]; feed(0.004); if (Math.random() < 0.1) sysBit(B.x[i], B.y[i], '#ff9a40'); }
+  for (const c of SYS.comets) if (!c.gone && near(c.x, c.y, 0)) { c.gone = true; mass += c.fit * c.fit; feed(0.3); }
+  for (let i = SYS.drift.length - 1; i >= 0; i--) { const r = SYS.drift[i]; if (near(r.x, r.y, 0)) { SYS.drift.splice(i, 1); mass += 0.1 * r.r * r.r; feed(0.05); } }
+  if (mass > 0) grow(mass, 'flow');
   if (boat.lenTarget >= S2.maxLen * 0.999 && boat.len >= S2.maxLen * 0.97) rg.nova = { t: 0 };
   return false;
 }
@@ -293,7 +300,7 @@ function drawRedGiant(cx, cy, R, k, bright) {
 }
 
 // ---- eating -----------------------------------------------------------------------------
-const SYS_K = { rock: 0.75, moon: 0.85, giant: 0.75, comet: 1.5, belt: 0.65, drift: 0.14 }; // mass per km² of size (tuned for about 7 minutes)
+const SYS_K = { rock: 1.3, moon: 1.4, giant: 1.2, comet: 2.5, belt: 1.1, drift: 0.9 }; // mass per km² of size (tuned for about 4 minutes; it was 7, and slow)
 function captureSystem(dt) {
   if (boat.cls.def === 'redgiant') return; // (it engulfs: updateRedGiant)
   const L = boat.cls.len, reach = L * 0.58;
@@ -383,12 +390,14 @@ const SUN_CR = 1.9, SUN_LUT_N = 512, _sunLut = (() => {
 })();
 const SUN_SPOTS_F = new Float32Array(SUN_SPOTS.flat());
 
-function drawSun(buf, w, h, cx, cy, P, ang, s) {
-  const G2 = sunTile(), N = G2.N, ca = Math.cos(ang), sa = Math.sin(ang), s2 = 1 / Math.sqrt(s), CR = SUN_CR, CR2 = CR * CR;
+// corona (optional) squeezes the corona's falloff into a tighter halo (seen from close up, in
+// 3D, the full corona washed over the whole view).
+function drawSun(buf, w, h, cx, cy, P, ang, s, corona = SUN_CR) {
+  const G2 = sunTile(), N = G2.N, ca = Math.cos(ang), sa = Math.sin(ang), s2 = 1 / Math.sqrt(s), CR = corona, CR2 = CR * CR;
   const ext = P * CR * Math.max(s, 1);
   const x0 = Math.max(0, Math.floor(cx - ext)), x1 = Math.min(w, Math.ceil(cx + ext)), y0 = Math.max(0, Math.floor(cy - ext)), y1 = Math.min(h, Math.ceil(cy + ext));
   const drift = (T * 3) | 0, rot = T * 0.02, cr = Math.cos(rot), sr = Math.sin(rot);
-  const iP2 = 1 / (P * P), iP = 1 / P, is = 1 / s, is2 = 1 / s2, lutK = SUN_LUT_N / (CR2 - 1), LQ = _sunLut.q, LM = _sunLut.m;
+  const iP2 = 1 / (P * P), iP = 1 / P, is = 1 / s, is2 = 1 / s2, lutK = SUN_LUT_N / (CR2 - 1), LQ = _sunLut.q, LM = _sunLut.m; // (the LUT spans 1..CR² whatever CR is)
   const cA = SUN_COLS[4], cB = SUN_COLS[1], dR = cB[0] - cA[0], dG = cB[1] - cA[1], dB = cB[2] - cA[2];
   const spots = SUN_SPOTS_F, nS = spots.length, gt = G2.t, gi = ((drift >> 1) % N + N) % N;
   for (let j = y0; j < y1; j++) {
@@ -562,101 +571,3 @@ function drawGiantRing(cx, cy, R, front) {
   }
 }
 
-function renderSystem() {
-  const w = VW, h = VH, Z = ZOOM;
-  if (!SYS.img || SYS.img.width !== w || SYS.img.height !== h) { SYS.img = new ImageData(w, h); SYS.buf = new Uint32Array(SYS.img.data.buffer); }
-  const buf = SYS.buf;
-  const ox = Math.round(boat.x * Z) - Math.round((boat.x - cam.x) * Z + w / 2), oy = Math.round(boat.y * Z) - Math.round((boat.y - cam.y) * Z + h / 2);
-  SYS.view = { ox, oy, Z };
-  buf.fill(pk('#070b1f'));
-  const sx = Math.floor(cam.x * 0.004), sy = Math.floor(cam.y * 0.004);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const hs = hash01(i + sx, j + sy, 7990);
-    if (hs < 0.004) buf[j * w + i] = hs < 0.001 ? pk('#ffffff') : pk('#9aa6d6');
-  }
-  const s = SYS.sun;
-  if (s.state !== 2) drawSun(buf, w, h, s.x * Z - ox, s.y * Z - oy, SUN_R * Z * s.shrink, s.ang, s.state === 1 ? s.stretch : 1);
-  ctx.putImageData(SYS.img, 0, 0);
-  const on = (x, y, r) => x * Z - ox + r > 0 && x * Z - ox - r < w && y * Z - oy + r > 0 && y * Z - oy - r < h;
-  // the belt
-  const B = SYS.belt;
-  for (let i = 0; i < B.n; i++) {
-    if (B.gone[i]) continue;
-    const fit = B.fit[i], a = smallFade(fit);
-    if (a <= 0 || !on(B.x[i], B.y[i], fit * Z)) continue;
-    const R = Math.round(fit * Z / 2);
-    if (R < 1) { ctx.fillStyle = '#8a7f74'; ctx.fillRect(Math.round(B.x[i] * Z - ox), Math.round(B.y[i] * Z - oy), 1, 1); continue; }
-    const sp = rockSprite(B.seed[i], R);
-    ctx.globalAlpha = a;
-    ctx.drawImage(sp.cv, Math.round(B.x[i] * Z - ox - sp.R), Math.round(B.y[i] * Z - oy - sp.R));
-    ctx.globalAlpha = 1;
-  }
-  // comets: tails streaming away from the Sun
-  for (const c of SYS.comets) {
-    if (c.gone || smallFade(c.fit) <= 0) continue;
-    const [lx, ly] = lightFrom(), d = Math.hypot(c.x - lx, c.y - ly) || 1, tl = Math.min(9000, 1.6e8 / d) * Z, ux = (c.x - lx) / d, uy = (c.y - ly) / d;
-    const cx = c.x * Z - ox, cy = c.y * Z - oy;
-    if (!on(c.x, c.y, tl + 4)) continue;
-    for (let k = 0; k < tl; k += 1) {
-      const f = 1 - k / tl, wob = Math.sin(k * 0.3 + T * 2) * k * 0.04;
-      ctx.globalAlpha = f * 0.7;
-      ctx.fillStyle = k % 3 ? '#a6ecf6' : '#ffffff';
-      ctx.fillRect(Math.round(cx + ux * k - uy * wob), Math.round(cy + uy * k + ux * wob), 1, 1);
-    }
-    ctx.globalAlpha = 1;
-    const R = Math.max(1, Math.round(c.fit * Z / 2));
-    ctx.fillStyle = '#eef6ff';
-    ctx.fillRect(Math.round(cx) - (R >> 1), Math.round(cy) - (R >> 1), R, R);
-  }
-  // planets, giants, moons (giants first, so their moons pass in front)
-  for (const pass of [0, 1]) for (const b of SYS.bodies) {
-    if (b.eaten || (b.kind === 'moon') !== !!pass) continue;
-    const fit = 2 * b.R, a = smallFade(fit), R = Math.max(1, Math.round(b.R * Z));
-    if (a <= 0 || !on(b.x, b.y, R * (b.rings ? b.rings[1] : 1) + 2) || R > 1500) continue;
-    const sp = bodySprite(b, R, lightBucket(b.x, b.y));
-    ctx.globalAlpha = a;
-    ctx.drawImage(sp.cv, Math.round(b.x * Z - ox - sp.W / 2), Math.round(b.y * Z - oy - sp.H / 2));
-    ctx.globalAlpha = 1;
-  }
-  // drifting rocks
-  for (const r of SYS.drift) {
-    const sp = rockSprite(r.seed, Math.max(1, Math.round(r.r * Z)));
-    ctx.drawImage(sp.cv, Math.round(r.x * Z - ox - sp.R), Math.round(r.y * Z - oy - sp.R));
-  }
-  // things flying in whole
-  for (const f of SYS.flies) {
-    const e = f.t * f.t, th = 1.8 * f.t, c = Math.cos(th), sn = Math.sin(th), dx = f.x - boat.x, dy = f.y - boat.y, kk = 1 - e;
-    const x = boat.x + (dx * c - dy * sn) * kk, y = boat.y + (dx * sn + dy * c) * kk, sc = (Z / f.Z) * (1 - f.t * 0.85);
-    const W2 = Math.max(1, Math.round(f.cv.width * sc)), H2 = Math.max(1, Math.round(f.cv.height * sc));
-    ctx.globalAlpha = 1 - f.t * 0.5;
-    ctx.drawImage(f.cv, Math.round(x * Z - ox - W2 / 2), Math.round(y * Z - oy - H2 / 2), W2, H2);
-  }
-  ctx.globalAlpha = 1;
-  // the gas giant in its ring (or the red giant it swells into, and its collapse)
-  const R = Math.max(2, Math.round(boat.len * Z / 2)), cx = Math.round(boat.x * Z - ox), cy = Math.round(boat.y * Z - oy) + (boat.bump > 0 ? 1 : 0);
-  const nova = SYS.rg && SYS.rg.nova;
-  if (boat.cls.def === 'redgiant') {
-    if (nova && nova.t > NOVA.fall) { ctx.fillStyle = 'rgba(3,4,12,0.9)'; ctx.fillRect(0, 0, w, h); }
-    if (!nova) drawRedGiant(cx, cy, R, 1, 1);
-    else if (nova.t < NOVA.flicker) drawRedGiant(cx, cy, R, 1 - 0.08 * nova.t / NOVA.flicker, 0.5 + 0.5 * hash01(FRAME >> 1, 0, 9410));
-    else if (nova.t < NOVA.fall) drawRedGiant(cx, cy, R, Math.max(0.02, (1 - smooth01(NOVA.flicker, NOVA.fall, nova.t)) ** 2), 1.2);
-    else { // a single bright point, in near silence
-      ctx.fillStyle = '#fff6e0'; ctx.fillRect(cx - 1, cy - 1, 2, 2);
-      if ((FRAME >> 3) & 1) { ctx.fillStyle = 'rgba(255,240,210,0.5)'; ctx.fillRect(cx - 3, cy, 6, 1); ctx.fillRect(cx, cy - 3, 1, 6); }
-    }
-  } else {
-    drawGiantRing(cx, cy, R, false);
-    drawGiant(cx, cy, R);
-    drawGiantRing(cx, cy, R, true);
-  }
-  // debris and plasma spiralling in
-  for (const b of SYS.bits) {
-    if (b.t < 0) continue;
-    const e = Math.pow(b.t, 1.4), th = b.sw * b.t, c = Math.cos(th), sn = Math.sin(th), kk = 1 - e;
-    const x = boat.x + (b.dx * c - b.dy * sn) * kk, y = boat.y + (b.dx * sn + b.dy * c) * kk;
-    ctx.fillStyle = b.col;
-    ctx.fillRect(Math.round(x * Z - ox), Math.round(y * Z - oy), 1, 1);
-  }
-  // a flash: arriving here, and swallowing the Sun
-  if (SYS.flash > 0) { ctx.fillStyle = `rgba(255,250,230,${Math.min(1, SYS.flash).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
-}

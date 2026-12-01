@@ -41,16 +41,73 @@ function resize() {
 addEventListener('resize', resize);
 
 addEventListener('keydown', e => {
+  if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) { setPause(!PAUSE.on); e.preventDefault(); return; }
   keys[e.code] = true;
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-addEventListener('pointerdown', e => { touch.active = true; touch.x = e.clientX; touch.y = e.clientY; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; setPause(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) setPause(true); });
+// (a two-finger tap pauses on a phone; while paused, any tap resumes)
+const fingers = new Set();
+addEventListener('pointerdown', e => {
+  fingers.add(e.pointerId);
+  if (PAUSE.on) { setPause(false); return; }
+  if (fingers.size >= 2) { setPause(true); return; }
+  touch.active = true; touch.x = e.clientX; touch.y = e.clientY;
+});
 addEventListener('pointermove', e => { if (touch.active) { touch.x = e.clientX; touch.y = e.clientY; } });
-addEventListener('pointerup', () => { touch.active = false; });
-addEventListener('pointercancel', () => { touch.active = false; });
+addEventListener('pointerup', e => { fingers.delete(e.pointerId); if (!fingers.size) touch.active = false; });
+addEventListener('pointercancel', e => { fingers.delete(e.pointerId); if (!fingers.size) touch.active = false; });
 addEventListener('contextmenu', e => e.preventDefault());
+
+// ---- pause ---------------------------------------------------------------------------
+// P or Esc (or a two-finger tap) pauses, and so does leaving the tab or window. The last
+// frame is kept and dimmed under a card in the logo's letters; nothing moves until you
+// come back.
+const PAUSE = { on: false, snap: null, card: null };
+function setPause(on) {
+  if (PAUSE.on === on || (on && !boat.cls)) return;
+  PAUSE.on = on;
+  for (const k in keys) keys[k] = false;
+  touch.active = false;
+  if (on) {
+    if (!PAUSE.snap || PAUSE.snap.width !== canvas.width || PAUSE.snap.height !== canvas.height) PAUSE.snap = makeCanvas(canvas.width, canvas.height);
+    PAUSE.snap.getContext('2d').drawImage(canvas, 0, 0);
+  }
+}
+function drawPause() {
+  const [visW, visH] = titleVis();
+  ctx.drawImage(PAUSE.snap, 0, 0);
+  ctx.fillStyle = 'rgba(8,14,40,0.55)';
+  ctx.fillRect(0, 0, VW, VH);
+  const cap = clamp(Math.round(visH * 0.12), 14, 40), key = cap + '|' + visW;
+  if (!PAUSE.card || PAUSE.card.key !== key) {
+    const M = logoMetrics('PAUSED', cap), D = titleDepth(cap), letters = [];
+    let x = 0;
+    for (const ch of 'PAUSED') { const g = logoGlyph(ch, M.s, M.sw, D); letters.push({ x, g }); x += g.w + M.gap; }
+    PAUSE.card = { key, w: M.w, h: cap + D, letters, hint: hintSprite(matchMedia('(pointer: coarse)').matches ? 'tap to carry on' : 'P to carry on') };
+  }
+  const C = PAUSE.card, x0 = Math.round((visW - C.w) / 2), y0 = Math.round(visH * 0.38 - C.h / 2);
+  for (const l of C.letters) ctx.drawImage(l.g.sh, x0 + l.x + 2, y0 + 4);
+  C.letters.forEach((l, i) => ctx.drawImage(l.g.cv, x0 + l.x, y0 + (Math.sin(performance.now() / 480 - i * 0.75) > 0.25 ? 1 : 0)));
+  const hx = Math.round((visW - C.hint.W) / 2), hy = y0 + C.h + Math.max(6, Math.round(cap * 0.4));
+  ctx.drawImage(C.hint.sh, hx + 1, hy + 2);
+  ctx.drawImage(C.hint.cv, hx, hy);
+}
+
+// Where the player is on screen (client px), set by whichever realm drew the frame, so the
+// pointer steers from the player itself, not the middle of the screen (the camera leads
+// the player, and frames a flyer above its shadow).
+const PLAYER_SCREEN = { x: NaN, y: NaN };
+function setPlayerScreen(ax, ay) {
+  const dpr = window.devicePixelRatio || 1;
+  PLAYER_SCREEN.x = ax * SCALE / dpr; PLAYER_SCREEN.y = ay * SCALE / dpr;
+}
+function pointerFromPlayer() {
+  const px = Number.isFinite(PLAYER_SCREEN.x) ? PLAYER_SCREEN.x : innerWidth / 2, py = Number.isFinite(PLAYER_SCREEN.y) ? PLAYER_SCREEN.y : innerHeight / 2;
+  return [touch.x - px, touch.y - py];
+}
 
 // Animate the camera to a new zoom (or jump there).
 function zoomTo(to, instant, dur = 1.2) {
@@ -282,6 +339,8 @@ function render(target, w, h, R) {
   if (smallFade(1.7) > 0) for (const p of partsInRect(vx0 - 2, vy0 - 2, vx1 + 2, vy1 + 2)) list.push({ y: p.y, d: () => drawPart(p, ox, oy, R) });
   for (const n of npcs) list.push({ y: n.y, d: () => drawNPC(n, ox, oy, R) });
   fishFins(list, ox, oy, R);
+  jackWorldList(list, ox, oy, R);
+  towList(list, ox, oy, R);
   const flying = boat.cls.fly || boat.alt > 0.5;
   if (!flying) list.push({ y: boat.y, d: () => drawPlayer(ox, oy, R) });
   // downtown megastructures and supertall towers: sorted with everything on the
@@ -310,6 +369,7 @@ function render(target, w, h, R) {
   drawBalloons();
   drawPlanes(true);
   drawAirTraffic(ox, oy, R);
+  drawJackAir(ox, oy, R);
   // once the sky ship flies above cloud height, the clouds pass beneath it
   const overClouds = flying && boat.alt > 90;
   if (overClouds) drawClouds(ox, oy, R, false);
@@ -401,11 +461,16 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
+  if (PAUSE.on) { drawPause(); requestAnimationFrame(frame); return; } // (nothing moves; T stands still)
   T += dt;
   FRAME++;
   SPRITE_BUDGET = ZOOM > 3 ? 1 : 2;
+  updateCombo(dt);
+  if (!boat.cls.space || boat.cls.space === 'orbit') setPlayerScreen(VW / 2 + (boat.x - cam.x) * ZOOM, VH / 2 + (boat.y - boat.alt - cam.y) * ZOOM); // (the other realms set it as they draw you)
   if (boat.cls.space) { // in space: its own update and drawing (orbit: space.js, the star system: system.js, the galaxy: galaxy.js, the end: web.js)
     ({ orbit: spaceFrame, system: systemFrame, galaxy: galaxyFrame, web: webFrame })[boat.cls.space](dt);
+    jackUpdate(dt);
+    drawJackEdge();
     drawGrowthBar();
     devTick(now);
     requestAnimationFrame(frame);
@@ -435,6 +500,8 @@ function frame(now) {
   updateFloods(dt);
   updateMoon(dt);
   updateTitle(dt);
+  jackUpdate(dt);
+  updateLandfall(dt);
   if (boat.cls.space) { requestAnimationFrame(frame); return; } // just handed over to orbit: draw it next frame
   // high enough up, the world is drawn flat into a bigger frame and warped onto the planet's curve
   const curved = planetFrame(VW, VH), tg = curved ? curved.g : ctx;
@@ -453,6 +520,8 @@ function frame(now) {
   }
   if (curved) { planetWarp(); drawMoonPass(); }
   if (BEACH.on && BEACH.t < 6) { ctx.fillStyle = `rgba(255,255,255,${(1 - smooth01(0.3, 6, BEACH.t)).toFixed(3)})`; ctx.fillRect(0, 0, VW, VH); } // out of the white
+  drawJackEdge();
+  drawLandfall();
   drawTitle();
   drawGrowthBar();
   devTick(now);

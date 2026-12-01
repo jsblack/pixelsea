@@ -561,10 +561,22 @@ function cityEatenAt(x, y) {
 // ---- eating ------------------------------------------------------------------------------
 // Mass per unit area (the trench by zone; whole cities and massifs by area),
 // tuned so an island that keeps finding land fills up in about 6 minutes.
+// (2026-12-01, after playtesting: a little more, and the pull reaches further once the planet
+// curves (below), for a shorter stage: about 4 minutes)
 const RHO = {
-  zone: { [Z_NONE]: 0.0055, [Z_MEADOW]: 0.0095, [Z_FOREST]: 0.0145, [Z_FARM]: 0.012, [Z_SUB]: 0.024, [Z_MID]: 0.034, [Z_IND]: 0.029, [Z_PARK]: 0.012, [Z_PLAZA]: 0.012 },
-  city: 0.018, mtn: 0.0145,
+  zone: { [Z_NONE]: 0.006, [Z_MEADOW]: 0.0105, [Z_FOREST]: 0.016, [Z_FARM]: 0.0132, [Z_SUB]: 0.026, [Z_MID]: 0.037, [Z_IND]: 0.032, [Z_PARK]: 0.013, [Z_PLAZA]: 0.013 },
+  city: 0.0195, mtn: 0.0158,
 };
+
+// Once the planet starts to curve away (planet.js), the island's pull grows: whole cities and
+// massifs are torn in from further and further off (up to WARP_PULL times its reach), its
+// trench widens, and dust streams in from all round.
+const WARP_PULL = 2.5;
+function isleWarpK() {
+  if (boat.cls.def !== 'isle') return 0;
+  const t = clamp((Math.log(boat.len) - Math.log(2500)) / (Math.log(18000) - Math.log(2500)), 0, 1);
+  return smooth01(0.2, 0.95, t);
+}
 
 function isCutAt(x, y) {
   for (const c of cutsIn(x, y, x, y)) {
@@ -591,7 +603,7 @@ const ISLE_STATS = { trench: 0, city: 0, mtn: 0, storm: 0 }; // mass eaten by so
 // The trench: each time the island has moved a little, the band it swept is
 // sampled (for mass) and cut. A cut that carries straight on is extended.
 function trenchStep() {
-  const L = boat.cls.len, r = L * 0.4, x = boat.x, y = boat.y;
+  const L = boat.cls.len, r = L * 0.4 * (1 + 0.3 * isleWarpK()), x = boat.x, y = boat.y;
   if (!SW.last) { SW.last = [x, y]; return; }
   const [lx, ly] = SW.last, d = Math.hypot(x - lx, y - ly);
   if (d < r * 0.25) return;
@@ -630,13 +642,13 @@ function trenchStep() {
       patchCut(inc); // only the new stretch needs painting
       globeCut(inc);
       if (!c.wet && !c.fq && (cutTouchesSea(inc) || touchesWet(inc))) wetten(c);
-      if (mass > 0) grow(mass);
+      if (mass > 0) grow(mass, 'flow');
       return;
     }
   }
   SW.cut = makeSwath(lx, ly, x, y, r);
   addCut(SW.cut);
-  if (mass > 0) grow(mass);
+  if (mass > 0) grow(mass, 'flow');
 }
 
 // Points around and under the hull that count as touching (pushed a little
@@ -656,31 +668,37 @@ function touchPoints() {
 
 function captureLand(ax, ay, bx, by, reach, dt) {
   trenchStep();
-  const pts = touchPoints();
+  const pts = touchPoints(), wk = isleWarpK(), pull = reach * (1 + (WARP_PULL - 1) * wk);
+  // the long reach shows: dust and debris streaming in off the land all round
+  if (wk > 0) for (let i = 0, n = Math.round(dt * 160 * wk); i < n; i++) {
+    const a = Math.random() * Math.PI * 2, r = reach * (1 + Math.random() * (pull / reach - 1)), x = boat.x + Math.cos(a) * r, y = boat.y + Math.sin(a) * r, h = landH(x, y);
+    if (h <= 0) continue;
+    addSuck(x, y, rpick(h > MASSIF_H ? ['#9b938c', '#c0b7aa', '#e6edf8'] : SUCK_COLS[cellZone(Math.floor(x / CITY.SX), Math.floor(y / CITY.SY))] || DUST_COLS), Math.random() < 0.3 ? 2 : 1, 0.9 + Math.random() * 0.6);
+  }
   // whole massifs: any the rim touches, or whose middle passes under the hull
   for (const [x, y, h] of pts) {
     if (h < MASSIF_H) continue;
     const m = massifAt(x, y);
     if (!GONE.has(m.id) && canEatWhole('massif', m.fit)) eatMassif(m);
   }
-  if (reach > MASSIF_S * 0.4) {
+  if (pull > MASSIF_S * 0.4) {
     const S = MASSIF_S, W = MASSIF_W;
-    for (let mj = Math.floor((Math.min(ay, by) - reach - W) / S); mj <= Math.floor((Math.max(ay, by) + reach + W) / S); mj++)
-      for (let mi = Math.floor((Math.min(ax, bx) - reach - W) / S); mi <= Math.floor((Math.max(ax, bx) + reach + W) / S); mi++) {
+    for (let mj = Math.floor((Math.min(ay, by) - pull - W) / S); mj <= Math.floor((Math.max(ay, by) + pull + W) / S); mj++)
+      for (let mi = Math.floor((Math.min(ax, bx) - pull - W) / S); mi <= Math.floor((Math.max(ax, bx) + pull + W) / S); mi++) {
         if (GONE.has('mf' + mi + ',' + mj) || !continentNear(mi * S, mj * S, (mi + 1) * S, (mj + 1) * S)) continue;
         const m = massifInfo(mi, mj);
-        if (m.n && segDist2(m.x, m.y, ax, ay, bx, by) < reach * reach && canEatWhole('massif', m.fit)) eatMassif(m);
+        if (m.n && segDist2(m.x, m.y, ax, ay, bx, by) < pull * pull && canEatWhole('massif', m.fit)) eatMassif(m);
       }
   }
   // whole cities
-  const pad = reach + 6500;
+  const pad = pull + 6500;
   const x0 = Math.min(ax, bx) - pad, x1 = Math.max(ax, bx) + pad, y0 = Math.min(ay, by) - pad, y1 = Math.max(ay, by) + pad;
   if (!continentNear(x0, y0, x1, y1)) return;
   const near = centresNear(x0, y0, x1, y1);
   for (const c of near) {
-    if (GONE.has(c.id) || Math.sqrt(segDist2(c.x, c.y, ax, ay, bx, by)) > reach + c.r + 1300) continue;
+    if (GONE.has(c.id) || Math.sqrt(segDist2(c.x, c.y, ax, ay, bx, by)) > pull + c.r + 1300) continue;
     if (partOfMetro(c, near)) continue;
-    if (segDist2(c.x, c.y, ax, ay, bx, by) > reach * reach && !pts.some(([x, y, h]) => h > 0 && cityOwnDensity(c, x, y) >= CITY_TOUCH)) continue;
+    if (segDist2(c.x, c.y, ax, ay, bx, by) > pull * pull && !pts.some(([x, y, h]) => h > 0 && cityOwnDensity(c, x, y) >= CITY_TOUCH)) continue;
     const fit = cityFit(c);
     if (canEatWhole('city', fit)) eatCity(c, fit, near);
   }

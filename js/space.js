@@ -8,16 +8,17 @@
 // planetoid hanging over the middle of its face. You don't fly about: you roll
 // the planet under you. Push the way you want to go and the planet turns that
 // way beneath you, over the poles and all (and it turns slowly on its own):
-//   - landmasses that fit tear off whole as they pass under you: islets
-//     first, then small continents, then the great ones; the ice caps are
-//     ripped up wherever you roll over them (and pieces that fit go whole)
-//   - cities, volcanoes, hurricanes and satellites go whole (surface.js)
-//   - asteroids fall in toward you: snacks
-//   - the moon goes round on a tilted orbit, in front and behind; once you're
-//     big enough its gravity pulls it in
-//   - at 90% grown the planet starts to break up: it swings out from under
-//     you, cracks open and glows, and its magma streams up into you; then it
-//     bursts, and the pieces are drawn into you, worn away as they come
+//   - whatever rolls under you is eaten: land and ice are torn up along your
+//     track, leaving it dark; islets and landmasses that fit tear off whole
+//   - cities, volcanoes, hurricanes and a few satellites go whole (surface.js)
+//   - the moon goes round on a tilted orbit, in front and behind. At 85%
+//     grown your gravity drags it out of its orbit and down onto the planet:
+//     the impact cracks the planet open from that spot, and while you roll on
+//     its magma streams up into you; then it bursts, and the pieces are drawn
+//     into you, worn away as they come
+// (2026-12-01, after playtesting: the camera keeps the planet filling the view
+// while the planetoid grows on screen, and there are no asteroids: rolling the
+// planet and eating it is the stage)
 // A ring of debris round it thickens as it grows (its progress cue).
 // ---------------------------------------------------------------------------
 
@@ -40,12 +41,19 @@ const MOON_ORBIT = 250, MOON_KM = 36;   // its orbit's radius and its own
 // MOON_ROLL) whose near half crosses in front of the planet's lower face and whose far
 // half passes behind it. Once a minute and a bit (MOON_W) it swings round.
 const MOON_TILT = 0.45, MOON_ROLL = -0.3, MOON_W = (Math.PI * 2) / 75;
-const MOON_PULL = 90;                   // planetoid size (km) at which the moon comes in
-const MOON_MASS = 3800;
+const MOON_AT = 0.85;                   // grown this far, your pull drags the moon down onto the planet
+const MOON_MASS = 900;
 const LAND_SLACK = 1.15, ICE_SLACK = 1.15; // how much bigger than the planetoid a landmass / piece of ice cap can be and still come away
 const SPIN_W = (Math.PI * 2) / 150;     // the planet turning on its own
-const ROLL_MAX = 0.28;                  // the fastest you can roll it (rad/s): a turn in about 22 s
-const CRACK_AT = 0.9, CRACK_T = 12;     // it breaks up from 90% grown, cracking for 12 s before it bursts
+const ROLL_MAX = 0.26;                  // the fastest you can roll it (rad/s): a turn in about 24 s
+const CRACK_T = 12;                     // from the moon's impact it cracks for 12 s before it bursts
+// what you eat as you roll: a patch under you, PATCH_R km in radius plus PATCH_K of your size
+// (wider as you grow, but not in step, so the planet lasts)
+const PATCH_R = 5, PATCH_K = 0.14;
+// The camera keeps the planet's radius at least this much of the screen's height (the planetoid
+// grows on screen instead of the planet shrinking away under it)
+const PLANET_VIEW = 0.5;
+function planetoidMinZoom() { return PLANET_VIEW * VH / PLANET_KM; }
 
 // ---- entering and leaving ---------------------------------------------------------------
 function spaceEnter(wx, wy) {
@@ -68,6 +76,7 @@ function spaceEnter(wx, wy) {
   S.planet = { state: 0, t: 0, x: 0, y: 0 };
   S.zoomK = 1;
   S.rocks = []; S.bits = []; S.flies = []; S.sparks = [];
+  S.impact = null; S.food0 = 0; S.bare = false; S.leftT = 0;
   S.on = true;
   lastView = null;
   zoomTo(zoomFor(boat.len), true);
@@ -86,7 +95,7 @@ function moonPlace(m) {
 function spaceRoll(dt) {
   const C = boat.cls, S = SPACE, [px, py] = spaceControls();
   boat.thrust = px || py ? 1 : 0;
-  const top = Math.min(ROLL_MAX, C.maxSpd * 0.36 / PLANET_KM), k = 1 - Math.exp(-dt * (boat.thrust ? C.push : C.drag));
+  const top = Math.min(ROLL_MAX, 0.07 + 0.0006 * boat.len), k = 1 - Math.exp(-dt * (boat.thrust ? C.push : C.drag));
   S.wx += (px * top - S.wx) * k; S.wy += (py * top - S.wy) * k;
   if (boat.thrust) boat.a += angDiff(Math.atan2(py, px), boat.a) * (1 - Math.exp(-dt * 8));
   const w = Math.hypot(S.wx, S.wy);
@@ -118,7 +127,7 @@ const _spaceSpr = new Map();
 function spaceSprite(key, make) {
   let s = _spaceSpr.get(key);
   if (!s) {
-    if (_spaceSpr.size > 300) _spaceSpr.delete(_spaceSpr.keys().next().value);
+    if (_spaceSpr.size > 600) _spaceSpr.delete(_spaceSpr.keys().next().value);
     s = make();
     _spaceSpr.set(key, s);
   }
@@ -217,60 +226,37 @@ function updateSpace(dt) {
   m3spin(S.prot, dt * 0.3);
   surfaceUpdate(dt);
   S.flash = Math.max(0, S.flash - dt * 1.3);
-  // the moon, in its orbit or being pulled in
+  // the moon: in its orbit; then (at MOON_AT grown, or once the planet is nearly bare) your
+  // gravity drags it out: it whips round faster, its orbit tightening, comes round in front,
+  // and falls onto the planet's face
   const m = S.moon;
+  if ((S.leftT = (S.leftT || 0) - dt) <= 0) { S.leftT = 2; S.bare = globeLeft(G_LAND) + globeLeft(G_ICE) < (S.food0 || (S.food0 = globeLeft(G_LAND) + globeLeft(G_ICE))) * 0.15; } // (or once most of it's gone, wherever you are)
   if (m.state === 0) {
-    // once big enough its gravity takes hold: the moon whips round faster, its orbit
-    // tightening, swings round behind the planet, and comes out at you
-    if (L >= MOON_PULL && !m.grab) { m.grab = true; S.zoomK = 0.9; } // (pulling back a little to watch it come)
+    if ((growthProgress() >= MOON_AT || S.bare) && !m.grab) m.grab = true;
     m.w += ((m.grab ? 0.95 : MOON_W) - m.w) * (1 - Math.exp(-dt * 0.8));
-    if (m.grab) m.r += (MOON_ORBIT * 0.8 - m.r) * (1 - Math.exp(-dt * 0.6));
+    if (m.grab) m.r += (MOON_ORBIT * 0.75 - m.r) * (1 - Math.exp(-dt * 0.6));
     m.a += m.w * m.dir * dt;
     moonPlace(m);
     if (m.grab && m.z < -0.5 * m.r) m.back = true;
-    if (m.back && m.z > 0.25 * m.r) {
-      m.state = 1; m.t = 0; m.k = 1; m.sx = m.x; m.sy = m.y; m.sc0 = m.sc;
-      // spiral in the way it was already going round the planetoid
-      const n = { a: m.a + m.dir * 0.01, r: m.r }; moonPlace(n);
-      m.spin = Math.sign((m.x - boat.x) * (n.y - m.y) - (m.y - boat.y) * (n.x - m.x)) || 1;
-    }
+    if (m.back && m.z > 0.35 * m.r) moonFall(m);
   } else if (m.state === 1) {
     m.t += dt;
-    const e = smooth01(0, 4.5, m.t), th = m.spin * e * 1.1 * Math.PI;
-    const dx = m.sx - boat.x, dy = m.sy - boat.y, c = Math.cos(th), s = Math.sin(th);
-    m.x = boat.x + (dx * c - dy * s) * (1 - e); m.y = boat.y + (dx * s + dy * c) * (1 - e);
-    m.k = 1 - e * 0.75; // chunks tear off it as it comes
-    if (Math.random() < dt * 40 * e) spaceBit(m.x + (Math.random() - 0.5) * MOON_KM * m.k, m.y + (Math.random() - 0.5) * MOON_KM * m.k, rpick(['#bfc2cf', '#9a9daf', '#dfe1e9', '#73768a']));
-    if (m.t >= 4.5) { m.state = 2; S.zoomK = 1; grow(MOON_MASS); boat.flash = 0.6; for (let i = 0; i < 40; i++) spaceBit(boat.x + (Math.random() - 0.5) * L * 2, boat.y + (Math.random() - 0.5) * L * 2, '#dfe1e9'); }
+    const e = smooth01(0, MOON_FALL, m.t), q = e * e;
+    m.x = m.sx + (m.ix - m.sx) * q + m.cx * Math.sin(e * Math.PI) * (1 - e);
+    m.y = m.sy + (m.iy - m.sy) * q + m.cy * Math.sin(e * Math.PI) * (1 - e);
+    m.k = 1 - e * 0.45; // chunks tear off it as it comes
+    if (Math.random() < dt * 30 * e) spaceBit(m.x + (Math.random() - 0.5) * MOON_KM * m.k, m.y + (Math.random() - 0.5) * MOON_KM * m.k, rpick(['#bfc2cf', '#9a9daf', '#dfe1e9', '#73768a']));
+    if (m.t >= MOON_FALL) moonImpact(m);
   }
   // the planet: whole, breaking up, or gone
-  if (p.state === 0 && growthProgress() >= CRACK_AT && m.state === 2) planetBreak();
   if (p.state === 1) planetBreaking(dt);
   // the planet gone, its debris ring collapses into the planetoid, and it flares into the next form
   if (p.state === 2) {
     p.after = (p.after || 0) + dt;
     if (p.after > 1.8 && STAGES[boat.stage].finale === 'planet' && boat.stage < STAGES.length - 1) { evolve(); return; }
   }
-  // asteroids (sized to the planetoid, so there's always something to eat), falling in from
-  // off screen toward it, or across the planet's face
-  const diag = Math.hypot(VW, VH) / ZOOM;
-  // (in a drought, when nothing on the planet fits yet, more of them, and more aimed at you)
-  if ((S.droughtT = (S.droughtT || 0) - dt) <= 0) { S.droughtT = 0.5; S.drought = p.state === 0 && !planetFood(); }
-  if (p.state === 0 && S.rocks.length < (S.drought ? 14 : 10) && Math.random() < dt * (S.drought ? 2.6 : 1.3)) {
-    const a = Math.random() * Math.PI * 2, d = diag * (0.65 + Math.random() * 0.3), big = Math.random() < 0.15;
-    const r = L * (big ? 0.6 + Math.random() * 0.3 : 0.03 + Math.pow(Math.random(), 1.5) * 0.22), v = L * (0.12 + Math.random() * 0.2);
-    const x = cam.x + Math.cos(a) * d, y = cam.y + Math.sin(a) * d;
-    let tx, ty;
-    if (Math.random() < (S.drought ? 0.7 : 0.45)) { tx = boat.x + (Math.random() - 0.5) * L * 3; ty = boat.y + (Math.random() - 0.5) * L * 3; }
-    else { const b = Math.random() * Math.PI * 2, q = Math.sqrt(Math.random()) * PLANET_KM; tx = p.x + Math.cos(b) * q; ty = p.y + Math.sin(b) * q; }
-    const h = Math.atan2(ty - y, tx - x);
-    S.rocks.push({ x, y, vx: Math.cos(h) * v, vy: Math.sin(h) * v, r, seed: (Math.random() * 1e6) | 0 });
-  }
-  for (let i = S.rocks.length - 1; i >= 0; i--) {
-    const r = S.rocks[i];
-    r.x += r.vx * dt; r.y += r.vy * dt;
-    if (Math.hypot(r.x - cam.x, r.y - cam.y) > diag * 1.4) S.rocks.splice(i, 1);
-  }
+  // (no asteroids any more: the planet is the meal)
+  S.rocks.length = 0;
   // debris spiralling in, sparks flying out, and things flying in whole
   for (let i = S.bits.length - 1; i >= 0; i--) { const b = S.bits[i]; b.t += dt / b.dur; if (b.t >= 1) S.bits.splice(i, 1); }
   for (let i = S.sparks.length - 1; i >= 0; i--) { const s = S.sparks[i]; s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= Math.exp(-dt * 1.2); s.vy *= Math.exp(-dt * 1.2); if ((s.life -= dt) <= 0) S.sparks.splice(i, 1); }
@@ -282,49 +268,62 @@ function updateSpace(dt) {
   }
 }
 
-// Is there anything on the planet that fits now?
-function planetFood() {
-  for (let i = 1; i < GLOBE.labels.length; i++) { const Lb = GLOBE.labels[i]; if (Lb && Lb.km2 > 400 && !Lb.eaten && landFits(Lb)) return true; }
-  for (const f of SURF.feats) if (!featGone(f) && featFits(f.fit)) return true;
-  return false;
-}
-
 function spaceBit(x, y, col, big) {
   if (SPACE.bits.length < 500) SPACE.bits.push({ dx: x - boat.x, dy: y - boat.y, col, t: -Math.random() * 0.1, dur: 0.6 + Math.random() * 0.5, sw: 1 + Math.random(), big: !!big });
 }
+// ---- the moon comes down -------------------------------------------------------------------
+// It falls from where it is in front of the planet onto a spot on the planet's face, off to
+// its side of you, bowing out a little as it comes.
+const MOON_FALL = 4.2;
+function moonFall(m) {
+  const a = Math.atan2(m.y, m.x), d = PLANET_KM * 0.62;
+  Object.assign(m, { state: 1, t: 0, k: 1, sx: m.x, sy: m.y, sc0: m.sc, ix: Math.cos(a) * d, iy: Math.sin(a) * d });
+  m.cx = -Math.sin(a) * PLANET_KM * 0.3 * m.dir; m.cy = Math.cos(a) * PLANET_KM * 0.3 * m.dir;
+  SPACE.zoomK = 0.92; // (pulling back a touch to watch it come)
+}
+function moonImpact(m) {
+  const S = SPACE, u = m.ix / PLANET_KM, v = m.iy / PLANET_KM, z = Math.sqrt(Math.max(0, 1 - u * u - v * v));
+  m.state = 2; S.flash = 0.9; S.zoomK = 1;
+  S.impact = { x: m.ix, y: m.iy, t: 0 };
+  // its rock sprays out over the planet and streams into you
+  for (let i = 0; i < 70; i++) spaceBit(m.ix + (Math.random() - 0.5) * MOON_KM, m.iy + (Math.random() - 0.5) * MOON_KM, rpick(['#bfc2cf', '#9a9daf', '#dfe1e9', '#ffb040', '#ff6a1c']), Math.random() < 0.4);
+  for (let i = 0; i < 90; i++) {
+    const a = Math.random() * Math.PI * 2, vv = 40 + Math.random() * 160;
+    S.sparks.push({ x: m.ix, y: m.iy, vx: Math.cos(a) * vv, vy: Math.sin(a) * vv, life: 0.4 + Math.random() * 0.7, col: rpick(['#fff0b0', '#ffb040', '#dfe1e9', '#9a9daf']) });
+  }
+  grow(MOON_MASS, 'raw');
+  boat.flash = 0.6;
+  planetBreak(globeTexAt(S.rot, u, v, z));
+}
+
 // ---- the planet's end --------------------------------------------------------------------
 // At 90% grown it starts to break up: it swings out from under the planetoid (the camera
 // framing both), cracks open across its face with magma glowing through, its land
 // scorched, turning faster; magma streams up into the planetoid, carrying it to 99%.
 // Then it bursts: a flash, a shockwave, and its pieces fly apart and are drawn back
 // into the planetoid, worn away as they come; and the planetoid is full grown.
-function planetBreak() {
-  const S = SPACE, p = S.planet, L = boat.len, a = 0.15, dist = PLANET_KM * 1.04 + L * 0.5 + 30;
-  S.rocks = S.rocks.filter(r => canEat('asteroid', 2 * r.r));
-  Object.assign(p, { state: 1, t: 0, boom: false, L0: boat.lenTarget, dx: Math.cos(a) * dist, dy: Math.sin(a) * dist, walk: [], hot: [], dil: 0, shards: [] });
-  // frame the two of them
-  const PR = PLANET_KM * 1.06, x0 = Math.min(-L / 2, p.dx - PR), x1 = Math.max(L / 2, p.dx + PR), y0 = Math.min(-L / 2, p.dy - PR), y1 = Math.max(L / 2, p.dy + PR);
-  p.cx = (x0 + x1) / 2; p.cy = (y0 + y1) / 2;
-  p.zk = clamp(Math.min(VW * 0.46 / ((x1 - x0) / 2), VH * 0.46 / ((y1 - y0) / 2)) / zoomFor(boat.len), 0.4, 3);
-  // cracks start all over the planet and wander, branching
-  const R = rng(ihash(5, 5, 9200)), TW = GLOBE.TW, TH = GLOBE.TH;
-  for (let i = 0; i < 22; i++) p.walk.push({ c: R() * TW, r: TH * (0.1 + R() * 0.8), a: R() * Math.PI * 2, life: 260 + R() * 340 });
+function planetBreak(t0) {
+  const S = SPACE, p = S.planet;
+  Object.assign(p, { state: 1, t: 0, boom: false, L0: boat.lenTarget, dx: 0, dy: 0, walk: [], hot: [], dil: 0, shards: [] });
+  // cracks race out from where the moon hit, branching as they go, and a few more open elsewhere
+  const R = rng(ihash(5, 5, 9200)), TW = GLOBE.TW, TH = GLOBE.TH, c0 = t0 % TW, r0 = (t0 / TW) | 0;
+  for (let dc = -3; dc <= 3; dc++) for (let dr = -3; dr <= 3; dr++) if (dc * dc + dr * dr <= 9) crackPaint(clamp(r0 + dr, 0, TH - 1) * TW + ((c0 + dc + TW) % TW), 255);
+  for (let i = 0; i < 16; i++) p.walk.push({ c: c0, r: r0, a: i / 16 * Math.PI * 2 + R() * 0.3, life: 300 + R() * 360 });
+  for (let i = 0; i < 6; i++) p.walk.push({ c: R() * TW, r: TH * (0.1 + R() * 0.8), a: R() * Math.PI * 2, life: 150 + R() * 200 });
 }
 
 function planetBreaking(dt) {
   const S = SPACE, p = S.planet, G = GLOBE, S2 = STAGES[boat.stage], L99 = S2.len0 + (S2.maxLen - S2.len0) * 0.99;
   p.t += dt;
-  const e = smooth01(0, 2.2, p.t);
-  p.x = p.dx * e; p.y = p.dy * e;
+  if (S.impact) S.impact.t += dt;
   if (!p.boom) {
-    S.camX = p.cx * e; S.camY = p.cy * e; S.zoomK = 1 + (p.zk - 1) * e;
-    const c = clamp((p.t - 0.8) / CRACK_T, 0, 1);
+    const c = clamp(p.t / CRACK_T, 0, 1);
     crackGrow(dt, c);
     G.burn = c * 0.8;
     // the magma it draws in carries it to 99%
     boat.lenTarget = Math.max(boat.lenTarget, Math.sqrt(p.L0 * p.L0 + (L99 * L99 - p.L0 * p.L0) * c));
     for (let i = 0; i < 1 + c * 9; i++) magmaBit();
-    if (c >= 1 && p.t > CRACK_T + 1.4) planetBoom();
+    if (c >= 1 && p.t > CRACK_T + 0.6) { planetBoom(); S.zoomK = 0.8; } // (pulling back to watch the pieces fly)
     return;
   }
   // the pieces: flung apart, then drawn in, worn away as they come
@@ -348,7 +347,7 @@ function planetBreaking(dt) {
     if (Math.random() < dt * 24) spaceBit(s.x + (Math.random() - 0.5) * 20, s.y + (Math.random() - 0.5) * 20, rpick(['#ff8a2a', '#ffc85a', '#e8501a', '#8a7f74']));
   }
   if (!left && p.bt > 1) {
-    p.state = 2; p.after = 0; S.zoomK = 1; S.camX = S.camY = 0;
+    p.state = 2; p.after = 0; S.zoomK = 1; S.camX = S.camY = 0; S.impact = null;
     boat.lenTarget = S2.maxLen; boat.flash = 1;
   }
 }
@@ -438,49 +437,31 @@ function planetBoom() {
 
 // ---- eating -----------------------------------------------------------------------------
 function captureSpace(dt) {
-  const S = SPACE, L = boat.cls.len, reach = L * 0.5;
-  // while the planet is whole (and under the planetoid): landmasses under it that fit come
-  // away whole, read off the last frame, and so do the things on it
+  const S = SPACE, L = boat.cls.len, reach = PATCH_R + L * PATCH_K, p = S.planet;
+  // while the planet is under you (whole, or cracking open): what you roll over is eaten. Things
+  // on it that fit go whole first (cities, volcanoes, hurricanes, satellites: surface.js), then
+  // any landmass that fits tears off whole, and the rest of the land and ice under you is torn
+  // up as you go, leaving your track dark
   const v = S.view;
-  if (v && S.planet.state === 0) {
-    const sx = boat.x * v.Z - v.ox, sy = boat.y * v.Z - v.oy, rp = reach * v.Z;
-    let mass = 0;
-    for (let j = Math.max(0, Math.floor(sy - rp)); j < Math.min(VH, Math.ceil(sy + rp)); j++)
-      for (let i = Math.max(0, Math.floor(sx - rp)); i < Math.min(VW, Math.ceil(sx + rp)); i++) {
-        if ((i - sx) ** 2 + (j - sy) ** 2 > rp * rp) continue;
-        const o = j * VW + i, t = S.tex[o];
-        if (t < 0) continue;
-        const Lb = GLOBE.labels[GLOBE.label[t]];
-        if (Lb && !Lb.eaten && landFits(Lb)) { mass += eatLabel(Lb); continue; }
-        // ice is ripped up wherever it rolls under you, whatever your size: chunks fly up
-        // into you and dark polar sea opens behind
-        if (GLOBE.kind[t] === G_ICE) {
-          const c = S.buf[o];
-          mass += globeEatTexel(t);
-          if (Math.random() < 0.2) spaceBit((i + v.ox) / v.Z, (j + v.oy) / v.Z, rgbHex(c & 255, (c >>> 8) & 255, (c >>> 16) & 255), Math.random() < 0.4);
-        }
-      }
-    if (mass > 0) grow(mass);
-    surfaceCapture(rp, v.P, v.Z);
-  }
-  // asteroids: small ones are swallowed (gravity draws them in), big ones glance off
-  for (let i = S.rocks.length - 1; i >= 0; i--) {
-    const r = S.rocks[i], d = Math.hypot(r.x - boat.x, r.y - boat.y), fit = 2 * r.r;
-    if (canEat('asteroid', fit)) {
-      if (d < reach * 2.5) { const pull = dt * L * 0.6 / Math.max(d, 1); r.x += (boat.x - r.x) * pull; r.y += (boat.y - r.y) * pull; }
-      if (d < reach + r.r * 0.8) {
-        spaceFly(rockSprite(r.seed, Math.max(1, Math.round(r.r * ZOOM))).cv, r.x, r.y);
-        S.rocks.splice(i, 1);
-        grow(0.12 * fit * fit);
-      }
-    } else if (d < L * 0.5 + r.r) {
-      const nx = (r.x - boat.x) / (d || 1), ny = (r.y - boat.y) / (d || 1), vn = r.vx * nx + r.vy * ny;
-      if (vn < 0) { r.vx -= 1.8 * vn * nx; r.vy -= 1.8 * vn * ny; }
-      r.x = boat.x + nx * (L * 0.5 + r.r); r.y = boat.y + ny * (L * 0.5 + r.r);
-      boat.bump = 0.25;
+  if (!v || !(p.state === 0 || (p.state === 1 && !p.boom))) return;
+  const sx = boat.x * v.Z - v.ox, sy = boat.y * v.Z - v.oy, rp = reach * v.Z;
+  surfaceCapture(rp, v.P, v.Z);
+  let mass = 0, whole = 0;
+  for (let j = Math.max(0, Math.floor(sy - rp)); j < Math.min(VH, Math.ceil(sy + rp)); j++)
+    for (let i = Math.max(0, Math.floor(sx - rp)); i < Math.min(VW, Math.ceil(sx + rp)); i++) {
+      if ((i - sx) ** 2 + (j - sy) ** 2 > rp * rp) continue;
+      const o = j * VW + i, t = S.tex[o];
+      if (t < 0) continue;
+      const Lb = GLOBE.labels[GLOBE.label[t]];
+      if (Lb && !Lb.eaten && landFits(Lb)) { whole += eatLabel(Lb); continue; }
+      const k = GLOBE.kind[t];
+      if (k !== G_LAND && k !== G_ICE) continue;
+      const c = S.buf[o];
+      mass += globeEatTexel(t);
+      if (Math.random() < 0.1) spaceBit((i + v.ox) / v.Z, (j + v.oy) / v.Z, rgbHex(c & 255, (c >>> 8) & 255, (c >>> 16) & 255), Math.random() < 0.3);
     }
-  }
-  // (the moon passes in front of or behind the planetoid, never into it, until it's pulled in)
+  if (whole > 0) grow(whole);        // a landmass at one go: a pickup (it counts toward a combo)
+  if (mass > 0) grow(mass, 'flow');  // the track you roll
 }
 
 function landFits(Lb) {
@@ -543,7 +524,7 @@ function renderSpace() {
   tex.fill(-1);
   // the planet (shaking as it breaks up)
   const p = S.planet, P = PLANET_KM * Z, whole = p.state === 0 || (p.state === 1 && !p.boom);
-  const shake = p.state === 1 && !p.boom ? clamp((p.t - 0.8) / CRACK_T, 0, 1) * 2.2 : 0;
+  const shake = p.state === 1 && !p.boom ? clamp(p.t / CRACK_T, 0, 1) * 1.2 : 0;
   const pcx = p.x * Z - ox + Math.round((Math.random() - 0.5) * shake), pcy = p.y * Z - oy + Math.round((Math.random() - 0.5) * shake);
   // the moon behind the planet goes down first, so the planet (and its glow) cover it
   const m = S.moon, mShow = m.state !== 2 && MOON.state !== 1; // (not while the island's moon pass is still crossing)
@@ -556,7 +537,16 @@ function renderSpace() {
   if (whole) drawGlobe(buf, tex, w, h, pcx, pcy, P, S.rot);
   S.view = { ox, oy, Z, pcx, pcy, P };
   ctx.putImageData(S.img, 0, 0);
-  if (whole) drawSurface(pcx, pcy, P, Z);
+  if (whole) { drawSurface(pcx, pcy, P, Z); drawJackOrbit(pcx, pcy, P); }
+  if (S.impact && S.impact.t < 1.6) { // where the moon hit: a ring racing out over the planet's face
+    const it = S.impact.t, rr = (6 + it * 70) * Z * 0.6, n = Math.ceil(rr * 6), ix = S.impact.x * Z - ox, iy = S.impact.y * Z - oy;
+    ctx.fillStyle = it < 0.5 ? '#fff0b0' : '#ffb040';
+    for (let i = 0; i < n; i++) {
+      if (hash01(i, Math.floor(it * 20), 9221) < it / 1.6) continue;
+      const a = i / n * Math.PI * 2, x = ix + Math.cos(a) * rr, y = iy + Math.sin(a) * rr;
+      if ((x - pcx) ** 2 + (y - pcy) ** 2 < P * P) ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+    }
+  }
   // the moon in front of the planet (but behind the planetoid), or coming in
   if (mShow && !mBehind && !mFront && mR < 400) ctx.drawImage(smallMoon(mR).cv, mx, my);
   for (const r of S.rocks) {
