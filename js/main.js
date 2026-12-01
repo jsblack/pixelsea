@@ -413,9 +413,11 @@ function frame(now) {
   }
   updateBoat(dt);
   if (BEACH.on) beachStep(dt);
-  // keep a flyer and its shadow in view (the floating island's body towers far above its shadow)
+  // look ahead, keep a flyer and its shadow in view (the floating island's body towers far
+  // above its shadow), and leave room for the title card
   const lift = boat.cls.def === 'isle' ? boat.alt + boat.cls.deck * 0.4 : boat.alt * 0.6;
-  const tx = boat.x + boat.vx * 0.55, ty = boat.y + boat.vy * 0.55 - lift;
+  const leadY = boat.vy * 0.55;
+  const tx = boat.x + boat.vx * 0.55, ty = boat.y + leadY - lift + titleCamShift(leadY);
   const k = BEACH.on ? 0 : 1 - Math.exp(-dt * 3.2);
   cam.x += (tx - cam.x) * k;
   cam.y += (ty - cam.y) * k;
@@ -432,6 +434,7 @@ function frame(now) {
   updateSuction(dt);
   updateFloods(dt);
   updateMoon(dt);
+  updateTitle(dt);
   if (boat.cls.space) { requestAnimationFrame(frame); return; } // just handed over to orbit: draw it next frame
   // high enough up, the world is drawn flat into a bigger frame and warped onto the planet's curve
   const curved = planetFrame(VW, VH), tg = curved ? curved.g : ctx;
@@ -450,6 +453,7 @@ function frame(now) {
   }
   if (curved) { planetWarp(); drawMoonPass(); }
   if (BEACH.on && BEACH.t < 6) { ctx.fillStyle = `rgba(255,255,255,${(1 - smooth01(0.3, 6, BEACH.t)).toFixed(3)})`; ctx.fillRect(0, 0, VW, VH); } // out of the white
+  drawTitle();
   drawGrowthBar();
   devTick(now);
   if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); evictTiles(cam.x, cam.y, Math.max(1200, 600 / ZOOM + 600)); dropFarContent(); pruneBoatCaches(); }
@@ -479,7 +483,7 @@ function boot() {
   const st = m ? STAGES.findIndex(S => S.def === m[1]) : -1;
   setStage(Math.max(0, st));
   zoomTo(zoomFor(boat.len), true);
-  if (!boat.cls.space) { placeBoatAtStart(); cam.x = boat.x; cam.y = boat.y - 2 / ZOOM * 10; }
+  if (!boat.cls.space) { placeBoatAtStart(); cam.x = boat.x; cam.y = boat.y + Math.min(-20 / ZOOM, titleCamShift(0)); }
   if (BEACH.on) { if (boat.cls.def === 'raft') beachStart(); else BEACH.on = false; }
   requestAnimationFrame(t => { last = t; frame(t); });
 }

@@ -1,7 +1,9 @@
-# Pixel Sea
+# The Biggest of Boats
+
+*Working title; formerly Pixel Sea.*
 
 An endless, procedurally generated pixel-art ocean dotted with island towns, with whole continents and sprawling port cities further out.
-You start on a barely-floating raft of barrels and boards and grow by absorbing things, Katamari-style: a tug, a ship, an aircraft carrier, a sky ship, a floating island tearing whole cities and mountain ranges out of the continents while the planet curves away beneath you, a planetoid in orbit that tears the continents off the planet, pulls in the moon and finally swallows the planet itself, a gas giant that eats its way through the star system and finally the Sun, swells into a red giant and collapses into a black hole, which eats its way out through the galaxy and, in the end, draws in the whole cosmic web. There is no UI apart from a one-pixel progress line.
+You start on a barely-floating raft of barrels and boards and grow by absorbing things, Katamari-style: a tug, a ship, an aircraft carrier, a sky ship, a floating island tearing whole cities and mountain ranges out of the continents while the planet curves away beneath you, a planetoid in orbit that tears the continents off the planet, pulls in the moon and finally swallows the planet itself, a gas giant that eats its way through the star system and finally the Sun, swells into a red giant and collapses into a black hole, which eats its way out through the galaxy and, in the end, draws in the whole cosmic web. There is no UI apart from a one-pixel progress line, and a title card over the opening sea (the name, with "WASD to move" beneath it) that fades away once you get under way.
 
 ## Play
 
@@ -22,6 +24,8 @@ In space there's no rudder: push the way you want to go. `W` `A` `S` `D` or the 
 
 Every page load rolls a new world. Add `?seed=1234` to the URL to revisit a specific one.
 
+**Title card.** The logo is drawn in the game's own pixels: a rounded stroke font, rasterised at whatever size fits the screen, with slab letters that bob on the swell and cast a shadow on the water. The hint fades over your first ~3 boat lengths and the logo by ~9, then the card is gone for the session. While it's up, the camera frames the boat a little below centre to make room for it, easing back as the logo fades. After the end, it waits out the beach and appears as play begins. Titles can run over several lines (split on `/`), and a line starting with `~` is set at half size; the default, `~THE/BIGGEST/~OF BOATS`, makes BIGGEST the biggest word. Add `?title=The%20Biggest/of%20Boats` to the URL to try another layout or name (`?title=` with nothing after it hides the card), or press `T` in dev mode to cycle through the layouts in `TITLE_IDEAS` (`js/title.js`).
+
 **Dev tools.** `Shift`+`D` toggles dev mode (`D` alone steers). The other dev keys only work while dev mode is on, and turning it off also hides the hitboxes.
 
 | Key | Does |
@@ -29,6 +33,7 @@ Every page load rolls a new world. Add `?seed=1234` to the URL to revisit a spec
 | `Shift`+`D` | Dev mode on/off. Shows the stats panel: the build (its number, date and what it added, so you can tell whether a refresh picked up the latest), current stage, % to the next evolution, run time and time in this stage, frame rate, and the distance and direction to the nearest continent coast (in orbit: the continents and ice caps left, and the moon and planet; in the star system: the planets, moons, belt rocks and comets left, and the Sun) |
 | `H` | Hitboxes: your hull (green), eat reach (faint green), collision probes (yellow); things you can eat now in cyan, things you can't (or that block you) in red, piers in orange. For the floating island, whole cities and massifs are circled at their size |
 | `Shift`+`C` | Jump to the water off the nearest port city on a continent |
+| `T` | Title card: show the next title layout and bring the card back |
 | `]` | Step up, for testing evolutions and set pieces. Presses alternate: in the first half of a form, grow it to 99% (eat a little to evolve, or watch its set piece begin: the moon at the floating island's full size, the moon and planet for the planetoid, the Sun for the gas giant); in the second half, evolve into the next form at 0%. On the last form, the second press grows it to full size |
 | `[` | Back down to the previous form at its starting size |
 
@@ -106,6 +111,7 @@ Zoomed far out, detail gives way to texture. Below zoom 0.3, cities are drawn st
 | `js/planet.js` | The curve of the planet: the flat frame warped onto a sphere, with the atmosphere at the limb and space beyond; and the moon, peeking out from behind the planet and then sweeping across the view at full size |
 | `js/fish.js` | Fish schools, tuna and sharks: sprites, swimming, scattering, bumping |
 | `js/sky.js` | Airliners and hot-air balloons: high overhead with parallax for the carrier, at the sky ship's own height (and edible) once it flies, plus their shadows |
+| `js/title.js` | The title card: logo stroke font, the hint's 1px bitmap font, layout, camera framing, and the fade as you sail off |
 | `js/main.js` | Canvas scaling, input, camera, zoom transitions, depth-sorted rendering and background generation, and the beach a new world opens on after the end |
 
 The game renders at low resolution (about 330 art pixels across the screen diagonal) and is scaled up by an integer factor, so pixels stay crisp on any display.
