@@ -88,8 +88,9 @@ function devPanel() {
   if (boat.cls.space === 'orbit') { // in orbit: what is left of the planet
     lines.pop();
     const labs = GLOBE.labels.slice(1).filter(L => L.km2 > 400), left = k => labs.filter(L => L.kind === k && !L.eaten).length; // (not counting islets)
-    lines.push(`planet   ${left(G_LAND)} of ${labs.filter(L => L.kind === G_LAND).length} continents left, ${left(G_ICE)} ice caps   moon ${['in orbit', 'coming in', 'eaten'][SPACE.moon.state]}   planet ${['whole', 'going', 'eaten'][SPACE.planet.state]}`);
-    lines.push(`         pulls the moon at ${MOON_PULL} km, the planet at ${PLANET_PULL} km (and once the moon is in)`);
+    const feats = k => SURF.feats.filter(f => f.kind === k && !featGone(f)).length;
+    lines.push(`planet   ${left(G_LAND)} of ${labs.filter(L => L.kind === G_LAND).length} continents, ${left(G_ICE)} pieces of ice, ${feats('city')} cities, ${feats('volcano')} volcanoes, ${feats('storm')} hurricanes, ${SURF.sats.filter(s => !s.eaten).length} satellites left`);
+    lines.push(`         moon ${['in orbit', 'coming in', 'eaten'][SPACE.moon.state]} (pulled in at ${MOON_PULL} km)   planet ${['whole', 'breaking up', 'gone'][SPACE.planet.state]} (cracks open at ${CRACK_AT * 100}% grown)`);
   }
   if (boat.cls.def === 'isle') { // where the floating island's growth comes from (mass eaten)
     const k = v => (v / 1e6).toFixed(1) + 'M', E = ISLE_STATS;

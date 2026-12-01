@@ -273,13 +273,13 @@ function spaceControls() {
 // Moving in space: velocity swings toward the push (no rudder, no keel), and drifts to a
 // stop when you let go. The body turns to face the push (its dust puffs out behind).
 function spaceMove(dt) {
+  if (boat.cls.space === 'orbit') { spaceRoll(dt); return; } // the planetoid rolls the planet instead (space.js)
   const C = boat.cls, [px, py] = spaceControls();
   boat.thrust = px || py ? 1 : 0;
   const k = 1 - Math.exp(-dt * (boat.thrust ? C.push : C.drag));
   boat.vx += (px * C.maxSpd - boat.vx) * k;
   boat.vy += (py * C.maxSpd - boat.vy) * k;
   if (boat.thrust) boat.a += angDiff(Math.atan2(py, px), boat.a) * (1 - Math.exp(-dt * 8));
-  if (C.space === 'orbit') holdInOrbit(); // the planetoid keeps to its orbit over the planet
   boat.x += boat.vx * dt; boat.y += boat.vy * dt;
   boat.bump = Math.max(0, boat.bump - dt);
 }

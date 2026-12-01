@@ -13,9 +13,10 @@
 //              and downtown towers stop it.
 //   floating island - flies over it all: gouges a trench through lowland, and
 //              swallows whole cities and mountain massifs that fit (isle.js)
-//   planetoid - in orbit (its own realm, in km: space.js): the planet's
-//              continents and ice caps, stations, asteroids, the moon, and
-//              finally the planet itself
+//   planetoid - in orbit (its own realm, in km: space.js), rolling the planet
+//              under it: its cities, volcanoes, hurricanes, satellites
+//              (surface.js), continents and pieces of ice cap, asteroids, the
+//              moon, and finally the planet itself, broken up
 //   gas giant - the star system (system.js): the belt, rocky planets and moons,
 //              comets, the other giants, and at last the Sun
 // ---------------------------------------------------------------------------
