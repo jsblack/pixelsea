@@ -33,6 +33,14 @@ const STAGES = [
   // (lengths in km from here on: the orbit realm has its own units)
   { def: 'planetoid', len0: 25, evolveAt: Infinity, maxLen: 240, screen: 40, minZoom: 0.05, finale: 'planet' },
   { def: 'giant', len0: 300, evolveAt: Infinity, maxLen: 9000, screen: 40, minZoom: 0.002, finale: 'sun' },
+  // the swell and collapse, played as a stage of its own in the star system: you swell as you
+  // burn, and at full size collapse in a supernova (system.js)
+  { def: 'redgiant', len0: 9000, evolveAt: Infinity, maxLen: 90000, screen: 44, minZoom: 1e-9, finale: 'nova' },
+  // (light-years from here on: the galaxy realm, galaxy.js)
+  { def: 'bh', len0: 5, evolveAt: 40, screen: 46, minZoom: 1e-9 },
+  { def: 'quasar', len0: 40, evolveAt: Infinity, maxLen: 60000, screen: 46, minZoom: 1e-9, finale: 'core' },
+  // the end: the black hole at the centre of the cosmic web (web.js), no steering
+  { def: 'end', len0: 100, evolveAt: Infinity, maxLen: 1000, screen: 60, minZoom: 1e-9, finale: 'end' },
 ];
 // (a stage with a finale plays it at full size and evolves when it ends: the
 // moon passing (planet.js), the planet swallowed (space.js), the Sun (system.js))
@@ -47,6 +55,8 @@ const EAT_STAGE = {
   downtown: 5, storm: 5, city: 5, massif: 5,
   hurricane: 6, continent: 6, icecap: 6, station: 6, asteroid: 6,
   planet: 7, moon: 7, giant: 7, comet: 7,
+  star: 9, nebula: 9, remnant: 9, cluster: 9, pulsar: 9, blackhole: 9,
+  globular: 10, dwarf: 10, starfield: 10, core: 10,
 };
 const GROW_K = 1.35;      // length^2 gained per unit of eaten mass
 const FIT_SLACK = 1.15;   // you can eat things up to this many times your length
@@ -72,8 +82,12 @@ function setStage(i, len) {
   if (from === to) return;
   if (from === 'orbit') spaceLeave(to);
   if (from === 'system') systemLeave();
+  if (from === 'galaxy') galaxyLeave();
+  if (from === 'web') webLeave();
   if (to === 'orbit') { if (from === 'system') spaceResume(); else spaceEnter(boat.x, boat.y); }
   if (to === 'system') systemEnter();
+  if (to === 'galaxy') galaxyEnter();
+  if (to === 'web') webEnter();
 }
 
 function grow(mass) {
@@ -265,7 +279,7 @@ function eatReach(rb) { return boat.cls.fly ? rb * 1.2 + boat.cls.len * 0.08 : r
 
 function tryCaptures(dt = 1 / 60) {
   const C = boat.cls;
-  if (C.space) { (C.space === 'system' ? captureSystem : captureSpace)(dt); return; }
+  if (C.space) { ({ system: captureSystem, orbit: captureSpace, galaxy: captureGalaxy, web: () => 0 })[C.space](dt); return; }
   const [ax, ay, bx, by, rb] = hullCapsule();
   const reach = eatReach(rb);
   const near = (x, y, r) => segDist2(x, y, ax, ay, bx, by) < (reach + r) * (reach + r);

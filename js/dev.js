@@ -43,7 +43,8 @@ addEventListener('keydown', e => {
     devJumpToCity();
     DEV.coastT = -9;
   } else if (e.code === 'BracketRight') {
-    if (growthProgress() < 0.5) devGrowTo(0.99); // early in a form (it may already be eating) → 99% of it
+    if (boat.cls.space === 'web') WEB.t = WEB.t < WEB_T - 9 ? WEB_T - 8 : WEB_T; // the end runs on its own clock: to just before the crescendo, then the ending
+    else if (growthProgress() < 0.5) devGrowTo(0.99); // early in a form (it may already be eating) → 99% of it
     else devShiftStage(1);                       // late in it → the next form at 0%
     devPanel();
   } else if (e.code === 'BracketLeft') {
@@ -94,6 +95,17 @@ function devPanel() {
     lines.push(`planet   ${left(G_LAND)} of ${labs.filter(L => L.kind === G_LAND).length} continents, ${left(G_ICE)} pieces of ice, ${feats('city')} cities, ${feats('volcano')} volcanoes, ${feats('storm')} hurricanes, ${SURF.sats.filter(s => !s.eaten).length} satellites left`);
     lines.push(`         moon ${['in orbit', 'coming in', 'eaten'][SPACE.moon.state]} (pulled in at ${MOON_PULL} km)   planet ${['whole', 'breaking up', 'gone'][SPACE.planet.state]} (cracks open at ${CRACK_AT * 100}% grown)`);
   }
+  if (boat.cls.def === 'redgiant') { // swelling, then the collapse
+    const n = SYS.rg && SYS.rg.nova;
+    lines.push(`         ${n ? 'collapsing: ' + n.t.toFixed(1) + ' s (the supernova at ' + NOVA.still + ' s)' : 'swelling to ' + (STAGES[boat.stage].maxLen / 1000) + ',000 km over ' + RG_SWELL + ' s, then the collapse'}`);
+  }
+  if (boat.cls.space === 'galaxy') { // the black holes
+    lines.pop();
+    const lc = GAL.view ? GAL.view.local : [], c = k => lc.filter(o => o.kind === k).length;
+    lines.push(`galaxy   ${(Math.hypot(boat.x, boat.y) / 1000).toFixed(1)}k ly from the core   in view: ${c('star')} stars, ${c('nebula')} nebulae, ${c('cluster')} clusters, ${c('pulsar')} pulsars, ${c('blackhole')} black holes`);
+    lines.push(`         ${GAL.dance ? 'caught by a bigger black hole (push away to break free)' : GAL.merge ? 'merging with a black hole' : GAL.core ? 'taking the core: ' + GAL.core.t.toFixed(1) + ' s' : boat.cls.def === 'quasar' ? 'the core gives at ' + Math.round(CORE_FIT / FIT_SLACK) + ' ly' : 'evolves at ' + STAGES[boat.stage].evolveAt + ' ly'}   swept ${(GAL.swept / (GMASK * GMASK * 0.62) * 100).toFixed(1)}% of the galaxy`);
+  }
+  if (boat.cls.space === 'web') { lines.pop(); lines.push(`the end  ${WEB.t.toFixed(0)} of ${WEB_T} s to the crescendo${WEB.end ? ', ending: ' + WEB.end.t.toFixed(1) + ' s' : ''}`); }
   if (boat.cls.def === 'isle') { // where the floating island's growth comes from (mass eaten)
     const k = v => (v / 1e6).toFixed(1) + 'M', E = ISLE_STATS;
     lines.push(`eaten    trench ${k(E.trench)}  cities ${k(E.city)}  massifs ${k(E.mtn)}  storms ${k(E.storm)}   (${ISLE_FED.towns} towns, ${ISLE_FED.metros} metros, ${ISLE_FED.peaks} massifs)`);

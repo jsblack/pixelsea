@@ -57,6 +57,29 @@ const HULLS = {
     sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'system', alt: 0, deck: 0, push: 1.9, drag: 0.5,
     probes: [],
   },
+  // the red giant you swell into: slow and heavy (system.js)
+  redgiant: {
+    baseLen: 60, beam: 60, speed: 0.5, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
+    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'system', alt: 0, deck: 0, push: 1.2, drag: 0.5,
+    probes: [],
+  },
+  // the black holes, in the galaxy (light-years): quick to answer, they drift when you let go (galaxy.js)
+  bh: {
+    baseLen: 60, beam: 60, speed: 1.15, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
+    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'galaxy', alt: 0, deck: 0, push: 2.2, drag: 0.55,
+    probes: [],
+  },
+  quasar: { // (majestic: a sweep across the galaxy takes a while)
+    baseLen: 60, beam: 60, speed: 0.4, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
+    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'galaxy', alt: 0, deck: 0, push: 1.6, drag: 0.5,
+    probes: [],
+  },
+  // the end: it doesn't move (web.js)
+  end: {
+    baseLen: 60, beam: 60, speed: 0, accel: 0, brake: 0, rev: 0, revMax: 0, turn0: 0, turn1: 0,
+    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'web', alt: 0, deck: 0, push: 1, drag: 1,
+    probes: [],
+  },
   ship: {
     baseLen: 24, beam: 7, speed: 2.6, accel: 0.8, brake: 1.2, rev: 0.3, revMax: 0.2, turn0: 0.9, turn1: 0.7,
     sternU: 11, half: 3, smoke: { u: -9.3, z: 7.6 }, radar: { u: -7, z: 5.7 }, spray: true,
@@ -68,7 +91,7 @@ const HULLS = {
 // the view zooms out as you grow. Zoom moves along a ladder of gentle ~12%
 // steps (rasterising everything per zoom), never below the form's minZoom.
 const ZOOM_LADDER = [];
-for (let k = -19; k <= 56; k++) { const z = Math.pow(0.885, k); if (z <= 9.1) ZOOM_LADDER.push(z >= 0.01 ? +z.toFixed(4) : +z.toPrecision(4)); }
+for (let k = -19; k <= 100; k++) { const z = Math.pow(0.885, k); if (z <= 9.1) ZOOM_LADDER.push(z >= 0.01 ? +z.toFixed(4) : +z.toPrecision(4)); }
 function zoomFor(len) {
   const S = STAGES[boat.stage];
   const ideal = clamp(S.screen / len, S.minZoom || 0.1, 9.1);
@@ -242,6 +265,7 @@ function placeBoatAtStart() {
 // W/S = throttle/brake, A/D = rudder. Holding the pointer steers toward it.
 function controls() {
   let turn = 0, throttle = 0;
+  if (BEACH.on) return { turn, throttle }; // (the opening of a new world: just watch)
   if (keys.KeyA || keys.ArrowLeft) turn -= 1;
   if (keys.KeyD || keys.ArrowRight) turn += 1;
   if (keys.KeyW || keys.ArrowUp) throttle += 1;
@@ -274,6 +298,7 @@ function spaceControls() {
 // stop when you let go. The body turns to face the push (its dust puffs out behind).
 function spaceMove(dt) {
   if (boat.cls.space === 'orbit') { spaceRoll(dt); return; } // the planetoid rolls the planet instead (space.js)
+  if (boat.cls.space === 'web') { boat.vx = boat.vy = 0; boat.thrust = 0; return; } // the end: it doesn't move
   const C = boat.cls, [px, py] = spaceControls();
   boat.thrust = px || py ? 1 : 0;
   const k = 1 - Math.exp(-dt * (boat.thrust ? C.push : C.drag));

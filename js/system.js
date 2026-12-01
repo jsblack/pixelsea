@@ -82,7 +82,8 @@ function systemEnter() {
   for (let i = 0; i < 6; i++) SYS.comets.push({ a: 16000 + R() * 26000, e: 0.6 + R() * 0.3, om: R() * Math.PI * 2, M: R() * Math.PI * 2, fit: 24 + R() * 50, seed: (R() * 1e6) | 0, gone: false, x: 0, y: 0 });
   SYS.drift = []; SYS.bits = []; SYS.flies = [];
   SYS.sun = { state: 0, t: 0, x: 0, y: 0, shrink: 1, ang: 0, stretch: 1 };
-  SYS.light = null; SYS.zoomK = 1; SYS.flash = 1; SYS.t = 0;
+  SYS.light = null; SYS.zoomK = 1; SYS.flash = 1; SYS.t = 0; SYS.rg = null;
+  if (boat.cls.def === 'redgiant') { SYS.sun.state = 2; SYS.light = true; } // (it was swallowed: dev keys straight here)
   boat.x = Math.cos(home) * HOME_ORBIT; boat.y = Math.sin(home) * HOME_ORBIT; boat.vx = boat.vy = 0; boat.alt = 0;
   cam.x = boat.x; cam.y = boat.y;
   SYS.on = true;
@@ -182,6 +183,7 @@ function systemFrame(dt) {
   cam.y += (boat.y + boat.vy * 0.55 - cam.y) * k;
   stepZoom(dt, true, SYS.zoomK);
   updateSystem(dt);
+  if (boat.cls.space !== 'system') return; // just left for the galaxy
   renderSystem();
 }
 
@@ -208,9 +210,13 @@ function updateSystem(dt) {
       grow((top * top - boat.lenTarget * boat.lenTarget) / GROW_K + 1);
     }
   }
+  // the Sun gone, the giant burns: it swells into a red giant (the next stage)
+  if (s.state === 2 && boat.cls.def === 'giant') { s.after = (s.after || 0) + dt; if (s.after > 2.4 && boat.stage < STAGES.length - 1) { evolve(); return; } }
+  let still = false;
+  if (boat.cls.def === 'redgiant') { const r = updateRedGiant(dt); if (r === 'gone') return; still = r; }
   // drifting rocks, sized to the gas giant
   const diag = Math.hypot(VW, VH) / ZOOM;
-  if (SYS.drift.length < 10 && Math.random() < dt * 2) {
+  if (!still && SYS.drift.length < 10 && Math.random() < dt * 2) {
     const a = Math.random() * Math.PI * 2, d = diag * (0.65 + Math.random() * 0.3), big = Math.random() < 0.15;
     const r = L * (big ? 0.6 + Math.random() * 0.3 : 0.03 + Math.pow(Math.random(), 1.5) * 0.22), h = a + Math.PI + (Math.random() - 0.5) * 1.4, v = L * (0.08 + Math.random() * 0.2);
     SYS.drift.push({ x: cam.x + Math.cos(a) * d, y: cam.y + Math.sin(a) * d, vx: Math.cos(h) * v, vy: Math.sin(h) * v, r, seed: (Math.random() * 1e6) | 0 });
@@ -229,9 +235,67 @@ function sysBit(x, y, col) {
 }
 function sysFly(cv, x, y) { if (SYS.flies.length < 30) SYS.flies.push({ cv, x, y, t: 0, Z: ZOOM }); }
 
+// ---- the swell and collapse ------------------------------------------------------------
+// Having eaten the Sun you burn, and swell into a red giant: from 9,000 to 90,000 km over
+// about RG_SWELL s (sooner if you feed), your surface rolling out across the orbits and
+// engulfing whatever it reaches. At full size the fuel runs out: you flicker, fall in on
+// yourself to a single bright point, hold in near silence, and blow apart in a supernova
+// (into the galaxy realm: galaxy.js).
+const RG_SWELL = 100;
+const NOVA = { flicker: 2.6, fall: 3.8, still: 5.6 };
+function updateRedGiant(dt) {
+  const S2 = STAGES[boat.stage];
+  if (!SYS.rg) SYS.rg = { t: 0, nova: null };
+  const rg = SYS.rg;
+  if (rg.nova) {
+    const n = rg.nova;
+    n.t += dt;
+    if (n.t > NOVA.flicker && n.t < NOVA.fall) { // everything falls in
+      for (let i = 0; i < 12; i++) { const a = Math.random() * Math.PI * 2, r = boat.len * (0.3 + Math.random() * 0.6); sysBit(boat.x + Math.cos(a) * r, boat.y + Math.sin(a) * r, rpick(['#ff9a40', '#e8601e', '#ffd080', '#c03a12'])); }
+    }
+    if (n.t >= NOVA.still && boat.stage < STAGES.length - 1) { SYS.flash = 1.4; evolve(); return 'gone'; } // the supernova
+    return true;
+  }
+  rg.t += dt;
+  boat.lenTarget = Math.min(S2.maxLen, boat.lenTarget * Math.exp(dt * Math.log(S2.maxLen / S2.len0) / RG_SWELL)); // (a steady swell, from wherever it is)
+  // whatever the surface reaches is engulfed
+  const R = boat.len * 0.5, R2 = R * R, near = (x, y, r) => (x - boat.x) ** 2 + (y - boat.y) ** 2 < (R * 0.95 + r) ** 2;
+  let mass = 0;
+  for (const b of SYS.bodies) {
+    if (b.eaten || !near(b.x, b.y, b.R * 0.3)) continue;
+    b.eaten = true; mass += 0.2 * b.R * b.R;
+    for (let i = 0; i < 16; i++) { const a = Math.random() * Math.PI * 2; sysBit(b.x + Math.cos(a) * b.R, b.y + Math.sin(a) * b.R, rpick(['#ffd080', '#ff9a40', '#e8601e'])); }
+  }
+  const B = SYS.belt;
+  for (let i = 0; i < B.n; i++) if (!B.gone[i] && (B.x[i] - boat.x) ** 2 + (B.y[i] - boat.y) ** 2 < R2 * 0.9) { B.gone[i] = 1; mass += 0.05 * B.fit[i] * B.fit[i]; if (Math.random() < 0.1) sysBit(B.x[i], B.y[i], '#ff9a40'); }
+  for (const c of SYS.comets) if (!c.gone && near(c.x, c.y, 0)) { c.gone = true; mass += c.fit * c.fit; }
+  for (let i = SYS.drift.length - 1; i >= 0; i--) { const r = SYS.drift[i]; if (near(r.x, r.y, 0)) { SYS.drift.splice(i, 1); mass += 0.1 * r.r * r.r; } }
+  if (mass > 0) grow(mass);
+  if (boat.lenTarget >= S2.maxLen * 0.999 && boat.len >= S2.maxLen * 0.97) rg.nova = { t: 0 };
+  return false;
+}
+
+// The red giant, R px: huge churning convection cells, darker toward the limb, breathing
+// slowly, in a dim red corona. k shrinks it (the collapse), bright dims or flares it.
+const RG_COLS = ['#2a0804', '#5a1206', '#8e1e0a', '#c03a12', '#e8601e', '#ff9a40', '#ffd080'].map(h => pk(h));
+function drawRedGiant(cx, cy, R, k, bright) {
+  const Rr = Math.max(1, R * k * (1 + 0.025 * Math.sin(T * 1.7))), E = 1.45, W = Math.ceil(Rr * E) * 2 + 2, c = new Uint32Array(W * W);
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    const x = (i + 0.5 - W / 2) / Rr, y = (j + 0.5 - W / 2) / Rr, r = Math.hypot(x, y);
+    if (r > E) continue;
+    const o = j * W + i;
+    if (r > 1) { const q = Math.pow(1 - (r - 1) / (E - 1), 2.2) * 0.75 * Math.min(1, bright); if (q > bayer(i, j)) c[o] = r < 1.12 ? RG_COLS[3] : RG_COLS[2]; continue; }
+    const limb = Math.sqrt(1 - r * r), n = vnoise(x * 2.6 + T * 0.12, y * 2.6 - T * 0.08, 9400) * 0.7 + vnoise(x * 6 - T * 0.2, y * 6, 9401) * 0.3;
+    const b = (0.16 + limb * 0.62 + (n - 0.5) * 0.6) * bright;
+    c[o] = RG_COLS[clamp(Math.floor(b * 7 + bayer(i, j) - 0.5), 0, 6)];
+  }
+  ctx.drawImage(bufToCanvas(c, W, W), Math.round(cx - W / 2), Math.round(cy - W / 2));
+}
+
 // ---- eating -----------------------------------------------------------------------------
 const SYS_K = { rock: 0.75, moon: 0.85, giant: 0.75, comet: 1.5, belt: 0.65, drift: 0.14 }; // mass per km² of size (tuned for about 7 minutes)
 function captureSystem(dt) {
+  if (boat.cls.def === 'redgiant') return; // (it engulfs: updateRedGiant)
   const L = boat.cls.len, reach = L * 0.58;
   const push = (x, y, min) => { // too big: knocked aside
     const d = Math.hypot(boat.x - x, boat.y - y);
@@ -568,11 +632,23 @@ function renderSystem() {
     ctx.drawImage(f.cv, Math.round(x * Z - ox - W2 / 2), Math.round(y * Z - oy - H2 / 2), W2, H2);
   }
   ctx.globalAlpha = 1;
-  // the gas giant in its ring
+  // the gas giant in its ring (or the red giant it swells into, and its collapse)
   const R = Math.max(2, Math.round(boat.len * Z / 2)), cx = Math.round(boat.x * Z - ox), cy = Math.round(boat.y * Z - oy) + (boat.bump > 0 ? 1 : 0);
-  drawGiantRing(cx, cy, R, false);
-  drawGiant(cx, cy, R);
-  drawGiantRing(cx, cy, R, true);
+  const nova = SYS.rg && SYS.rg.nova;
+  if (boat.cls.def === 'redgiant') {
+    if (nova && nova.t > NOVA.fall) { ctx.fillStyle = 'rgba(3,4,12,0.9)'; ctx.fillRect(0, 0, w, h); }
+    if (!nova) drawRedGiant(cx, cy, R, 1, 1);
+    else if (nova.t < NOVA.flicker) drawRedGiant(cx, cy, R, 1 - 0.08 * nova.t / NOVA.flicker, 0.5 + 0.5 * hash01(FRAME >> 1, 0, 9410));
+    else if (nova.t < NOVA.fall) drawRedGiant(cx, cy, R, Math.max(0.02, (1 - smooth01(NOVA.flicker, NOVA.fall, nova.t)) ** 2), 1.2);
+    else { // a single bright point, in near silence
+      ctx.fillStyle = '#fff6e0'; ctx.fillRect(cx - 1, cy - 1, 2, 2);
+      if ((FRAME >> 3) & 1) { ctx.fillStyle = 'rgba(255,240,210,0.5)'; ctx.fillRect(cx - 3, cy, 6, 1); ctx.fillRect(cx, cy - 3, 1, 6); }
+    }
+  } else {
+    drawGiantRing(cx, cy, R, false);
+    drawGiant(cx, cy, R);
+    drawGiantRing(cx, cy, R, true);
+  }
   // debris and plasma spiralling in
   for (const b of SYS.bits) {
     if (b.t < 0) continue;

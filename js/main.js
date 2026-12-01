@@ -368,6 +368,35 @@ function dropFarContent() {
   }
 }
 
+// After a run ends (web.js) the new world opens on a beach: white fading to sand and soft
+// waves, a minute of nothing but the shore, then a raft drifts in and the game begins.
+const BEACH = { on: /[?&]beach=1/.test(location.search), t: 0, cx: 0, cy: 0, fx: 0, fy: 0, tx: 0, ty: 0 };
+const BEACH_T = 60;
+function beachStart() {
+  // a stretch of the home island's shore away from its harbour: walk out from the middle to the water
+  const I = getCell(0, 0).islands[0], a = Math.atan2(I.cy - boat.y, I.cx - boat.x) + (hash01(1, 2, 9800) - 0.5);
+  let best = null;
+  for (let k = 0; k < 16 && !best; k++) {
+    const b = a + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.25, dx = Math.cos(b), dy = Math.sin(b);
+    let r = 0;
+    while (r < 800 && fieldPoint(I.cx + dx * r, I.cy + dy * r) > -0.05) r += 0.5;
+    if (r < 800 && r > 6) best = { x: I.cx + dx * r, y: I.cy + dy * r, dx, dy };
+  }
+  if (!best) { BEACH.on = false; return; }
+  BEACH.cx = best.x + best.dx * 3; BEACH.cy = best.y + best.dy * 3;           // the camera: the shore, a little out to sea
+  BEACH.fx = best.x + best.dx * 34; BEACH.fy = best.y + best.dy * 34;         // the raft, far out
+  BEACH.tx = best.x + best.dx * 2.2; BEACH.ty = best.y + best.dy * 2.2;       // ...drifting up to the shore
+  boat.x = BEACH.fx; boat.y = BEACH.fy; boat.a = Math.atan2(-best.dy, -best.dx); boat.vx = boat.vy = 0;
+  cam.x = BEACH.cx; cam.y = BEACH.cy;
+}
+function beachStep(dt) {
+  BEACH.t += dt;
+  const e = smooth01(40, BEACH_T, BEACH.t), q = 1 - (1 - e) * (1 - e); // it drifts in over the last twenty seconds, slowing
+  boat.x = BEACH.fx + (BEACH.tx - BEACH.fx) * q + Math.sin(BEACH.t * 0.9) * 0.15; boat.y = BEACH.fy + (BEACH.ty - BEACH.fy) * q; boat.vx = boat.vy = 0;
+  cam.x = BEACH.cx; cam.y = BEACH.cy;
+  if (BEACH.t >= BEACH_T) { BEACH.on = false; history.replaceState(null, '', location.pathname + location.search.replace(/[?&]beach=1/, '')); }
+}
+
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
@@ -375,18 +404,19 @@ function frame(now) {
   T += dt;
   FRAME++;
   SPRITE_BUDGET = ZOOM > 3 ? 1 : 2;
-  if (boat.cls.space) { // in space: its own update and drawing (orbit: space.js, the star system: system.js)
-    (boat.cls.space === 'system' ? systemFrame : spaceFrame)(dt);
+  if (boat.cls.space) { // in space: its own update and drawing (orbit: space.js, the star system: system.js, the galaxy: galaxy.js, the end: web.js)
+    ({ orbit: spaceFrame, system: systemFrame, galaxy: galaxyFrame, web: webFrame })[boat.cls.space](dt);
     drawGrowthBar();
     devTick(now);
     requestAnimationFrame(frame);
     return;
   }
   updateBoat(dt);
+  if (BEACH.on) beachStep(dt);
   // keep a flyer and its shadow in view (the floating island's body towers far above its shadow)
   const lift = boat.cls.def === 'isle' ? boat.alt + boat.cls.deck * 0.4 : boat.alt * 0.6;
   const tx = boat.x + boat.vx * 0.55, ty = boat.y + boat.vy * 0.55 - lift;
-  const k = 1 - Math.exp(-dt * 3.2);
+  const k = BEACH.on ? 0 : 1 - Math.exp(-dt * 3.2);
   cam.x += (tx - cam.x) * k;
   cam.y += (ty - cam.y) * k;
 
@@ -419,6 +449,7 @@ function frame(now) {
     prefetch(zoomTr.to);
   }
   if (curved) { planetWarp(); drawMoonPass(); }
+  if (BEACH.on && BEACH.t < 6) { ctx.fillStyle = `rgba(255,255,255,${(1 - smooth01(0.3, 6, BEACH.t)).toFixed(3)})`; ctx.fillRect(0, 0, VW, VH); } // out of the white
   drawGrowthBar();
   devTick(now);
   if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); evictTiles(cam.x, cam.y, Math.max(1200, 600 / ZOOM + 600)); dropFarContent(); pruneBoatCaches(); }
@@ -449,6 +480,7 @@ function boot() {
   setStage(Math.max(0, st));
   zoomTo(zoomFor(boat.len), true);
   if (!boat.cls.space) { placeBoatAtStart(); cam.x = boat.x; cam.y = boat.y - 2 / ZOOM * 10; }
+  if (BEACH.on) { if (boat.cls.def === 'raft') beachStart(); else BEACH.on = false; }
   requestAnimationFrame(t => { last = t; frame(t); });
 }
 boot();
