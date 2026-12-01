@@ -398,6 +398,7 @@ function frame(now) {
   updateGulls(dt);
   updateParts(dt);
   updateSuction(dt);
+  updateTitle(dt);
   if (!zoomTr) {
     render(ctx, VW, VH, ZOOM);
     prefetch(ZOOM);
@@ -410,6 +411,7 @@ function frame(now) {
     ctx.drawImage(off, 0, 0, w, h, VW / 2 - (w * s) / 2, VH / 2 - (h * s) / 2, w * s, h * s);
     prefetch(zoomTr.to);
   }
+  drawTitle();
   drawGrowthBar();
   devTick(now);
   if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); evictTiles(cam.x, cam.y, Math.max(1200, 600 / ZOOM + 600)); dropFarContent(); pruneBoatCaches(); }

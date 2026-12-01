@@ -1,7 +1,7 @@
 # Pixel Sea
 
 An endless, procedurally generated pixel-art ocean dotted with island towns, with whole continents and sprawling port cities further out.
-You start on a barely-floating raft of barrels and boards and grow by absorbing things, Katamari-style. There is no UI apart from a one-pixel progress line.
+You start on a barely-floating raft of barrels and boards and grow by absorbing things, Katamari-style. There is no UI apart from a one-pixel progress line, and a title card over the opening sea (the name, with "WASD to move" beneath it) that fades away once you get under way.
 
 ## Play
 
@@ -20,6 +20,8 @@ python3 -m http.server 8000
 
 Every page load rolls a new world. Add `?seed=1234` to the URL to revisit a specific one.
 
+**Title card.** The logo is drawn in the game's own pixels: a rounded stroke font, rasterised at whatever size fits the screen, with slab letters that bob on the swell and cast a shadow on the water. The hint fades over your first ~3 boat lengths and the logo by ~9, then the card is gone for the session. The name is a working title: add `?title=Sea%20Change` to the URL to try another (`?title=` with nothing after it hides the card), or press `T` in dev mode to cycle through the ideas in `TITLE_IDEAS` (`js/title.js`).
+
 **Dev tools.** `Shift`+`D` toggles dev mode (`D` alone steers). The other dev keys only work while dev mode is on, and turning it off also hides the hitboxes.
 
 | Key | Does |
@@ -27,6 +29,7 @@ Every page load rolls a new world. Add `?seed=1234` to the URL to revisit a spec
 | `Shift`+`D` | Dev mode on/off. Shows the stats panel: current stage, % to the next evolution, run time and time in this stage, frame rate, and the distance and direction to the nearest continent coast |
 | `H` | Hitboxes: your hull (green), eat reach (faint green), collision probes (yellow); things you can eat now in cyan, things you can't (or that block you) in red, piers in orange |
 | `Shift`+`C` | Jump to the water off the nearest port city on a continent |
+| `T` | Title card: show the next title idea and bring the card back |
 | `]` / `[` | Jump up / down the evolution ladder: each form starts at its starting size, and `]` on the last form grows it to full size |
 
 ## Grow
@@ -85,6 +88,7 @@ Zoomed far out, detail gives way to texture. Below zoom 0.3, cities are drawn st
 | `js/suction.js` | The sky ship's suction: debris and spray spiralling up into it (kept relative to the ship so the vortex stays centred), dust bursts, rings on the water |
 | `js/fish.js` | Fish schools, tuna and sharks: sprites, swimming, scattering, bumping |
 | `js/sky.js` | Airliners and hot-air balloons: high overhead with parallax for the carrier, at the sky ship's own height (and edible) once it flies, plus their shadows |
+| `js/title.js` | The title card: logo stroke font, the hint's 1px bitmap font, layout, and the fade as you sail off |
 | `js/main.js` | Canvas scaling, input, camera, zoom transitions, depth-sorted rendering and background generation |
 
 The game renders at low resolution (about 330 art pixels across the screen diagonal) and is scaled up by an integer factor, so pixels stay crisp on any display.

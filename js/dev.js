@@ -8,6 +8,7 @@
 //   H        hitboxes: hull, eat reach, obstacles, piers, and everything that
 //            can (cyan) or can't (red) be eaten right now
 //   Shift+C  jump to the nearest port city on a continent
+//   T        title card: show the next title idea (js/title.js)
 //   ] / [    up / down the evolution ladder (each form at its starting size;
 //            ] on the last form grows it to full size)
 // (Plain D steers, hence Shift+D.)
@@ -34,6 +35,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyH' && !e.shiftKey) {
     DEV.hit = !DEV.hit;
     devPanel();
+  } else if (e.code === 'KeyT' && !e.shiftKey) {
+    cycleTitle();
   } else if (e.code === 'KeyC' && e.shiftKey) {
     devJumpToCity();
     DEV.coastT = -9;
