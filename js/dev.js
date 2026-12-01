@@ -2,8 +2,9 @@
 // ---------------------------------------------------------------------------
 // Dev overlay. Always available for now (single player); gate it again by
 // making DEV.enabled depend on something like ?dev before a public release.
-//   Shift+D  toggles dev mode: the stats panel (stage, progress to the next
-//            evolution, run time, fps, nearest coast) and the keys below.
+//   Shift+D  toggles dev mode: the stats panel (the build, stage, progress
+//            to the next evolution, run time, fps, nearest coast) and the
+//            keys below.
 //            The keys below do nothing while dev mode is off.
 //   H        hitboxes: hull, eat reach, obstacles, piers, and everything that
 //            can (cyan) or can't (red) be eaten right now
@@ -72,6 +73,7 @@ function devPanel() {
   const S = STAGES[boat.stage], next = STAGES[boat.stage + 1];
   const pct = Math.floor(growthProgress() * 100);
   const lines = [
+    `build    ${BUILD.n} (${BUILD.date}): ${BUILD.label}`,
     `stage    ${boat.stage + 1}/${STAGES.length} ${S.def}   len ${boat.len.toFixed(1)}  zoom ${ZOOM < 0.1 ? ZOOM.toPrecision(2) : ZOOM.toFixed(2)}`,
     next ? `evolve   ${pct}% → ${next.def}` : `evolve   ${pct}% → max size (next form not built)`,
     `time     ${fmtTime(T)}   this stage ${fmtTime(T - DEV.stageT0)}`,

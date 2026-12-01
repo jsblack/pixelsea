@@ -26,7 +26,7 @@ Every page load rolls a new world. Add `?seed=1234` to the URL to revisit a spec
 
 | Key | Does |
 | --- | --- |
-| `Shift`+`D` | Dev mode on/off. Shows the stats panel: current stage, % to the next evolution, run time and time in this stage, frame rate, and the distance and direction to the nearest continent coast (in orbit: the continents and ice caps left, and the moon and planet; in the star system: the planets, moons, belt rocks and comets left, and the Sun) |
+| `Shift`+`D` | Dev mode on/off. Shows the stats panel: the build (its number, date and what it added, so you can tell whether a refresh picked up the latest), current stage, % to the next evolution, run time and time in this stage, frame rate, and the distance and direction to the nearest continent coast (in orbit: the continents and ice caps left, and the moon and planet; in the star system: the planets, moons, belt rocks and comets left, and the Sun) |
 | `H` | Hitboxes: your hull (green), eat reach (faint green), collision probes (yellow); things you can eat now in cyan, things you can't (or that block you) in red, piers in orange. For the floating island, whole cities and massifs are circled at their size |
 | `Shift`+`C` | Jump to the water off the nearest port city on a continent |
 | `]` | Step up, for testing evolutions and set pieces. Presses alternate: in the first half of a form, grow it to 99% (eat a little to evolve, or watch its set piece begin: the moon at the floating island's full size, the moon and planet for the planetoid, the Sun for the gas giant); in the second half, evolve into the next form at 0%. On the last form, the second press grows it to full size |
@@ -79,6 +79,7 @@ Zoomed far out, detail gives way to texture. Below zoom 0.3, cities are drawn st
 
 | File | Role |
 | --- | --- |
+| `js/version.js` | This build's number, date and label, shown in the dev panel and logged to the browser console. Stamped by `tools/stamp-build.sh "what it adds"` just before each commit (the number is the commit count) |
 | `js/util.js` | Hashing, noise, RNG, colours, palette and the `Painter`, which rasterises world-unit shapes at any zoom |
 | `js/continents.js` | The continent layer: base shape, coastline detail, continental shelf, hills and mountain ranges |
 | `js/world.js` | Island cells, the height/depth field (islands plus continents), zoom-aware 128px terrain chunks with baked surf frames, ground decals and stamped city buildings |
