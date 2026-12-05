@@ -1,6 +1,6 @@
 # Pixel Sea gameplan
 
-Status: draft, updated 2026-11-30. Forms 1–4 (raft to aircraft carrier) are built and live. Milestone 1 (continents with sprawling port cities and mountain ranges) is built and live. Milestone 2 is under way: the sky ship (form 5) is built.
+Status: draft, updated 2026-12-05. Forms 1–4 (raft to aircraft carrier) are built and live. Milestone 1 (continents with sprawling port cities and mountain ranges) is built and live. Milestone 2 is under way: the sky ship (form 5) is built. Survivor-style level-ups and skills are built (see Level-ups and skills).
 
 ## Vision
 
@@ -16,6 +16,17 @@ Most of a run is spent at scales a person can still picture: islands, coastlines
 - **Fade-out:** anything under about 8% of your size fades away, and below 4% it's gone and can't be collected. This is also what keeps every scale fast to draw.
 - **Speed:** measured in body lengths per second, and it rises with every form, so the game keeps getting faster.
 - **Teasers:** every form can see things it can't reach or eat yet: the next form's food, or a wall it can't cross.
+- **Level-ups (survivor mash-up):** growth is XP. Each form levels up at 25%, 50% and 75% of its growth; time stops and you pick one of three skills. Skills stack to level 5 and carry through every evolution.
+
+## Level-ups and skills (built 2026-12-05)
+
+Katamari meets a survivor game: eating is the XP, and level-ups hand out skills that change how you eat. Every form gets three level-ups, so a full run is about 15 picks from 8 skills of 5 levels each: no run maxes everything, and builds differ.
+
+- **Stat skills:** Appetite (growth), Suction (eat reach), Full Steam (speed and turning), Big Gulp (bigger things fit), Lucky Catch (chance of double growth), Feeding Frenzy (streak bonus for eating in quick succession).
+- **Weapons that eat on their own:** Gull Escort (gulls orbit you and snatch food) and Foghorn (a periodic ring that swallows everything edible around you, carving a rippled crater on land).
+- Every skill is measured in your own length, so it works the same from the raft to the sky ship. The escort and foghorn reuse the hull's eating rules exactly (they are extra "mouths"), so they never eat anything your form couldn't.
+- **Pacing:** skills speed growth up, so stage times now depend on the build. For example, Suction at level 5 roughly doubles the swath of land the sky ship eats, and Appetite at level 5 adds 60% to everything. The stage targets above still describe a run with few growth picks; retune `STAGES` once we know how much skills should compress a run.
+- **Next ideas:** form-themed variants of the weapons (drones instead of gulls aloft), rerolls or a skip, skills that evolve when two are maxed together, and saving the build with the rest of the run.
 
 ## Pacing: a 60-minute run
 
@@ -90,7 +101,7 @@ The "can't yet" moments are as important as the eating:
 
 ## Feedback without UI
 
-The one-pixel bar stays for now. Each form should eventually show progress in the world itself:
+The one-pixel bar stays for now, now with ticks for the level-ups. The skill picker and the little row of skill icons are the deliberate exception to "no UI": they are drawn in the same pixels as the world, with a 3×5 bitmap font. Each form should eventually show progress in the world itself:
 
 | Form | Progress cue |
 |---|---|
@@ -175,4 +186,5 @@ Each milestone is playable and deployed before the next begins.
 | 2026-11-30 | Sky ship timing (about 5–6 minutes) confirmed by playtest; downtowns get megastructures and supertall towers; suction made more violent and extended to the sea |
 | 2026-11-30 | The view is anchored on the player's pixel (no more 1px flicker against the world, in any form); no screen shake |
 | 2026-11-30 | The sky ship eats small clouds from 30% grown; storms and supercells wait for the sky fortress |
+| 2026-12-05 | Survivor-like mash-up: growth is XP, three level-ups per form, pick one of three skills, time stops while choosing; skills last the whole run |
 | Open | Ending |

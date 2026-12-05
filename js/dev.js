@@ -10,6 +10,7 @@
 //   Shift+C  jump to the nearest port city on a continent
 //   ] / [    up / down the evolution ladder (each form at its starting size;
 //            ] on the last form grows it to full size)
+//   L        level up now (opens the skill picker)
 // (Plain D steers, hence Shift+D.)
 // ---------------------------------------------------------------------------
 
@@ -40,6 +41,8 @@ addEventListener('keydown', e => {
   } else if (e.code === 'BracketRight' || e.code === 'BracketLeft') {
     devShiftStage(e.code === 'BracketRight' ? 1 : -1);
     devPanel();
+  } else if (e.code === 'KeyL' && !e.shiftKey) {
+    LV.queue++;
   }
 }, true);
 
@@ -68,6 +71,8 @@ function devPanel() {
     next ? `evolve   ${pct}% → ${next.def}` : `evolve   ${pct}% → max size (next form not built)`,
     `time     ${fmtTime(T)}   this stage ${fmtTime(T - DEV.stageT0)}`,
     `fps      ${Math.round(DEV.fps)}   worst frame ${Math.round(DEV.worst)} ms`,
+    `level    ${LV.level}   level-ups this form ${LV.passed}/${LEVEL_AT.length}   [L: level up now]`,
+    `skills   ${skillOrder.length ? skillOrder.map(id => id + ' ' + lv(id)).join(', ') : 'none'}`,
     `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]     evolve [ ] down / up`,
     `coast    ${DEV.coast ? (DEV.coast.r / 1000 * 1.4).toFixed(1) + ' km ' + compass(DEV.coast.a) : 'none within 170 km'}   [Shift+C: jump to a port city]`,
   ].join('\n');
@@ -100,6 +105,7 @@ function devShiftStage(dir) {
     if (!S.maxLen) return;
     boat.len = boat.lenTarget = S.maxLen;
     boat.cls = makeClass();
+    syncLevelUps();
   } else {
     setStage(Math.max(0, i));
   }
@@ -252,6 +258,7 @@ function drawHitboxes() {
   // the player: eat reach, hull capsule, collision probes
   const [ax, ay, bx, by, rb] = hullCapsule();
   hbCapsule(ax, ay, bx, by, eatReach(rb), HB.reach);
+  for (let i = 1; i < lastMouths.length; i++) { const m = lastMouths[i]; hbWorldCircle(m.ax, m.ay, m.r, HB.reach); } // skills' mouths
   hbCapsule(ax, ay, bx, by, rb, HB.hull);
   ctx.fillStyle = HB.probe;
   const ca = Math.cos(boat.a), sa = Math.sin(boat.a);

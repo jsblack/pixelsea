@@ -169,7 +169,8 @@ function bumpFish(f) {
 }
 
 // ---- eating ----------------------------------------------------------------------------
-function captureFish(near, ax, ay, bx, by, reach) {
+// near(x, y, r): within reach of a mouth; touches(segment, r): a mouth touches it.
+function captureFish(near, touches) {
   for (let i = schools.length - 1; i >= 0; i--) {
     const s = schools[i], F = FISH_TYPES.minnow;
     if (!canEat('fish', F.len)) break;
@@ -185,8 +186,7 @@ function captureFish(near, ax, ay, bx, by, reach) {
     const f = bigFish[i];
     if (!canEat(f.kind, f.len)) continue;
     const ca = Math.cos(f.a), sa = Math.sin(f.a), hl = Math.max(0, f.len / 2 - f.wid / 2);
-    const [px, py, qx, qy] = closestSegSeg(ax, ay, bx, by, f.x - ca * hl, f.y - sa * hl, f.x + ca * hl, f.y + sa * hl);
-    if (Math.hypot(px - qx, py - qy) > reach + f.wid * 0.45) continue;
+    if (!touches(f.x - ca * hl, f.y - sa * hl, f.x + ca * hl, f.y + sa * hl, f.wid * 0.45)) continue;
     absorb(null, f.x, f.y, f.mass, fishSprite(f.type, 0, dirIndexN(f.a, FISH_DIRS), 0, RZ));
     bigFish.splice(i, 1);
   }

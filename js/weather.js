@@ -191,7 +191,8 @@ function updateWeather(dt) {
 }
 
 // Drones, airships and (from 30% grown) clouds the sky ship runs into.
-function captureWeather(near) {
+// (x0, y0)-(x1, y1): the box around every mouth, for finding clouds
+function captureWeather(near, x0, y0, x1, y1) {
   const R = RZ;
   for (let i = drones.length - 1; i >= 0; i--) {
     const d = drones[i];
@@ -208,8 +209,8 @@ function captureWeather(near) {
     airships.splice(i, 1);
   }
   if (growthProgress() < CLOUD_EAT_AT) return;
-  const pad = boat.cls.len * 1.5;
-  forEachCloud(boat.x - pad, boat.y - pad, boat.x + pad, boat.y + pad, (id, cl, wx, wy) => {
+  const pad = boat.cls.len * 0.5;
+  forEachCloud(x0 - pad, y0 - pad, x1 + pad, y1 + pad, (id, cl, wx, wy) => {
     const gx = wx + cl.W / 2, gy = wy + cl.H * 0.5; // where it is: the middle of its shadow
     if (!near(gx, gy, cl.W * 0.35) || !canEat('cloud', cl.W)) return;
     const s = cloudSprite(cl, R);

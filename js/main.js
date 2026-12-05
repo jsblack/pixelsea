@@ -297,6 +297,7 @@ function render(target, w, h, R) {
   drawGullShadows(ox, oy, R);
   drawSkyShadows(ox, oy, R);
   drawWeatherGround(ox, oy, R);
+  drawSkillsGround(ox, oy, R);
   for (const it of list) it.d();
   drawSuctionGround(ox, oy, R);
   if (flying) drawPlayerShadow(ox, oy, R);
@@ -312,6 +313,7 @@ function render(target, w, h, R) {
   if (overClouds) drawClouds(ox, oy, R, false);
   drawSuctionAir(ox, oy, R);
   if (flying) drawFlyer(ox, oy, R);
+  drawSkillsAir(ox, oy, R);
   for (const t of front) drawTower(t, ox, oy, R);
   const stormy = drawStorms(ox, oy, R);
   // hidden behind a tower or a storm: show a ghost of the ship so it's never lost
@@ -367,18 +369,21 @@ function dropFarContent() {
 
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+  const rdt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
+  // the world slows to a stop while a level-up is being chosen (levelup.js)
+  const dt = rdt * levelUpTick(rdt);
   T += dt;
   FRAME++;
   SPRITE_BUDGET = ZOOM > 3 ? 1 : 2;
-  updateBoat(dt);
-  const tx = boat.x + boat.vx * 0.55, ty = boat.y + boat.vy * 0.55 - boat.alt * 0.6; // keep a flyer and its shadow in view
-  const k = 1 - Math.exp(-dt * 3.2);
-  cam.x += (tx - cam.x) * k;
-  cam.y += (ty - cam.y) * k;
-
-  updateAbsorbing(dt);
+  if (dt > 0) {
+    updateBoat(dt);
+    const tx = boat.x + boat.vx * 0.55, ty = boat.y + boat.vy * 0.55 - boat.alt * 0.6; // keep a flyer and its shadow in view
+    const k = 1 - Math.exp(-dt * 3.2);
+    cam.x += (tx - cam.x) * k;
+    cam.y += (ty - cam.y) * k;
+    updateAbsorbing(dt);
+  }
   // outgrew the view: warm up the next zoom in the background, then animate to it
   const want = zoomFor(boat.len);
   if (!zoomTr && want !== ZOOM) {
@@ -386,18 +391,20 @@ function frame(now) {
     else prefetch(want, 8);
   }
   if (zoomTr) {
-    zoomTr.t += dt;
+    zoomTr.t += rdt; // (the camera keeps moving while time is stopped)
     const p = Math.min(1, zoomTr.t / zoomTr.dur), e = p < 0.5 ? 2 * p * p : 1 - ((-2 * p + 2) ** 2) / 2;
     ZOOM = Math.exp(Math.log(zoomTr.from) + (Math.log(zoomTr.to) - Math.log(zoomTr.from)) * e);
     if (p >= 1) { ZOOM = zoomTr.to; zoomTr = null; dropZoomCaches(ZOOM); }
   }
-  updateNPCs(dt);
-  updateFish(dt);
-  updateSky(dt);
-  updateWeather(dt);
-  updateGulls(dt);
-  updateParts(dt);
-  updateSuction(dt);
+  if (dt > 0) {
+    updateNPCs(dt);
+    updateFish(dt);
+    updateSky(dt);
+    updateWeather(dt);
+    updateGulls(dt);
+    updateParts(dt);
+    updateSuction(dt);
+  }
   if (!zoomTr) {
     render(ctx, VW, VH, ZOOM);
     prefetch(ZOOM);
@@ -410,8 +417,9 @@ function frame(now) {
     ctx.drawImage(off, 0, 0, w, h, VW / 2 - (w * s) / 2, VH / 2 - (h * s) / 2, w * s, h * s);
     prefetch(zoomTr.to);
   }
-  drawGrowthBar();
+  drawHud();
   devTick(now);
+  drawPicker();
   if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); evictTiles(cam.x, cam.y, Math.max(1200, 600 / ZOOM + 600)); dropFarContent(); pruneBoatCaches(); }
   requestAnimationFrame(frame);
 }

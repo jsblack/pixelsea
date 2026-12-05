@@ -252,7 +252,17 @@ const ZONE_COL = {
 const DIRT_SH = [0.45, 0.28, 0.13, 0, -0.16, -0.38].map(t => t > 0 ? dark('#a07a52', t) : t < 0 ? light('#a07a52', -t) : '#a07a52');
 const DIRT_PK = DIRT_SH.map(c => pk(c));
 function gougeShade(g, wx, wy) {
-  const rx = wx - g.x, ry = wy - g.y, across = Math.abs(-rx * g.dy + ry * g.dx), q = across / g.hw;
+  const rx = wx - g.x, ry = wy - g.y;
+  if (g.round) {
+    // a blast crater (the Foghorn skill): deepest in the middle, rippled with rings
+    const d = Math.hypot(rx, ry), q = d / g.hw;
+    let ph = (d / g.per + g.ph) % 1;
+    let s = q < 0.35 ? 1 : q < 0.75 ? 2 : 3;
+    if (ph < 0.14) s = Math.min(5, s + 2);
+    else if (ph < 0.3) s = Math.max(0, s - 1);
+    return s;
+  }
+  const across = Math.abs(-rx * g.dy + ry * g.dx), q = across / g.hw;
   let ph = ((wx * g.dx + wy * g.dy + across * 0.9) / g.per + g.ph) % 1;
   if (ph < 0) ph += 1;
   let s = q < 0.3 ? 1 : q < 0.65 ? 2 : 3;
