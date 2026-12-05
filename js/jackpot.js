@@ -30,16 +30,19 @@ function jackKind() {
   return C.fly ? 'airship' : 'boat';
 }
 
-// No jackpots during set pieces, while the title is up, or right at the end of a form.
-function jackBusy() {
+// A set piece is playing, or the title is up (no jackpots then, and level-ups wait).
+function setPieceOn() {
   if (BEACH.on || (TITLE.on && TITLE.travel < 4)) return true;
   if (MOON.state === 1) return true;
   const sp = boat.cls.space;
   if (sp === 'orbit' && SPACE.planet && (SPACE.planet.state || SPACE.moon.state)) return true;
-  if (sp === 'system' && SYS.sun && SYS.sun.state) return true;
+  if (sp === 'system' && SYS.sun && (boat.cls.def === 'redgiant' ? SYS.rg && SYS.rg.nova : SYS.sun.state)) return true; // (the Sun going, the supernova)
   if (sp === 'galaxy' && (GAL.core || GAL.merge || GAL.dance)) return true;
-  return growthProgress() > 0.96;
+  return false;
 }
+
+// No jackpots during set pieces, while the title is up, or right at the end of a form.
+function jackBusy() { return setPieceOn() || growthProgress() > 0.96; }
 
 function jackGap() { return 90 + Math.random() * 60; }
 

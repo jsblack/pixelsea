@@ -164,7 +164,7 @@ function galLocal(x0, y0, x1, y1) {
   }
   return out;
 }
-const galFits = fit => fit <= boat.lenTarget * FIT_SLACK && smallFade(fit) > 0;
+const galFits = fit => fit <= boat.lenTarget * fitSlack() && smallFade(fit) > 0;
 
 // ---- frame ----------------------------------------------------------------------------------
 function galaxyFrame(dt) {

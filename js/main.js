@@ -359,6 +359,7 @@ function render(target, w, h, R) {
   drawGullShadows(ox, oy, R);
   drawSkyShadows(ox, oy, R);
   drawWeatherGround(ox, oy, R);
+  drawSkillsGround(ox, oy, R);
   for (const it of list) it.d();
   drawSuctionGround(ox, oy, R);
   if (flying) drawPlayerShadow(ox, oy, R);
@@ -375,6 +376,7 @@ function render(target, w, h, R) {
   if (overClouds) drawClouds(ox, oy, R, false);
   drawSuctionAir(ox, oy, R);
   if (flying) drawFlyer(ox, oy, R);
+  drawSkillsAir(ox, oy, R);
   for (const t of front) drawTower(t, ox, oy, R);
   const stormy = drawStorms(ox, oy, R);
   // hidden behind a tower or a storm: show a ghost of the ship so it's never lost
@@ -459,9 +461,12 @@ function beachStep(dt) {
 
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+  const rdt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   if (PAUSE.on) { drawPause(); requestAnimationFrame(frame); return; } // (nothing moves; T stands still)
+  // choosing a level-up: the world slows to a stop, then holds still under the cards (levelup.js)
+  const dt = rdt * levelUpTick(rdt);
+  if (drawFrozen(now)) { requestAnimationFrame(frame); return; }
   T += dt;
   FRAME++;
   SPRITE_BUDGET = ZOOM > 3 ? 1 : 2;
@@ -471,8 +476,7 @@ function frame(now) {
     ({ orbit: spaceFrame, system: systemFrame, galaxy: galaxyFrame, web: webFrame })[boat.cls.space](dt);
     jackUpdate(dt);
     drawJackEdge();
-    drawGrowthBar();
-    devTick(now);
+    drawOverlay(now);
     requestAnimationFrame(frame);
     return;
   }
@@ -523,8 +527,7 @@ function frame(now) {
   drawJackEdge();
   drawLandfall();
   drawTitle();
-  drawGrowthBar();
-  devTick(now);
+  drawOverlay(now);
   if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); evictTiles(cam.x, cam.y, Math.max(1200, 600 / ZOOM + 600)); dropFarContent(); pruneBoatCaches(); }
   requestAnimationFrame(frame);
 }

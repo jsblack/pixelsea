@@ -11,6 +11,7 @@
 //   Shift+C  jump to the nearest port city on a continent
 //   T        title card: show the next title layout (js/title.js)
 //   J        a jackpot, now (js/jackpot.js)
+//   L        level up now (opens the skill picker; js/levelup.js)
 //   ]        step up, for testing evolutions and set pieces: in the first
 //            half of a form it grows it to 99% (eat a little to evolve, or
 //            watch its set piece start); in the second half it evolves into
@@ -57,6 +58,8 @@ addEventListener('keydown', e => {
   } else if (e.code === 'BracketLeft') {
     devShiftStage(-1);
     devPanel();
+  } else if (e.code === 'KeyL' && !e.shiftKey) {
+    LV.queue++;
   }
 }, true);
 
@@ -86,6 +89,8 @@ function devPanel() {
     next ? `evolve   ${pct}% → ${next.def}` : `evolve   ${pct}% → max size (next form not built)`,
     `time     ${fmtTime(T)}   this stage ${fmtTime(T - DEV.stageT0)}`,
     `fps      ${Math.round(DEV.fps)}   worst frame ${Math.round(DEV.worst)} ms`,
+    `level    ${LV.level}   level-ups this form ${LV.passed}/${LEVEL_AT.length}${LV.queue ? '   ' + LV.queue + ' waiting' : ''}   [L: level up now]`,
+    `skills   ${skillOrder.length ? skillOrder.map(id => id + ' ' + lv(id) + (skillOn(id) ? '' : ' (off here)')).join(', ') : 'none'}`,
     `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]     step ] 99% / next form   [ back`,
     `coast    ${DEV.coast ? (DEV.coast.r / 1000 * 1.4).toFixed(1) + ' km ' + compass(DEV.coast.a) : 'none within 170 km'}   [Shift+C: jump to a port city]`,
   ];
@@ -111,7 +116,7 @@ function devPanel() {
     lines.pop();
     const lc = GAL.view ? GAL.view.local : [], c = k => lc.filter(o => o.kind === k).length;
     lines.push(`galaxy   ${(Math.hypot(boat.x, boat.y) / 1000).toFixed(1)}k ly from the core   in view: ${c('star')} stars, ${c('nebula')} nebulae, ${c('cluster')} clusters, ${c('pulsar')} pulsars, ${c('blackhole')} black holes`);
-    lines.push(`         ${GAL.dance ? 'caught by a bigger black hole (push away to break free)' : GAL.merge ? 'merging with a black hole' : GAL.core ? 'taking the core: ' + GAL.core.t.toFixed(1) + ' s' : boat.cls.def === 'quasar' ? 'the core gives at ' + Math.round(CORE_FIT / FIT_SLACK) + ' ly' : 'evolves at ' + STAGES[boat.stage].evolveAt + ' ly'}   swept ${(GAL.swept / (GMASK * GMASK * 0.62) * 100).toFixed(1)}% of the galaxy`);
+    lines.push(`         ${GAL.dance ? 'caught by a bigger black hole (push away to break free)' : GAL.merge ? 'merging with a black hole' : GAL.core ? 'taking the core: ' + GAL.core.t.toFixed(1) + ' s' : boat.cls.def === 'quasar' ? 'the core gives at ' + Math.round(CORE_FIT / fitSlack()) + ' ly' : 'evolves at ' + STAGES[boat.stage].evolveAt + ' ly'}   swept ${(GAL.swept / (GMASK * GMASK * 0.62) * 100).toFixed(1)}% of the galaxy`);
   }
   if (boat.cls.space === 'web') { lines.pop(); lines.push(`the end  ${WEB.t.toFixed(0)} of ${WEB_T} s to the crescendo${WEB.end ? ', ending: ' + WEB.end.t.toFixed(1) + ' s' : ''}`); }
   if (boat.cls.def === 'isle') { // where the floating island's growth comes from (mass eaten)
@@ -148,6 +153,7 @@ function devShiftStage(dir) {
     if (!S.maxLen) return;
     boat.len = boat.lenTarget = S.maxLen;
     boat.cls = makeClass();
+    syncLevelUps();
   } else if (dir > 0 && !S.finale) {
     evolve(); // the real thing (the sky ship tears its hillside out, and so on)
   } else {
@@ -168,6 +174,7 @@ function devGrowTo(f) {
   if (!top) return;
   boat.len = boat.lenTarget = S.len0 + (top - S.len0) * f;
   boat.cls = makeClass();
+  syncLevelUps(); // (a dev jump hands out no level-ups: L does)
   if (!boat.cls.space && hullHits(boat.x, boat.y, boat.a)) [boat.x, boat.y] = findWater(boat.x, boat.y, -0.05);
   zoomTo(zoomFor(boat.len), true);
   boat.flash = 0.4;
@@ -323,6 +330,7 @@ function drawHitboxes() {
   // the player: eat reach, hull capsule, collision probes
   const [ax, ay, bx, by, rb] = hullCapsule();
   hbCapsule(ax, ay, bx, by, eatReach(rb), HB.reach);
+  for (let i = 1; i < lastMouths.length; i++) { const m = lastMouths[i]; hbWorldCircle(m.ax, m.ay, m.r, HB.reach); } // skills' mouths
   hbCapsule(ax, ay, bx, by, rb, HB.hull);
   ctx.fillStyle = HB.probe;
   const ca = Math.cos(boat.a), sa = Math.sin(boat.a);

@@ -2,7 +2,9 @@
 // ---------------------------------------------------------------------------
 // Katamari-style growth. Sail into things you are allowed to eat and that are
 // not too big for you: they are absorbed and you grow. Grow enough and you
-// evolve into the next boat, which can eat bigger things.
+// evolve into the next boat, which can eat bigger things. Growth is also XP:
+// each form has level-ups along the way (levelup.js), where you pick skills
+// (skills.js) that change the rules below.
 //
 //   raft  - derelict ship parts floating at sea
 //   tug   - + rocks, short piers, rafts and canoes
@@ -63,13 +65,14 @@ const FIT_SLACK = 1.15;   // you can eat things up to this many times your lengt
 
 const GONE = new Set();   // ids of eaten world things (piers, rocks, buoys, parts...)
 const absorbing = [];     // eaten things flying into the boat
+let lastMouths = [];      // this frame's mouths (see tryCaptures), for the dev hitboxes
 
 // Things much smaller than you stop mattering: they fade out between 8% and
 // 4% of your length and can no longer be picked up.
 function smallFade(fit) { return clamp((fit / boat.len - 0.04) / 0.04, 0, 1); }
 
 function canEat(kind, fit) {
-  return EAT_STAGE[kind] <= boat.stage && fit <= boat.lenTarget * FIT_SLACK && smallFade(fit) > 0;
+  return EAT_STAGE[kind] <= boat.stage && fit <= boat.lenTarget * fitSlack() && smallFade(fit) > 0;
 }
 
 function setStage(i, len) {
@@ -77,6 +80,7 @@ function setStage(i, len) {
   boat.stage = i;
   boat.len = boat.lenTarget = len || STAGES[i].len0;
   boat.cls = makeClass();
+  syncLevelUps(); // (a new form starts its own level-ups)
   // crossing between realms: the world, orbit ('orbit'), the star system ('system')
   const to = boat.cls.space || '';
   if (from === to) return;
@@ -92,26 +96,29 @@ function setStage(i, len) {
 
 // how: undefined for a pickup (it counts toward the combo, and the combo multiplies it),
 // 'flow' for continuous eating (a trench, the hoover, a nebula drunk, the planet rolled up:
-// no combo, or it would never lapse), 'raw' for set pieces (no combo either way).
-function grow(mass, how) {
+// no combo, or it would never lapse), 'raw' for set pieces (no combo either way, and no
+// skills). (x, y): where the food was, for skill effects such as a lucky catch.
+function grow(mass, how, x = boat.x, y = boat.y) {
   const S = STAGES[boat.stage];
   if (!how) { comboHit(); mass *= COMBO.mult; }
+  if (how !== 'raw') mass *= growthBoost(x, y);
   boat.lenTarget = Math.min(S.maxLen || Infinity, Math.sqrt(boat.lenTarget * boat.lenTarget + GROW_K * mass));
   boat.flash = 0.12;
+  checkLevelUps(); // (before evolving, so the old form's level-ups still count)
   if (boat.lenTarget >= S.evolveAt && boat.stage < STAGES.length - 1 && !S.finale) evolve();
 }
 
 // ---- the combo: eat in quick succession and each pickup is worth more ------------------------
-// Each pickup within COMBO_WIN s of the last adds to the streak (pickups in the same instant,
-// like a whole school of fish, count once per COMBO_MERGE s); the multiplier climbs 10% a step
-// to COMBO_MAX.
+// Each pickup within the combo window of the last adds to the streak (pickups in the same
+// instant, like a whole school of fish, count once per COMBO_MERGE s); the multiplier climbs
+// 10% a step to its cap. The Feeding Frenzy skill widens the window and raises the cap.
 const COMBO = { n: 0, t: 99, mult: 1, pop: 0, best: 0 };
 const COMBO_WIN = 1.8, COMBO_MERGE = 0.12, COMBO_STEP = 0.1, COMBO_MAX = 2;
 function comboHit() {
   if (COMBO.t < COMBO_MERGE && COMBO.n) { COMBO.t = 0; return; }
-  COMBO.n = COMBO.t < COMBO_WIN ? COMBO.n + 1 : 1;
+  COMBO.n = COMBO.t < comboWin() ? COMBO.n + 1 : 1;
   COMBO.t = 0;
-  const m = Math.min(COMBO_MAX, 1 + (COMBO.n - 1) * COMBO_STEP);
+  const m = Math.min(comboMax(), 1 + (COMBO.n - 1) * COMBO_STEP);
   if (m > COMBO.mult + 1e-6) COMBO.pop = 0.5;
   COMBO.mult = m;
   COMBO.best = Math.max(COMBO.best, m);
@@ -119,7 +126,7 @@ function comboHit() {
 function updateCombo(dt) {
   COMBO.t += dt;
   COMBO.pop = Math.max(0, COMBO.pop - dt);
-  if (COMBO.t > COMBO_WIN) { COMBO.n = 0; COMBO.mult = 1; }
+  if (COMBO.t > comboWin()) { COMBO.n = 0; COMBO.mult = 1; }
 }
 
 function evolve() {
@@ -148,7 +155,7 @@ function absorb(id, x, y, mass, spr, quiet) {
   if (id) GONE.add(id);
   if (spr) absorbing.push({ spr, x, y, t: 0, R: RZ });
   if (!quiet) sparkle(x, y, 6, boat.cls.len * 0.2, boat.cls.len * 0.8);
-  grow(mass);
+  grow(mass, undefined, x, y);
 }
 
 
@@ -299,18 +306,43 @@ function drawPart(p, ox, oy, R) {
 
 // ---- eating -----------------------------------------------------------------------
 // How far past the hull things get scooped in.
-// (the sky ship's suction reaches further)
-function eatReach(rb) { return boat.cls.fly ? rb * 1.2 + boat.cls.len * 0.08 : rb * 1.08 + boat.cls.len * 0.04; }
+// (the sky ship's suction reaches further; the Suction skill adds to both)
+function eatReach(rb) {
+  const base = boat.cls.fly ? rb * 1.2 + boat.cls.len * 0.08 : rb * 1.08 + boat.cls.len * 0.04;
+  return base + suctionExtra();
+}
 
+// Everything that eats this frame is a "mouth": a capsule from (ax, ay) to
+// (bx, by) that takes what comes within r of it. The hull is always first;
+// skills add more (escort gulls, the foghorn's ring), which are circles (a = b).
 function tryCaptures(dt = 1 / 60) {
+  updateSkills(dt);
   const C = boat.cls;
   if (C.space) { ({ system: captureSystem, orbit: captureSpace, galaxy: captureGalaxy, web: () => 0 })[C.space](dt); return; }
   const [ax, ay, bx, by, rb] = hullCapsule();
   const reach = eatReach(rb);
-  const near = (x, y, r) => segDist2(x, y, ax, ay, bx, by) < (reach + r) * (reach + r);
-  const pad = C.len + 3;
+  const mouths = [{ ax, ay, bx, by, r: reach, dx: Math.cos(boat.a), dy: Math.sin(boat.a) }, ...skillMouths()];
+  lastMouths = mouths;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const m of mouths) {
+    x0 = Math.min(x0, m.ax - m.r, m.bx - m.r); x1 = Math.max(x1, m.ax + m.r, m.bx + m.r);
+    y0 = Math.min(y0, m.ay - m.r, m.by - m.r); y1 = Math.max(y1, m.ay + m.r, m.by + m.r);
+  }
+  // within r of any mouth (a point), or touching any mouth (a segment of half-width r)
+  const near = (x, y, r) => {
+    if (x < x0 - r || x > x1 + r || y < y0 - r || y > y1 + r) return false;
+    for (const m of mouths) if (segDist2(x, y, m.ax, m.ay, m.bx, m.by) < (m.r + r) * (m.r + r)) return true;
+    return false;
+  };
+  const touches = (cx, cy, dx, dy, r) => {
+    for (const m of mouths) {
+      const [px, py, qx, qy] = closestSegSeg(m.ax, m.ay, m.bx, m.by, cx, cy, dx, dy);
+      if (Math.hypot(px - qx, py - qy) <= m.r + r) return true;
+    }
+    return false;
+  };
   // floating parts (long gone once you're big)
-  if (smallFade(1.7) > 0) for (const p of partsInRect(boat.x - pad, boat.y - pad, boat.x + pad, boat.y + pad)) {
+  if (smallFade(1.7) > 0) for (const p of partsInRect(x0 - 3, y0 - 3, x1 + 3, y1 + 3)) {
     if (!near(p.x, p.y, p.fit * 0.45) || !canEat('part', p.fit)) continue;
     absorb(p.id, p.x, p.y, p.mass, partSprite(p.t, p.ang, RZ));
   }
@@ -327,23 +359,24 @@ function tryCaptures(dt = 1 / 60) {
       absorb(b.id, b.x, b.y, 6, relSpr(buoySprite(RZ, b.red).cv, buoySprite(RZ, b.red).x, buoySprite(RZ, b.red).y));
     }
     for (const b of Ct.dyn.boats) {
-      if (GONE.has(b.id) || !canEat('moored', 12)) continue;
+      if (GONE.has(b.id) || !canEat('moored', 12) || !near(b.x, b.y, 6.5)) continue;
       const ca = Math.cos(b.a), sa = Math.sin(b.a);
-      if (segDist2(b.x, b.y, ax, ay, bx, by) > (reach + 9) ** 2) continue;
-      const [px, py, qx, qy] = closestSegSeg(ax, ay, bx, by, b.x - ca * 3.8, b.y - sa * 3.8, b.x + ca * 3.8, b.y + sa * 3.8);
-      if (Math.hypot(px - qx, py - qy) > reach + 2.7) continue;
+      if (!touches(b.x - ca * 3.8, b.y - sa * 3.8, b.x + ca * 3.8, b.y + sa * 3.8, 2.7)) continue;
       const def = BOAT_DEFS[(b.kind === 'sail' ? 'sail' : 'motor') + b.v];
       absorb(b.id, b.x, b.y, 60, boatRel(boatSprite(def, RZ, dirIndex(b.a))));
     }
     for (const pi of Ct.pierInfo) {
       if (GONE.has(pi.id) || !canEat(pi.kind, pi.fit)) continue;
       let hit = false;
-      for (const r of pi.rects) {
-        for (let k = 0; k <= 4 && !hit; k++) {
-          const sx = ax + (bx - ax) * k / 4, sy = ay + (by - ay) * k / 4;
-          const dx = Math.max(r.x - sx, 0, sx - (r.x + r.w)), dy = Math.max(r.y - sy, 0, sy - (r.y + r.h));
-          if (dx * dx + dy * dy < reach * reach) hit = true;
+      for (const m of mouths) {
+        for (const r of pi.rects) {
+          for (let k = 0; k <= 4 && !hit; k++) {
+            const sx = m.ax + (m.bx - m.ax) * k / 4, sy = m.ay + (m.by - m.ay) * k / 4;
+            const dx = Math.max(r.x - sx, 0, sx - (r.x + r.w)), dy = Math.max(r.y - sy, 0, sy - (r.y + r.h));
+            if (dx * dx + dy * dy < m.r * m.r) hit = true;
+          }
         }
+        if (hit) break;
       }
       if (!hit) continue;
       // the pier comes apart plank by plank
@@ -358,8 +391,8 @@ function tryCaptures(dt = 1 / 60) {
       absorb(pi.id, pi.rects[0].x, pi.rects[0].y, pi.mass, null);
     }
   }
-  captureFish(near, ax, ay, bx, by, reach);
-  if (boat.stage >= EAT_STAGE.island && smallFade(ISLAND_FIT_MAX) > 0 && RZ >= ISLAND_TERRAIN_R) captureIslands(ax, ay, bx, by, reach);
+  captureFish(near, touches);
+  if (boat.stage >= EAT_STAGE.island && smallFade(ISLAND_FIT_MAX) > 0 && RZ >= ISLAND_TERRAIN_R) captureIslands(mouths);
   if (boat.stage >= EAT_STAGE.bird) {
     for (let i = gulls.length - 1; i >= 0; i--) {
       const g = gulls[i];
@@ -371,20 +404,25 @@ function tryCaptures(dt = 1 / 60) {
   }
   if (C.fly) {
     if (C.def === 'isle') { captureLand(ax, ay, bx, by, reach, dt); captureStorms(near); }
-    else captureCells(ax, ay, bx, by, reach);
+    else for (const m of mouths) {
+      const n = captureCells(m, m.landBudget === undefined ? Infinity : m.landBudget, m.rin || 0);
+      if (m.landBudget !== undefined) m.ateCells(n);
+    }
     captureSky(near);
-    captureWeather(near);
+    captureWeather(near, x0, y0, x1, y1);
     suctionField(dt, ax, ay, bx, by, reach);
     // over the sea it drinks the water too (slowly: islands and land are the real meal)
-    if (terrainAt(boat.x, boat.y) <= T_SURF) boat.lenTarget = Math.min(STAGES[boat.stage].maxLen || Infinity, boat.lenTarget * Math.sqrt(1 + 0.0008 * dt));
+    if (terrainAt(boat.x, boat.y) <= T_SURF) {
+      boat.lenTarget = Math.min(STAGES[boat.stage].maxLen || Infinity, boat.lenTarget * Math.sqrt(1 + 0.0008 * dt));
+      checkLevelUps();
+    }
   }
   // NPC craft
   for (let i = npcs.length - 1; i >= 0; i--) {
     const n = npcs[i];
     if (!canEat(n.kind, n.len)) continue;
     const [cx, cy, dx, dy] = npcSegment(n);
-    const [px, py, qx, qy] = closestSegSeg(ax, ay, bx, by, cx, cy, dx, dy);
-    if (Math.hypot(px - qx, py - qy) > reach + n.beam * 0.48) continue;
+    if (!touches(cx, cy, dx, dy, n.beam * 0.48)) continue;
     npcs.splice(i, 1);
     absorb(null, n.x, n.y, n.mass, boatRel(boatSprite(n.def, RZ, dirIndex(n.a))));
   }
@@ -392,39 +430,49 @@ function tryCaptures(dt = 1 / 60) {
 
 // ---- the sky ship hoovers the land -------------------------------------------------
 // Every continent cell (a block and its streets) whose centre passes within
-// reach of the hull is eaten, unless it is still too big (downtown). The
+// reach of a mouth is eaten, unless it is still too big (downtown). The
 // ground underneath turns to bare earth, painted straight into the chunks.
-function captureCells(ax, ay, bx, by, reach) {
-  const { SX, SY } = CITY;
+// At most `budget` cells are taken, and cells closer than rin are skipped
+// (the foghorn's ring only looks at the band it has just swept). Returns the
+// number of cells eaten.
+function captureCells(m, budget = Infinity, rin = 0) {
+  const { SX, SY } = CITY, { ax, ay, bx, by } = m, reach = m.r;
   const x0 = Math.min(ax, bx) - reach, x1 = Math.max(ax, bx) + reach, y0 = Math.min(ay, by) - reach, y1 = Math.max(ay, by) + reach;
-  if (!continentNear(x0, y0, x1, y1)) return;
-  const r2 = reach * reach;
-  let mass = 0, g = null;
-  for (let bj = Math.floor(y0 / SY); bj <= Math.floor(y1 / SY); bj++) {
+  if (budget <= 0 || !continentNear(x0, y0, x1, y1)) return 0;
+  const r2 = reach * reach, rin2 = rin * rin;
+  let mass = 0, g = null, n = 0;
+  for (let bj = Math.floor(y0 / SY); bj <= Math.floor(y1 / SY) && n < budget; bj++) {
     const cy = (bj + 0.5) * SY;
     for (let bi = Math.floor(x0 / SX); bi <= Math.floor(x1 / SX); bi++) {
       const cx = (bi + 0.5) * SX;
-      if (segDist2(cx, cy, ax, ay, bx, by) > r2) continue;
+      const d2 = segDist2(cx, cy, ax, ay, bx, by);
+      if (d2 > r2 || d2 < rin2) continue;
       const k = cellKey(bi, bj);
       if (EATEN.has(k)) continue;
       const z = cellZone(bi, bj), E = z && CELL_EAT[z];
       if (!E || EAT_STAGE[E.kind] > boat.stage) continue;
-      // everything torn up this frame shares one gouge: the ship's track right now,
-      // with its chevrons at a fresh phase (straight runs would otherwise line up)
-      if (!g) g = { x: boat.x, y: boat.y, dx: Math.cos(boat.a), dy: Math.sin(boat.a), hw: reach, per: reach * 0.6, ph: Math.random() };
+      // everything a mouth tears up this frame shares one gouge: its track right
+      // now, with its chevrons at a fresh phase (straight runs would otherwise
+      // line up). The foghorn leaves a round crater rippled with rings.
+      if (!g) g = m.round ? { x: ax, y: ay, round: true, hw: reach, per: Math.max(SX * 2, reach * 0.16), ph: Math.random() }
+        : { x: ax, y: ay, dx: m.dx, dy: m.dy, hw: reach, per: reach * 0.6, ph: Math.random() };
       EATEN.set(k, g);
       patchEatenCell(bi, bj, g);
       mass += E.mass;
       ripCell(z, cx, cy);
+      if (++n >= budget) break;
     }
   }
   if (mass > 0) grow(mass, 'flow');
+  return n;
 }
 
 // ---- the carrier mows down islands ------------------------------------------------
 // The hull probes, pushed out a little: any land they touch belongs to an island.
-// The sky ship takes every island under or near its hull.
-function captureIslands(ax, ay, bx, by, reach) {
+// The sky ship takes every island under or near its hull. The skills' mouths
+// (escort gulls, the foghorn) take islands whose middle they reach.
+function captureIslands(mouths) {
+  const reach = mouths[0].r;
   const eat = I => {
     const fit = 2 * I.Rmax * 0.85;
     if (!canEat('island', fit)) return;
@@ -437,6 +485,18 @@ function captureIslands(ax, ay, bx, by, reach) {
     splash(I.cx, I.cy, 16, I.Rmax);
     if (boat.cls.fly) ripIsland(I);
   };
+  // the skills' mouths (escort gulls, the foghorn): any lobe they reach
+  for (let i = 1; i < mouths.length; i++) {
+    const m = mouths[i], pad = m.r + 200;
+    for (const I of islandsNear(Math.min(m.ax, m.bx) - pad, Math.min(m.ay, m.by) - pad, Math.max(m.ax, m.bx) + pad, Math.max(m.ay, m.by) + pad)) {
+      if (GONE.has(I.id) || !islandShown(I, RZ)) continue;
+      for (const lb of I.lobes) {
+        const r = m.r + I.r * I.sx * lb.s * 0.75;
+        if (segDist2(I.cx + lb.x, I.cy + lb.y, m.ax, m.ay, m.bx, m.by) < r * r) { eat(I); break; }
+      }
+    }
+  }
+  const { ax, ay, bx, by } = mouths[0];
   if (boat.cls.fly) {
     // it flies high above its shadow: an island passing under either the ship you see or its
     // shadow is eaten (each lobe of it tested, so a long island goes when you touch any of it)
@@ -450,9 +510,11 @@ function captureIslands(ax, ay, bx, by, reach) {
     }
     return;
   }
-  const C = boat.cls, ca = Math.cos(boat.a), sa = Math.sin(boat.a), k = 1.12;
+  // (the probes reach as far past the hull as Suction pulls)
+  const C = boat.cls, ca = Math.cos(boat.a), sa = Math.sin(boat.a), k = 1.12, ext = suctionExtra();
   for (const [u, v] of C.probes) {
-    const x = boat.x + (u * ca - v * sa) * k, y = boat.y + (u * sa + v * ca) * k;
+    const d = Math.hypot(u, v) || 1, f = k + ext / d;
+    const x = boat.x + (u * ca - v * sa) * f, y = boat.y + (u * sa + v * ca) * f;
     if (fieldPoint(x, y) <= -0.02 || !F_isl || GONE.has(F_isl.id)) continue;
     eat(F_isl);
   }
@@ -516,7 +578,7 @@ function drawGrowthBar() {
     if (COMBO.mult > 1.25) { ctx.globalAlpha = 0.45; ctx.fillRect(0, row - 1, w, 1); ctx.globalAlpha = 1; } // (a hot streak: it thickens)
   }
   if (COMBO.n >= 2 && !PAUSE.on) {
-    const s = pixText('x' + COMBO.mult.toFixed(1), COMBO_COLS[heat]), lapse = clamp(1 - (COMBO.t - COMBO_WIN * 0.6) / (COMBO_WIN * 0.4), 0, 1);
+    const s = pixText('x' + COMBO.mult.toFixed(1), COMBO_COLS[heat]), lapse = clamp(1 - (COMBO.t - comboWin() * 0.6) / (comboWin() * 0.4), 0, 1);
     const x = clamp(w - (s.W >> 1), 1, Math.floor(visW) - s.W - 1), y = row - s.H - 2 - (COMBO.pop > 0.35 ? 2 : COMBO.pop > 0 ? 1 : 0);
     ctx.globalAlpha = lapse;
     ctx.drawImage(s.cv, x, y);

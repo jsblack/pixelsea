@@ -112,11 +112,11 @@ const boat = {
 
 function makeClass() {
   const def = STAGES[boat.stage].def, H = HULLS[def], len = boat.len, s = len / H.baseLen;
-  const maxSpd = Math.min(H.maxSpd || Infinity, H.speed * len);
+  const maxSpd = Math.min(H.maxSpd || Infinity, H.speed * len) * speedMult(), turn = turnMult(); // (Full Steam skill)
   return {
     def, len, s, beam: H.beam * s, maxSpd,
     accel: maxSpd * H.accel, brake: maxSpd * H.brake, rev: maxSpd * H.rev, revMax: maxSpd * H.revMax,
-    turn0: H.turn0, turn1: H.turn1, turnRef: maxSpd * 0.5,
+    turn0: H.turn0 * turn, turn1: H.turn1 * turn, turnRef: maxSpd * 0.5,
     sternU: H.sternU * s, half: H.half * s, spray: H.spray, fly: !!H.fly,
     alt: (H.alt ?? (def === 'sky' ? 0.28 + 0.16 * growthProgress() : 0.32)) * len,  // flying height (flyers only; the sky ship climbs as it grows)
     deck: (H.deck ?? 4) * s,     // height of the deck / top surface above the hull's base
