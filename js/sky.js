@@ -77,7 +77,8 @@ function balloonSprite(ci, Rs = 1) {
 
 // ---- behaviour ------------------------------------------------------------------------
 function updateSky(dt) {
-  if (boat.stage < 3) { planes.length = 0; balloons.length = 0; return; }
+  // (none at all before the carrier, and once they'd be specks far below the floating island)
+  if (boat.stage < 3 || smallFade(34 * FLY_PLANE) <= 0) { planes.length = 0; balloons.length = 0; return; }
   const level = boat.cls.fly;
   if (level !== skyLevel) { planes.length = 0; balloons.length = 0; skyLevel = level; }
   if (level) { updateSkyLevel(dt); return; }

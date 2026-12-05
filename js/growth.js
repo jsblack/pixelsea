@@ -13,6 +13,14 @@
 //   sky ship - lifts off: + everything on continent land beneath it (suburbs,
 //              industry, farms, forests...), planes and balloons. Mountains
 //              and downtown towers stop it.
+//   floating island - flies over it all: gouges a trench through lowland, and
+//              swallows whole cities and mountain massifs that fit (isle.js)
+//   planetoid - in orbit (its own realm, in km: space.js), rolling the planet
+//              under it: its cities, volcanoes, hurricanes, satellites
+//              (surface.js), continents and pieces of ice cap, asteroids, the
+//              moon, and finally the planet itself, broken up
+//   gas giant - the star system (system.js): the belt, rocky planets and moons,
+//              comets, the other giants, and at last the Sun
 // ---------------------------------------------------------------------------
 
 // screen: how long (px) the form likes to look; minZoom: the camera never
@@ -22,17 +30,35 @@ const STAGES = [
   { def: 'tug', len0: 8, evolveAt: 20, screen: 22, minZoom: 1 },
   { def: 'ship', len0: 24, evolveAt: 45, screen: 24, minZoom: 1 },
   { def: 'carrier', len0: 55, evolveAt: 160, screen: 44, minZoom: 0.1 },
-  { def: 'sky', len0: 200, evolveAt: Infinity, maxLen: 700, screen: 48, minZoom: 0.02 },
+  { def: 'sky', len0: 200, evolveAt: 700, screen: 48, minZoom: 0.02 },
+  { def: 'isle', len0: 1200, evolveAt: Infinity, maxLen: 18000, screen: 52, minZoom: 0.002, finale: 'moon' },
+  // (lengths in km from here on: the orbit realm has its own units)
+  { def: 'planetoid', len0: 25, evolveAt: Infinity, maxLen: 120, screen: 40, minZoom: () => planetoidMinZoom(), finale: 'planet' },
+  { def: 'giant', len0: 300, evolveAt: Infinity, maxLen: 9000, screen: 40, minZoom: 0.002, finale: 'sun' },
+  // the swell and collapse, played as a stage of its own in the star system: you swell as you
+  // burn, and at full size collapse in a supernova (system.js)
+  { def: 'redgiant', len0: 9000, evolveAt: Infinity, maxLen: 90000, screen: 44, minZoom: 1e-9, finale: 'nova' },
+  // (light-years from here on: the galaxy realm, galaxy.js)
+  { def: 'bh', len0: 5, evolveAt: 40, screen: 60, minZoom: 1e-9 },
+  { def: 'quasar', len0: 40, evolveAt: Infinity, maxLen: 60000, screen: 52, minZoom: 1e-9, finale: 'core' },
+  // the end: the black hole at the centre of the cosmic web (web.js), no steering
+  { def: 'end', len0: 100, evolveAt: Infinity, maxLen: 1000, screen: 60, minZoom: 1e-9, finale: 'end' },
 ];
+// (a stage with a finale plays it at full size and evolves when it ends: the
+// moon passing (planet.js), the planet swallowed (space.js), the Sun (system.js))
 // first stage that can eat each kind of thing
 const EAT_STAGE = {
   part: 0, fish: 0,
-  rock: 1, pier: 1, raft: 1, canoe: 1, bigfish: 1,
+  rock: 1, pier: 1, raft: 1, canoe: 1, kayak: 1, bigfish: 1,
   buoy: 2, dock: 2, moored: 2, sail: 2, motor: 2,
   island: 3, bird: 3,
   meadow: 4, forest: 4, farm: 4, suburb: 4, midtown: 4, industry: 4, park: 4, plane: 4, balloon: 4,
   drone: 4, airship: 4, cloud: 4, // (clouds only from 30% grown: see weather.js)
-  downtown: 5, storm: 5,
+  downtown: 5, storm: 5, city: 5, massif: 5,
+  hurricane: 6, continent: 6, icecap: 6, station: 6, asteroid: 6,
+  planet: 7, moon: 7, giant: 7, comet: 7,
+  star: 9, nebula: 9, remnant: 9, cluster: 9, pulsar: 9, blackhole: 9,
+  globular: 10, dwarf: 10, starfield: 10, core: 10,
 };
 const GROW_K = 1.35;      // length^2 gained per unit of eaten mass
 const FIT_SLACK = 1.15;   // you can eat things up to this many times your length
@@ -50,24 +76,62 @@ function canEat(kind, fit) {
 }
 
 function setStage(i, len) {
+  const from = (boat.cls && boat.cls.space) || '';
   boat.stage = i;
   boat.len = boat.lenTarget = len || STAGES[i].len0;
   boat.cls = makeClass();
-  syncLevelUps();
+  syncLevelUps(); // (a new form starts its own level-ups)
+  // crossing between realms: the world, orbit ('orbit'), the star system ('system')
+  const to = boat.cls.space || '';
+  if (from === to) return;
+  if (from === 'orbit') spaceLeave(to);
+  if (from === 'system') systemLeave();
+  if (from === 'galaxy') galaxyLeave();
+  if (from === 'web') webLeave();
+  if (to === 'orbit') { if (from === 'system') spaceResume(); else spaceEnter(boat.x, boat.y); }
+  if (to === 'system') systemEnter();
+  if (to === 'galaxy') galaxyEnter();
+  if (to === 'web') webEnter();
 }
 
-// (x, y): where the food was, for skill effects such as a lucky catch.
-function grow(mass, x = boat.x, y = boat.y) {
+// how: undefined for a pickup (it counts toward the combo, and the combo multiplies it),
+// 'flow' for continuous eating (a trench, the hoover, a nebula drunk, the planet rolled up:
+// no combo, or it would never lapse), 'raw' for set pieces (no combo either way, and no
+// skills). (x, y): where the food was, for skill effects such as a lucky catch.
+function grow(mass, how, x = boat.x, y = boat.y) {
   const S = STAGES[boat.stage];
-  mass *= growthBoost(x, y);
+  if (!how) { comboHit(); mass *= COMBO.mult; }
+  if (how !== 'raw') mass *= growthBoost(x, y);
   boat.lenTarget = Math.min(S.maxLen || Infinity, Math.sqrt(boat.lenTarget * boat.lenTarget + GROW_K * mass));
   boat.flash = 0.12;
   checkLevelUps(); // (before evolving, so the old form's level-ups still count)
-  if (boat.lenTarget >= S.evolveAt && boat.stage < STAGES.length - 1) evolve();
+  if (boat.lenTarget >= S.evolveAt && boat.stage < STAGES.length - 1 && !S.finale) evolve();
+}
+
+// ---- the combo: eat in quick succession and each pickup is worth more ------------------------
+// Each pickup within the combo window of the last adds to the streak (pickups in the same
+// instant, like a whole school of fish, count once per COMBO_MERGE s); the multiplier climbs
+// 10% a step to its cap. The Feeding Frenzy skill widens the window and raises the cap.
+const COMBO = { n: 0, t: 99, mult: 1, pop: 0, best: 0 };
+const COMBO_WIN = 1.8, COMBO_MERGE = 0.12, COMBO_STEP = 0.1, COMBO_MAX = 2;
+function comboHit() {
+  if (COMBO.t < COMBO_MERGE && COMBO.n) { COMBO.t = 0; return; }
+  COMBO.n = COMBO.t < comboWin() ? COMBO.n + 1 : 1;
+  COMBO.t = 0;
+  const m = Math.min(comboMax(), 1 + (COMBO.n - 1) * COMBO_STEP);
+  if (m > COMBO.mult + 1e-6) COMBO.pop = 0.5;
+  COMBO.mult = m;
+  COMBO.best = Math.max(COMBO.best, m);
+}
+function updateCombo(dt) {
+  COMBO.t += dt;
+  COMBO.pop = Math.max(0, COMBO.pop - dt);
+  if (COMBO.t > comboWin()) { COMBO.n = 0; COMBO.mult = 1; }
 }
 
 function evolve() {
   setStage(boat.stage + 1);
+  if (boat.cls.def === 'isle') isleBorn();
   if (hullHits(boat.x, boat.y, boat.a)) [boat.x, boat.y] = findWater(boat.x, boat.y, -0.05);
   const L = boat.cls.len;
   sparkle(boat.x, boat.y, 40, L * 0.9, L * 1.6);
@@ -91,7 +155,7 @@ function absorb(id, x, y, mass, spr, quiet) {
   if (id) GONE.add(id);
   if (spr) absorbing.push({ spr, x, y, t: 0, R: RZ });
   if (!quiet) sparkle(x, y, 6, boat.cls.len * 0.2, boat.cls.len * 0.8);
-  grow(mass, x, y);
+  grow(mass, undefined, x, y);
 }
 
 
@@ -254,6 +318,7 @@ function eatReach(rb) {
 function tryCaptures(dt = 1 / 60) {
   updateSkills(dt);
   const C = boat.cls;
+  if (C.space) { ({ system: captureSystem, orbit: captureSpace, galaxy: captureGalaxy, web: () => 0 })[C.space](dt); return; }
   const [ax, ay, bx, by, rb] = hullCapsule();
   const reach = eatReach(rb);
   const mouths = [{ ax, ay, bx, by, r: reach, dx: Math.cos(boat.a), dy: Math.sin(boat.a) }, ...skillMouths()];
@@ -276,8 +341,8 @@ function tryCaptures(dt = 1 / 60) {
     }
     return false;
   };
-  // floating parts
-  for (const p of partsInRect(x0 - 3, y0 - 3, x1 + 3, y1 + 3)) {
+  // floating parts (long gone once you're big)
+  if (smallFade(1.7) > 0) for (const p of partsInRect(x0 - 3, y0 - 3, x1 + 3, y1 + 3)) {
     if (!near(p.x, p.y, p.fit * 0.45) || !canEat('part', p.fit)) continue;
     absorb(p.id, p.x, p.y, p.mass, partSprite(p.t, p.ang, RZ));
   }
@@ -327,7 +392,7 @@ function tryCaptures(dt = 1 / 60) {
     }
   }
   captureFish(near, touches);
-  if (boat.stage >= EAT_STAGE.island) captureIslands(mouths);
+  if (boat.stage >= EAT_STAGE.island && smallFade(ISLAND_FIT_MAX) > 0 && RZ >= ISLAND_TERRAIN_R) captureIslands(mouths);
   if (boat.stage >= EAT_STAGE.bird) {
     for (let i = gulls.length - 1; i >= 0; i--) {
       const g = gulls[i];
@@ -338,7 +403,8 @@ function tryCaptures(dt = 1 / 60) {
     }
   }
   if (C.fly) {
-    for (const m of mouths) {
+    if (C.def === 'isle') { captureLand(ax, ay, bx, by, reach, dt); captureStorms(near); }
+    else for (const m of mouths) {
       const n = captureCells(m, m.landBudget === undefined ? Infinity : m.landBudget, m.rin || 0);
       if (m.landBudget !== undefined) m.ateCells(n);
     }
@@ -397,7 +463,7 @@ function captureCells(m, budget = Infinity, rin = 0) {
       if (++n >= budget) break;
     }
   }
-  if (mass > 0) grow(mass);
+  if (mass > 0) grow(mass, 'flow');
   return n;
 }
 
@@ -419,14 +485,31 @@ function captureIslands(mouths) {
     splash(I.cx, I.cy, 16, I.Rmax);
     if (boat.cls.fly) ripIsland(I);
   };
-  const around = (m, k, pad) => {
+  // the skills' mouths (escort gulls, the foghorn): any lobe they reach
+  for (let i = 1; i < mouths.length; i++) {
+    const m = mouths[i], pad = m.r + 200;
     for (const I of islandsNear(Math.min(m.ax, m.bx) - pad, Math.min(m.ay, m.by) - pad, Math.max(m.ax, m.bx) + pad, Math.max(m.ay, m.by) + pad)) {
-      const r = m.r * k + I.Rmax * 0.6;
-      if (!GONE.has(I.id) && segDist2(I.cx, I.cy, m.ax, m.ay, m.bx, m.by) < r * r) eat(I);
+      if (GONE.has(I.id) || !islandShown(I, RZ)) continue;
+      for (const lb of I.lobes) {
+        const r = m.r + I.r * I.sx * lb.s * 0.75;
+        if (segDist2(I.cx + lb.x, I.cy + lb.y, m.ax, m.ay, m.bx, m.by) < r * r) { eat(I); break; }
+      }
     }
-  };
-  for (let i = 1; i < mouths.length; i++) around(mouths[i], 1, mouths[i].r + 90);
-  if (boat.cls.fly) { around(mouths[0], 1.15, reach * 1.2 + 90); return; }
+  }
+  const { ax, ay, bx, by } = mouths[0];
+  if (boat.cls.fly) {
+    // it flies high above its shadow: an island passing under either the ship you see or its
+    // shadow is eaten (each lobe of it tested, so a long island goes when you touch any of it)
+    const up = boat.alt * 0.85, pad = reach * 1.2 + 200 + up;
+    for (const I of islandsNear(Math.min(ax, bx) - pad, Math.min(ay, by) - pad - up, Math.max(ax, bx) + pad, Math.max(ay, by) + pad)) {
+      if (GONE.has(I.id) || !islandShown(I, RZ)) continue;
+      for (const lb of I.lobes) {
+        const lx = I.cx + lb.x, ly = I.cy + lb.y, r = reach * 1.1 + I.r * I.sx * lb.s * 0.75;
+        if (segDist2(lx, ly, ax, ay, bx, by) < r * r || segDist2(lx, ly + up, ax, ay, bx, by) < r * r) { eat(I); break; }
+      }
+    }
+    return;
+  }
   // (the probes reach as far past the hull as Suction pulls)
   const C = boat.cls, ca = Math.cos(boat.a), sa = Math.sin(boat.a), k = 1.12, ext = suctionExtra();
   for (const [u, v] of C.probes) {
@@ -443,11 +526,11 @@ function islandSnapshot(I) {
   if (!lastView || zoomTr) return null;
   const { ox, oy, R } = lastView;
   const r = I.Rmax + 4;
-  const sx0 = clamp(Math.floor((I.cx - r) * R - ox), 0, VW), sy0 = clamp(Math.floor((I.cy - r) * R - oy), 0, VH);
-  const sx1 = clamp(Math.ceil((I.cx + r) * R - ox), 0, VW), sy1 = clamp(Math.ceil((I.cy + r) * R - oy), 0, VH);
+  const sx0 = clamp(Math.floor((I.cx - r) * R - ox), 0, lastView.w), sy0 = clamp(Math.floor((I.cy - r) * R - oy), 0, lastView.h);
+  const sx1 = clamp(Math.ceil((I.cx + r) * R - ox), 0, lastView.w), sy1 = clamp(Math.ceil((I.cy + r) * R - oy), 0, lastView.h);
   const w = sx1 - sx0, h = sy1 - sy0;
   if (w < 1 || h < 1) return null;
-  const img = ctx.getImageData(sx0, sy0, w, h);
+  const img = lastView.g.getImageData(sx0, sy0, w, h);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const wx = (sx0 + i + ox + 0.5) / R, wy = (sy0 + j + oy + 0.5) / R;
     if (islandF(I, wx, wy) < -0.12) img.data[(j * w + i) * 4 + 3] = 0;
@@ -472,7 +555,7 @@ function drawAbsorbing(ox, oy, R) {
     if (boat.cls.fly) { // spiral up into the sky ship, turning about it like the debris
       if (a.dx === undefined) { a.dx = a.x - boat.x; a.dy = a.y - boat.y; }
       const th = 1.6 * a.t, c = Math.cos(th), s = Math.sin(th), k = 1 - e;
-      x = boat.x + (a.dx * c - a.dy * s) * k; y = boat.y + (a.dx * s + a.dy * c) * k - (boat.alt + 4 * boat.cls.s) * Math.pow(a.t, 0.8);
+      x = boat.x + (a.dx * c - a.dy * s) * k; y = boat.y + (a.dx * s + a.dy * c) * k - (boat.alt + boat.cls.deck) * Math.pow(a.t, 0.8);
     }
     G.globalAlpha = 1 - a.t * 0.6;
     const sc = R / a.R;
@@ -481,12 +564,41 @@ function drawAbsorbing(ox, oy, R) {
   G.globalAlpha = 1;
 }
 
-// One pixel tall along the bottom edge: how close you are to evolving.
+// One pixel tall along the bottom edge: how close you are to evolving. It runs hotter
+// with the combo (gold, orange, pink, white), and the combo's multiplier rides its tip.
+const COMBO_COLS = ['#ffd86a', '#ffb347', '#ff8a5a', '#ff6aa0', '#ffc8f0'];
 function drawGrowthBar() {
   const dpr = window.devicePixelRatio || 1;
   const visW = (innerWidth * dpr) / SCALE, row = Math.floor((innerHeight * dpr) / SCALE) - 1;
   const w = Math.round(visW * growthProgress());
-  if (w <= 0) return;
-  ctx.fillStyle = boat.flash > 0 ? '#ffffff' : '#ffd86a';
-  ctx.fillRect(0, row, w, 1);
+  const heat = clamp(Math.floor((COMBO.mult - 1) / (COMBO_MAX - 1) * (COMBO_COLS.length - 1) + 0.5), 0, COMBO_COLS.length - 1);
+  if (w > 0) {
+    ctx.fillStyle = boat.flash > 0 ? '#ffffff' : COMBO_COLS[heat];
+    ctx.fillRect(0, row, w, 1);
+    if (COMBO.mult > 1.25) { ctx.globalAlpha = 0.45; ctx.fillRect(0, row - 1, w, 1); ctx.globalAlpha = 1; } // (a hot streak: it thickens)
+  }
+  if (COMBO.n >= 2 && !PAUSE.on) {
+    const s = pixText('x' + COMBO.mult.toFixed(1), COMBO_COLS[heat]), lapse = clamp(1 - (COMBO.t - comboWin() * 0.6) / (comboWin() * 0.4), 0, 1);
+    const x = clamp(w - (s.W >> 1), 1, Math.floor(visW) - s.W - 1), y = row - s.H - 2 - (COMBO.pop > 0.35 ? 2 : COMBO.pop > 0 ? 1 : 0);
+    ctx.globalAlpha = lapse;
+    ctx.drawImage(s.cv, x, y);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// Little 1px-font labels (the title's hint font) in a colour, cached.
+const _pixText = new Map();
+function pixText(text, col) {
+  const key = text + col;
+  let s = _pixText.get(key);
+  if (s) return s;
+  const gl = [...text].map(c => HINT_FONT[c] || HINT_FONT[c.toUpperCase()] || HINT_FONT['?']);
+  const W = gl.reduce((a, g) => a + g.w + 1, -1) + 2, H = 11, buf = new Uint32Array(W * H), c = pk(col);
+  let x = 1;
+  for (const g of gl) { g.rows.forEach((row, y) => { for (let i = 0; i < row.length; i++) if (row[i] === '#') buf[(y + 1) * W + x + i] = c; }); x += g.w + 1; }
+  outlineBuf(buf, W, H, P_OUT);
+  s = { cv: bufToCanvas(buf, W, H), W, H };
+  if (_pixText.size > 80) _pixText.delete(_pixText.keys().next().value);
+  _pixText.set(key, s);
+  return s;
 }

@@ -9,6 +9,8 @@
 //   - from 30% grown, the small clouds themselves
 // All of it lives in world units; drones and airships fly at the ship's
 // height, storms tower above it.
+// For the floating island the storms come sized to it, so some are food, and
+// hurricanes (far too big: the floating continent's) wheel past high above.
 // ---------------------------------------------------------------------------
 
 const drones = [], airships = [], storms = [];
@@ -80,7 +82,7 @@ function makeStorm(x, y, W, seed) {
   const H = W * (0.5 + R() * 0.2);
   for (let i = 0; i < 7; i++) blobs.push([(i / 6 - 0.5) * W * 0.8 + (R() - 0.5) * W * 0.08, -W * 0.08 - R() * W * 0.06, W * (0.12 + R() * 0.06)]);
   for (let i = 0; i < 8; i++) { const t = i / 7; blobs.push([(R() - 0.5) * W * 0.3 * (1 - t * 0.5), -W * 0.12 - t * H * 0.8, W * (0.13 - t * 0.04 + R() * 0.03)]); }
-  return { kind: 'storm', x, y, W, H, blobs, anvil: { w: W * (0.75 + R() * 0.25), h: W * 0.09, dx: W * (0.08 + R() * 0.1), y: -H - W * 0.02 }, seed, bolt: null, nextBolt: 1 + R() * 3 };
+  return { kind: 'storm', x, y, W, H, blobs, anvil: { w: W * (0.7 + R() * 0.25), h: W * 0.17, dx: W * (0.08 + R() * 0.1), y: -H - W * 0.02 }, seed, bolt: null, nextBolt: 1 + R() * 3 };
 }
 
 function stormSprite(st, R) {
@@ -92,8 +94,9 @@ function stormSprite(st, R) {
     for (let j = 0; j < Hp; j++) for (let i = 0; i < Wp; i++) {
       const wx = x0 + (i + 0.5) / R, wy = y0 + (j + 0.5) / R;
       // the anvil: a wide flat sheet sheared downwind
-      const ax = (wx - anvil.dx) / anvil.w, ay = (wy - anvil.y) / anvil.h;
-      if (ax * ax + ay * ay * (ay > 0 ? 4 : 1) <= 1) { c[j * Wp + i] = ay > 0.15 ? DIM : ay < -0.4 ? TOP : LIT; continue; }
+      const ax = (wx - anvil.dx) / anvil.w, ay = (wy - anvil.y) / anvil.h, an = vnoise(wx / W * 9, wy / W * 9, st.seed & 1023);
+      const ae = ax * ax + ay * ay * (ay > 0 ? 3 : 1) - (an - 0.5) * 0.7 - Math.max(0, -ay) * 0.15; // a billowing, ragged sheet
+      if (ae <= 1) { const lt = -ay * 0.8 - ax * 0.25 + (an - 0.5) * 0.9; c[j * Wp + i] = ay > 0.35 ? DIM : lt > 0.45 ? TOP : lt > -0.1 ? LIT : MID; continue; }
       let bd = -1e9, bx = 0, by = 0, br = 1;
       for (const b of blobs) { const k = b[2] - Math.hypot(wx - b[0], (wy - b[1]) * 1.1); if (k > bd) { bd = k; bx = wx - b[0]; by = wy - b[1]; br = b[2]; } }
       if (bd < 0 || wy > 0) continue;
@@ -111,65 +114,107 @@ function makeSupercell(x, y, r, seed) {
 }
 
 const SC_FRAMES = 8;
-// The spiral's geometry (angle term, rim, core) is worked out once per zoom;
-// each rotation frame then only needs one sine per pixel.
+// The spiral's look comes from two shared tables, both periodic in the bands' phase (so a
+// storm's 8-frame turn loops seamlessly): the bands' profile, and a turbulent texture that
+// tears them into feathers and cloud streets. Per storm and zoom, the geometry (band
+// phase, distance out, the envelope) is worked out once; each frame is then lookups.
+const SC_TAB = (() => {
+  const NQ = 48, NP = 256, arms = new Float32Array(NP), noise = new Float32Array(NQ * NP);
+  for (let p = 0; p < NP; p++) {
+    const a = p / NP * Math.PI * 2;
+    arms[p] = Math.pow(0.5 + 0.5 * Math.cos(a), 1.7);
+    for (let q = 0; q < NQ; q++) noise[q * NP + p] = fbm(Math.cos(a) * 1.6 + q * 0.23, Math.sin(a) * 1.6 + q * 0.11, 9890, 4) - 0.5;
+  }
+  return { NQ, NP, arms, noise };
+})();
+const SC_COLS = ['#59617f', '#757e9c', '#9aa3bc', '#bfc7d8', '#dde3ee', '#f3f6fb', '#ffffff'].map(h => pk(h));
+const SC_CORE = ['#5d6482', '#6c7491', '#7d86a3'].map(h => pk(h));
+
 function supercellGrid(sc, R) {
   if (sc.grid && sc.grid.R === R) return sc.grid;
-  const r = sc.r, Wp = Math.ceil(2 * r * R) + 4, n = Wp * Wp;
-  const base = new Float32Array(n), kind = new Uint8Array(n); // 0 outside, 1 band, 2 rim, 3 core, 4 deep core
+  const r = sc.r, Wp = Math.ceil(2.16 * r * R) + 4, n = Wp * Wp, half = Wp / 2, seed = sc.seed & 1023;
+  const m = sc.eye ? 3 : 2, tight = sc.eye ? 4.4 : 3.4, wind = sc.eye ? 0.6 : 0.35;
+  const base = new Float32Array(n), env = new Float32Array(n), core = new Float32Array(n), qi = new Uint8Array(n), kind = new Uint8Array(n);
   for (let j = 0; j < Wp; j++) for (let i = 0; i < Wp; i++) {
-    const dx = (i + 0.5) / R - r - 2 / R, dy = (j + 0.5) / R - r - 2 / R, d = Math.hypot(dx, dy), th = Math.atan2(dy, dx);
-    const edge = r * (0.86 + 0.14 * vnoise(th * 3 + 9, 0, sc.seed & 1023)), k = j * Wp + i;
-    if (d > edge) continue;
-    const q = d / r;
-    if (q < 0.14) { kind[k] = q < 0.07 ? 4 : 3; continue; }
-    kind[k] = d > edge - 2 / R ? 2 : 1;
-    base[k] = th * 3 - Math.log(q + 0.05) * 5 + (hash01(i, j, 77) - 0.5) * 0.4;
+    const dx = (i + 0.5 - half) / R, dy = (j + 0.5 - half) / R, th = Math.atan2(dy, dx), q = Math.hypot(dx, dy) / r, k = j * Wp + i;
+    const edge = 0.8 + 0.22 * vnoise(th * 2.2 + 3, 1.7, seed);
+    if (q > edge * 1.1) continue;
+    kind[k] = 1;
+    base[k] = m * th - tight * Math.log(q + 0.04);
+    qi[k] = Math.min(SC_TAB.NQ - 1, (q / 1.1 * SC_TAB.NQ) | 0);
+    env[k] = smooth01(edge * 1.1, edge * 0.5, q) * (1 + 0.28 * Math.cos(th - wind)); // ragged rim, heavier downwind
+    core[k] = smooth01(sc.eye ? 0.5 : 0.4, sc.eye ? 0.14 : 0.08, q);                    // the dense middle
+    if (sc.eye) { if (q < 0.075) kind[k] = 3; else if (q < 0.125) kind[k] = 4; }       // a clear eye, its bright wall
+    else if (q < 0.055) kind[k] = 5;                                                    // the darker wall cloud, turning
   }
-  sc.grid = { R, Wp, base, kind };
+  sc.grid = { R, Wp, base, env, core, qi, kind, D: new Float32Array(n) };
   return sc.grid;
 }
 
 function supercellSprite(sc, R, f) {
   return wxCache('c' + sc.seed + ':' + R + ':' + f, () => {
-    const { Wp, base, kind } = supercellGrid(sc, R), c = new Uint32Array(Wp * Wp), ph = (f / SC_FRAMES) * Math.PI * 2;
-    const L = pk('#eef1f7'), M = pk('#c6ccde'), D = pk('#949cb6'), K = pk('#5d6482'), E = pk('#454b68');
-    for (let k = 0; k < c.length; k++) {
-      const t = kind[k];
-      if (!t) continue;
-      if (t >= 3) { c[k] = t === 4 ? E : K; continue; }
-      if (t === 2) { c[k] = M; continue; }
-      const band = Math.sin(base[k] + ph);
-      c[k] = band > 0.5 ? L : band > -0.1 ? M : band > -0.6 ? D : K;
+    const g = supercellGrid(sc, R), { Wp, base, env, core, qi, kind, D } = g, n = Wp * Wp, c = new Uint32Array(n);
+    const { NP, arms, noise } = SC_TAB, kP = NP / (Math.PI * 2), ph = (f / SC_FRAMES) * Math.PI * 2; // (one turn of the band phase per loop)
+    for (let k = 0; k < n; k++) {
+      if (!kind[k]) { D[k] = 0; continue; }
+      const pi = (((base[k] + ph) * kP) | 0) & (NP - 1) || 0, nz = noise[qi[k] * NP + pi];
+      D[k] = core[k] * 1.2 + env[k] * (0.18 + 0.85 * arms[pi] + 0.75 * nz);
     }
-    outlineBuf(c, Wp, Wp, pk('#7d86a3'));
-    return { cv: bufToCanvas(c, Wp, Wp), x: -Math.round(sc.r * R) - 2, y: -Math.round(sc.r * R) - 2 };
+    // relief: lit where the cloud rises toward the light (up and to the left), shadowed beyond
+    const ul = 2 * (Wp + 1);
+    for (let j = 0; j < Wp; j++) for (let i = 0; i < Wp; i++) {
+      const k = j * Wp + i, t = kind[k];
+      if (!t || t === 3) continue;
+      if (t === 5) { c[k] = SC_CORE[(((((base[k] + ph) * 2) | 0) % 3) + 3) % 3]; continue; } // (striated as it turns)
+      const d = D[k];
+      if (d < 0.24 + bayer(i, j) * 0.3) continue; // a dithered, feathery fringe
+      const s = d - (k >= ul ? D[k - ul] : 0), l = (t === 4 ? 0.9 : d * 0.62) + s * 2.6 + (bayer(i, j) - 0.5) * 0.12;
+      c[k] = SC_COLS[clamp(Math.round(l * 6), 0, 6)];
+    }
+    return { cv: bufToCanvas(c, Wp, Wp), x: -Math.round(Wp / 2), y: -Math.round(Wp / 2) };
   });
 }
 
 // ---- behaviour ----------------------------------------------------------------------------
-function stormBase(st) { return st.kind === 'supercell' ? boat.alt * 2.4 : boat.alt * 0.7; }
+function stormBase(st) { return st.kind === 'storm' ? boat.alt * 0.7 : boat.alt * (st.kind === 'hurricane' ? 3 : 2.4); }
+
+// A hurricane: a supercell-like spiral hundreds of km across, with a clear eye.
+function makeHurricane(x, y, r, seed) {
+  const s = makeSupercell(x, y, r, seed);
+  s.kind = 'hurricane'; s.eye = true;
+  return s;
+}
 
 function updateWeather(dt) {
   if (!boat.cls.fly) { drones.length = 0; airships.length = 0; storms.length = 0; return; }
-  const [vw, vh] = viewUnits(), diag = Math.hypot(vw, vh), C = boat.cls, len = C.len;
+  const [vw, vh] = viewUnits(), diag = Math.hypot(vw, vh), C = boat.cls, len = C.len, isle = C.def === 'isle';
   const around = (k) => { const a = Math.random() * Math.PI * 2, d = diag * k; return [cam.x + Math.cos(a) * d, cam.y + Math.sin(a) * d, a]; };
-  if (drones.length < 4 && Math.random() < dt * 0.7) {
-    const [x, y, a] = around(0.75);
-    drones.push({ x, y, a: a + Math.PI + (Math.random() - 0.5) * 1.2, spd: C.maxSpd * (0.2 + Math.random() * 0.25), S: 60 + Math.random() * 70, ci: (Math.random() * DRONE_COLS.length) | 0, ph: Math.random() * 6 });
+  if (drones.length < 4 && smallFade(130) > 0 && Math.random() < dt * 0.7) {
+    let [x, y, a] = around(0.75), h = a + Math.PI + (Math.random() - 0.5) * 1.2;
+    // out at sea, most of them are bound for the nearest coast: follow them to land
+    if (LANDFALL.best && LANDFALL.t > 3 && Math.random() < 0.7) {
+      const la = LANDFALL.best.a, side = (Math.random() - 0.5) * diag * 0.8;
+      x = cam.x - Math.cos(la) * diag * 0.75 - Math.sin(la) * side; y = cam.y - Math.sin(la) * diag * 0.75 + Math.cos(la) * side; h = la + (Math.random() - 0.5) * 0.25;
+    }
+    drones.push({ x, y, a: h, spd: C.maxSpd * (0.2 + Math.random() * 0.25), S: 60 + Math.random() * 70, ci: (Math.random() * DRONE_COLS.length) | 0, ph: Math.random() * 6 });
   }
-  if (airships.length < 2 && Math.random() < dt * 0.15) {
+  if (airships.length < 2 && smallFade(400) > 0 && Math.random() < dt * 0.15) {
     const [x, y, a] = around(0.8);
     airships.push({ x, y, a: a + Math.PI + (Math.random() - 0.5) * 0.8, spd: C.maxSpd * (0.08 + Math.random() * 0.08), L: 170 + Math.random() * 230, ci: (Math.random() * AIRSHIP_COLS.length) | 0 });
   }
-  const nStorm = storms.filter(s => s.kind === 'storm').length, nSuper = storms.length - nStorm;
+  const nStorm = storms.filter(s => s.kind === 'storm').length, nSuper = storms.filter(s => s.kind === 'supercell').length;
   if (nStorm < 2 && Math.random() < dt * 0.25) {
     const [x, y] = around(1.1);
-    storms.push(makeStorm(x, y, Math.max(500, len * 2.2) * (0.8 + Math.random() * 0.5), (Math.random() * 1e9) | 0));
+    storms.push(makeStorm(x, y, isle ? len * (0.5 + Math.random() * 1.1) : Math.max(500, len * 2.2) * (0.8 + Math.random() * 0.5), (Math.random() * 1e9) | 0));
   }
-  if (nSuper < 1 && Math.random() < dt * 0.02) {
+  if (nSuper < 1 && Math.random() < dt * (isle ? 0.06 : 0.02)) {
     const [x, y] = around(1.4);
-    storms.push(makeSupercell(x, y, Math.max(900, len * 3.5) * (0.8 + Math.random() * 0.4), (Math.random() * 1e9) | 0));
+    storms.push(makeSupercell(x, y, isle ? len * (0.3 + Math.random() * 0.6) : Math.max(900, len * 3.5) * (0.8 + Math.random() * 0.4), (Math.random() * 1e9) | 0));
+  }
+  if (isle && growthProgress() > 0.3 && !storms.some(s => s.kind === 'hurricane') && Math.random() < dt * 0.04) {
+    const [x, y, a] = around(1.5), h = makeHurricane(x, y, len * (2 + Math.random()), (Math.random() * 1e9) | 0);
+    h.vx = -Math.cos(a) * len * 0.12; h.vy = -Math.sin(a) * len * 0.12; // wheeling slowly across
+    storms.push(h);
   }
   for (const list of [drones, airships]) for (let i = list.length - 1; i >= 0; i--) {
     const v = list[i];
@@ -178,7 +223,7 @@ function updateWeather(dt) {
   }
   for (let i = storms.length - 1; i >= 0; i--) {
     const s = storms[i];
-    s.x += WIND * 6 * dt; s.y += WIND * 2 * dt;
+    s.x += (s.vx ?? WIND * 6) * dt; s.y += (s.vy ?? WIND * 2) * dt;
     s.nextBolt -= dt;
     if (s.bolt) { s.bolt.t -= dt; if (s.bolt.t <= 0) s.bolt = null; }
     if (s.nextBolt <= 0) {
@@ -208,7 +253,7 @@ function captureWeather(near, x0, y0, x1, y1) {
     absorb(null, a.x, a.y - boat.alt * 0.9, 650 * (a.L / 300) ** 2, relSpr(s.cv, s.x, s.y));
     airships.splice(i, 1);
   }
-  if (growthProgress() < CLOUD_EAT_AT) return;
+  if (growthProgress() < CLOUD_EAT_AT || smallFade(CLOUD_FIT) <= 0) return;
   const pad = boat.cls.len * 0.5;
   forEachCloud(x0 - pad, y0 - pad, x1 + pad, y1 + pad, (id, cl, wx, wy) => {
     const gx = wx + cl.W / 2, gy = wy + cl.H * 0.5; // where it is: the middle of its shadow
@@ -224,9 +269,11 @@ function drawWeatherGround(ox, oy, R) {
   if (!boat.cls.fly) return;
   for (const s of storms) {
     const x = Math.round(s.x * R) - ox, y = Math.round(s.y * R) - oy, w = Math.round(s.W * R * 0.5);
-    G.fillStyle = 'rgba(16,20,56,0.16)';
-    G.fillRect(x - w, y - Math.round(w * 0.45), 2 * w, Math.round(w * 0.9));
-    G.fillRect(x - Math.round(w * 0.8), y - Math.round(w * 0.6), Math.round(w * 1.6), Math.round(w * 1.2));
+    // a soft round shadow (a spiral storm's as wide as it is; a thunderhead's under its tower)
+    const sw = s.kind === 'storm' ? w : Math.round(s.r * R * 0.85);
+    G.fillStyle = 'rgba(16,20,56,0.12)';
+    G.beginPath(); G.ellipse(x, y, sw, sw * (s.kind === 'storm' ? 0.5 : 0.8), 0, 0, Math.PI * 2); G.fill();
+    G.beginPath(); G.ellipse(x, y, sw * 0.7, sw * (s.kind === 'storm' ? 0.35 : 0.56), 0, 0, Math.PI * 2); G.fill();
   }
   const dx = Math.round(boat.alt * R * 0.18);
   for (const d of drones) {
@@ -259,6 +306,22 @@ function drawAirTraffic(ox, oy, R) {
       G.fillRect(Math.round(d.x * R) - ox, Math.round((d.y - alt - d.S * 0.26) * R) - oy + bob, 1, 1);
     }
   }
+}
+
+// Where a tornado touches down: over water a waterspout's spray, a ring of white mist
+// whirling round its foot; over land a churning cloud of dust and debris.
+function drawTouchdown(s, x, y, w, R) {
+  const wet = terrainAt(s.x + s.tdx, s.y + s.tdy) <= T_SURF, rr = Math.max(3, w * 1.1), n = Math.round(10 + rr * 2);
+  const cols = wet ? ['#ffffff', '#e8fbff', '#bfe9f5', '#a6c8de'] : ['#b8956a', '#9c7a52', '#7d6146', '#d4b88f'];
+  for (let k = 0; k < n; k++) {
+    const a = k / n * Math.PI * 2 + T * (wet ? 5 : 3.5), rad = rr * (0.45 + 0.55 * hash01(k, s.seed & 1023, 7980)), lift = hash01(k, 3, 7981) * rr * (wet ? 0.9 : 0.6);
+    const px = Math.round(x + Math.cos(a) * rad), py = Math.round(y + Math.sin(a) * rad * 0.35 - lift * (0.5 + 0.5 * Math.sin(a * 2 + T * 4)));
+    G.fillStyle = cols[k % cols.length];
+    G.globalAlpha = wet ? 0.85 : 0.7;
+    G.fillRect(px, py, k % 3 ? 1 : 2, 1);
+  }
+  G.globalAlpha = 1;
+  if (wet) { G.fillStyle = 'rgba(232,251,255,0.35)'; G.beginPath(); G.ellipse(x, y, rr * 1.2, rr * 0.4, 0, 0, Math.PI * 2); G.fill(); } // the churned sea at its foot
 }
 
 function drawBolt(b, x0, y0, x1, y1) {
@@ -300,18 +363,19 @@ function drawStorms(ox, oy, R) {
       G.globalAlpha = 1;
       if (sx > x + spr.x && sx < x + spr.x + spr.cv.width && sy > by + spr.y && sy < by) covers = true;
     } else {
-      const spr = supercellSprite(s, R, Math.floor(T * 3) % SC_FRAMES);
+      const spr = supercellSprite(s, R, Math.floor(T * (s.eye ? 1.5 : 3)) % SC_FRAMES);
       G.globalAlpha = 0.93;
       G.drawImage(spr.cv, x + spr.x, by + spr.y);
       G.globalAlpha = 1;
+      if (s.eye) { if (Math.hypot(sx - x, sy - by) < s.r * R) covers = true; continue; }
       // tornado: a twisting funnel dropping from the wall cloud to the ground
-      const top = by, ty = gy + Math.round(s.tdy * R), hp = Math.max(8, ty - top), wTop = Math.max(2, s.r * R * 0.09), wBot = Math.max(1, s.r * R * 0.015);
+      const top = by, ty = gy + Math.round(s.tdy * R), hp = Math.max(8, ty - top), wTop = Math.max(2, s.r * R * 0.035), wBot = Math.max(1, s.r * R * 0.008);
       for (let yy = 0; yy < hp; yy++) {
         const t = yy / hp, wv = wBot + (wTop - wBot) * (1 - t) * (1 - t), cx = x + Math.sin(T * 4 + t * 6) * s.r * R * 0.03 * t + s.tdx * R * t;
         G.fillStyle = (yy + Math.floor(T * 30)) % 6 < 2 ? '#a3aac2' : '#6c7390';
         G.fillRect(Math.round(cx - wv), top + yy, Math.max(1, Math.round(wv * 2)), 1);
       }
-      G.fillStyle = 'rgba(160,122,82,0.4)'; // debris cloud where it touches down
+      drawTouchdown(s, x + Math.round(s.tdx * R), top + hp, wTop, R);
       G.fillRect(x + Math.round(s.tdx * R) - Math.round(wTop * 0.9), top + hp - 2, Math.round(wTop * 1.8), 3);
       if (Math.hypot(sx - x, sy - by) < s.r * R) covers = true;
     }

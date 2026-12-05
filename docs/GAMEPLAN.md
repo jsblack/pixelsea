@@ -1,12 +1,12 @@
-# Pixel Sea gameplan
+# The Biggest of Boats gameplan
 
-Status: draft, updated 2026-12-05. Forms 1–4 (raft to aircraft carrier) are built and live. Milestone 1 (continents with sprawling port cities and mountain ranges) is built and live. Milestone 2 is under way: the sky ship (form 5) is built. Survivor-style level-ups and skills are built (see Level-ups and skills).
+Status: draft, updated 2026-12-05. Survivor-style level-ups and skills are built (2026-12-05, see Level-ups and skills). A full playtest round (2026-12-01, see the decisions log) added a pause, combos and jackpots, progress cues on every form, island chains, reworked storms, a rolled-up planet with the moon falling onto it, the star system in 3D, and black holes that drive themselves on jets. The whole loop is built (2026-12-01), from the raft to the end and back to a new world's beach: the gas giant swells and collapses into a black hole, which eats its way out through the galaxy, and the run ends with the black hole drawing in the whole cosmic web, imploding to a point of light, and the game beginning again on a beach. Milestone 1 (continents with sprawling port cities and mountain ranges) is built and live. The sky ship (form 5) is built, and so is the floating island (form 6, built as "milestone 6"), which eats whole cities and mountain ranges and first shows the curve of the planet. The sky fortress was dropped: the sky ship grows straight into the floating island. The floating continent was dropped too: the island hands over to the planetoid (form 7) in orbit, which eats the continents, ice caps and moon and finally the whole planet (taking over the ringed world's role). The gas giant (form 8) is built: it eats its way through the star system with the Sun as its teaser, and ends by swallowing the Sun, which is what ignites the star (form 9). The run's target is now 70 minutes.
 
 ## Vision
 
 One continuous zoom-out, from a 3 m raft of barrels and boards to something that hoovers up galaxies. You always play the same loop: eat what fits, grow, evolve, and watch the world get smaller beneath you. The pixels stay the same size the whole way and there is no UI.
 
-Most of a run is spent at scales a person can still picture: islands, coastlines, sprawling cities, mountain ranges, the curve of the earth. After that the game speeds up, rushing through orbit, the star system and the galaxy to a short, wild finale. **Target: 60 minutes per run.**
+About half of a run is spent at scales a person can still picture: islands, coastlines, sprawling cities, mountain ranges, the curve of the earth. After that the scales race away, through orbit, the star system and the galaxy to a short, wild finale. **Target: 70 minutes per run.**
 
 ## Core rules (already built)
 
@@ -20,26 +20,33 @@ Most of a run is spent at scales a person can still picture: islands, coastlines
 
 ## Level-ups and skills (built 2026-12-05)
 
-Katamari meets a survivor game: eating is the XP, and level-ups hand out skills that change how you eat. Every form gets three level-ups, so a full run is about 15 picks from 8 skills of 5 levels each: no run maxes everything, and builds differ.
+Katamari meets a survivor game: eating is the XP, and level-ups hand out skills that change how you eat. Every form but the end gets three level-ups, so a full run is 33 picks (11 forms) from 8 skills of 5 levels each. Space offers only a few of them, so by the black holes the pool can run dry: a picker then offers fewer cards, or none.
 
-- **Stat skills:** Appetite (growth), Suction (eat reach), Full Steam (speed and turning), Big Gulp (bigger things fit), Lucky Catch (chance of double growth), Feeding Frenzy (streak bonus for eating in quick succession).
+- **Stat skills:** Appetite (growth), Suction (eat reach), Full Steam (speed and turning), Big Gulp (bigger things fit), Lucky Catch (chance of double growth), Feeding Frenzy (the combo lasts longer between catches and climbs higher).
 - **Weapons that eat on their own:** Gull Escort (gulls orbit you and snatch food) and Foghorn (a periodic ring that swallows everything edible around you, carving a rippled crater on land).
-- Every skill is measured in your own length, so it works the same from the raft to the sky ship. The escort and foghorn reuse the hull's eating rules exactly (they are extra "mouths"), so they never eat anything your form couldn't.
+- Every skill is measured in your own length, so it works the same from the raft to the black holes, wherever it works at all. A skill is only offered in forms where it does something: the weapons and Big Gulp need the sea's eating rules (raft to sky ship; Big Gulp also in the galaxy), Suction the hull's reach (raft to floating island), Full Steam a top speed (not the planetoid's roll); Appetite, Lucky Catch and Feeding Frenzy work everywhere. A skill you have that doesn't work in a form is dimmed on the HUD. The escort and foghorn reuse the hull's eating rules exactly (they are extra "mouths"), so they never eat anything your form couldn't.
 - **Pacing:** skills speed growth up, so stage times now depend on the build. For example, Suction at level 5 roughly doubles the swath of land the sky ship eats, and Appetite at level 5 adds 60% to everything. The stage targets above still describe a run with few growth picks; retune `STAGES` once we know how much skills should compress a run.
 - **Next ideas:** form-themed variants of the weapons (drones instead of gulls aloft), rerolls or a skip, skills that evolve when two are maxed together, and saving the build with the rest of the run.
 
-## Pacing: a 60-minute run
+## Pacing: a 70-minute run
 
 | Realm | Forms | Time | By the end of the realm |
 |---|---|---|---|
 | 1. The Archipelago | Raft, tug, small ship, aircraft carrier | 18 min | 18 min |
-| 2. The Mainland | Sky ship, sky fortress, floating land mass, floating continent | 24 min | 42 min |
-| 3. The Planet | Planetoid, ringed world | 9 min | 51 min |
-| 4. The Star System | Gas giant, star | 5 min | 56 min |
-| 5. The Galaxy | Black hole, quasar | 3 min | 59 min |
-| 6. The Cosmic Web | Galaxy hoover | 1 min | 60 min |
+| 2. The Mainland | Sky ship, floating island | 14 min | 32 min |
+| 3. The Planet | Planetoid | 8 min | 40 min |
+| 4. The Star System | Gas giant, then a swell-and-collapse set piece | 10 min | 50 min |
+| 5. The Galaxy | Stellar black hole, galactic black hole (to a quasar) | 14 min | 64 min |
+| 6. The Cosmic Web | The black hole at the centre: no steering, a crescendo | 3 min | 67 min |
+| The ending | The point of light, white, the beach, a boat drifts in | 2–3 min | about 70 min |
 
-Forms get shorter as the scales become cosmic, which is the "gradually speeds up" feel.
+Per form, stages run from 3 minutes (the raft) up to 8 (the floating island and the planetoid), then: 7 for the gas giant, a 3-minute set piece as it swells and collapses, 7 and 7 for the two black holes, and a 3-minute crescendo with no steering at all. Each later form also spans far more orders of magnitude, so the scales race even as the stages stay long enough to play. Almost half the run (32 of 70 minutes) is at human scales.
+
+Raising the target from 60 to 70 minutes (2026-11-30) mostly turns the space realms from a sprint into proper stages, after dropping the sky fortress, the floating continent and the ringed world took sixteen minutes out. The built forms keep their times except the floating island and the planetoid, which stretch to about 8 minutes each:
+
+- **Floating island (6 → 8 min):** retune its growth, and give the stretch something to look at (hurricanes to chase across, the moon peeking out for longer).
+- **Planetoid (about 5 → 8 min):** its pace is capped by how much land the planet has, so: a larger planet map, more clutter in orbit (satellites, space junk, comets, a debris field from what you tore off), and the moon pulled in a little later.
+- **The space forms (1.5–2.5 → 4–7 min):** each gets a few things to eat on its own scale before its crescendo (see the tables below).
 
 ## The forms
 
@@ -57,47 +64,49 @@ Forms get shorter as the scales become cosmic, which is the "gradually speeds up
 | # | Form | Size | Eats | Can't yet / wall | Time |
 |---|---|---|---|---|---|
 | 5 | Sky ship ✅ | 0.3–1 km | The carrier lifts off and can now fly over land. Eats suburbs, villages, farms, forests, cars, trains, harbours, planes and balloons. | **Mountain ranges block it.** Downtown skyscrapers are still too big. | 6 min |
-| 6 | Sky fortress | 1–4 km | Downtowns and skyscrapers, stadiums, airports, bridges, dams, lakes, hills, clouds and storms | Mountains still block it. Snow peaks tower overhead. | 6 min |
-| 7 | Floating land mass | 4–25 km | Mountains, volcanoes, glaciers, whole cities, river systems | **The curve of the earth starts to show** at the edges of the screen | 6 min |
-| 8 | Floating continent | 25–150 km | Mountain ranges, whole regions, inland seas, hurricanes, archipelagos | The curve is obvious and the atmosphere glows at the horizon. The moon rises, out of reach. | 6 min |
+| 6 | Floating island ✅ | 1.7–25 km | Tears a hillside out of the ground and flies off on it. Gouges a trench through lowland, and swallows whole towns and cities (downtowns and skyscrapers included) and whole mountain massifs, plus thunderstorms and supercells sized to it. Its cuts flood where they join the sea, so it knifes channels through the land | Only the biggest metros and massifs are walls, for its first minute or so. Hurricanes wheel overhead. **The curve of the earth starts to show** at the edges of the screen, continents become recognisable shapes, and the moon peeks out from behind the planet. At full size the moon comes around and sweeps across the view (the set piece that leads into the next form) | 8 min (about 6 today) |
 
 ### Realm 3: The Planet
 
 | # | Form | Size | Eats | Can't yet / wall | Time |
 |---|---|---|---|---|---|
-| 9 | Planetoid | 150–1,000 km | Lifts into orbit. Eats continents, polar ice caps, space stations, asteroids, then the moon | The whole planet | 5 min |
-| 10 | Ringed world | 1,000–8,000 km | **Your home planet**, still missing every island you ate | A gas giant | 4 min |
+| 7 | Planetoid ✅ | 25–240 km | Hands over from the island behind the passing moon, hanging over the spot it was flying above. It rolls the planet under itself, anywhere, over the poles too, and sucks up what fits as it passes: cities, volcanoes, hurricanes, satellites, whole islands and continents (islets first, the great ones last), the ice caps in pieces; asteroids fall in. Pulls in the moon at 90 km. From 90% grown **your home planet** breaks up, still scarred with every trench and flooded channel you cut: it cracks, glows, pours its magma into you and bursts, and its pieces are drawn in. Its debris ring makes it a ringed world by the end | Things too big to lift yet stay put; big asteroids glance off | 8 min (about 2–2.5 by bot today) |
 
 ### Realm 4: The Star System
 
 | # | Form | Size | Eats | Can't yet / wall | Time |
 |---|---|---|---|---|---|
-| 11 | Gas giant | 8,000–150,000 km | Rocky planets, the asteroid belt, other gas giants | The sun | 2.5 min |
-| 12 | Star (it ignites) | 0.15–2 million km | The sun, comets, a companion star | Other stars | 2.5 min |
+| 8 | Gas giant ✅ | 300–9,000 km (storybook scale) | The planetoid's debris ring collapses into it, out on the home planet's old orbit. Drifting rocks sized to it, the asteroid belt, comets, the small rocky planets and their moons, a dwarf planet, then the four giants with their moons (a world goes with its moons). At 8,500 km it swallows **the Sun** | **The Sun** fills the sky from the first frame, too big, its heat throwing you back. The giants are walls until they fit | 7 min (about 6–8 by bot) |
+| – | Swell and collapse ✅ (built as its own stage, the red giant) | 9,000 km, swelling across the orbits | Having eaten the Sun, you burn, and swell into a red giant: your surface rolls out across the orbits and engulfs whatever's left of the system (the outer giants that were walls, the belt, the comets). Then the fuel runs out: you flicker, and everything falls inward to a single bright point in near silence. The supernova: a shell blasts outward and lights a far wider view, a stellar nursery, and you're a black hole | – | 3 min |
+
+The star (form 9 in earlier drafts) is dropped (2026-12-01): its ignition and its end fold into this set piece.
 
 ### Realm 5: The Galaxy
 
 | # | Form | Size | Eats | Can't yet / wall | Time |
 |---|---|---|---|---|---|
-| 13 | Black hole | Reach grows to light-years | Stars, nebulae, star clusters | The galactic core | 1.5 min |
-| 14 | Quasar | 1–100 thousand light-years | The core, dwarf galaxies | The neighbouring galaxy | 1.5 min |
+| 9 | Stellar black hole ✅ | 5–40 ly, storybook scale; its pull reaches light-days, then light-years | Its own supernova remnant first, then gas from nebulae (drunk as swirling streams; new stars light up inside them, so the food grows back), stars (stretched into streams as they fall in), the planets and comets round them, star clusters whole once they fit. Smaller black holes merge with it: they spiral together, gravitational waves ripple across the whole screen, and it jumps in size | **Pulsars** are lighthouses: their sweeping beams knock you back (an echo of the lighthouses in the archipelago). A **bigger black hole** catches you in a binary dance until you break free. Dense star clusters are walls until they fit. **The galactic core** glows from across the galaxy, its jets visible from the start | 7 min (about 4–5.5 by bot) |
+| 10 | Galactic black hole, to a quasar ✅ | 40–60,000 ly | The spiral arms, star clouds, globular clusters, dwarf galaxies close by. Stars you eat leave dark lanes in the galaxy, visible from the next scale up (as the island's trenches were from orbit). The finale: you spiral in to the galactic core and take it over; jets fire out across the galaxy, you're a quasar, and the galaxy collapses into your disk | Neighbouring galaxies, teasers for the end | 7 min (about 2.5–4 by bot) |
 
 ### Realm 6: The Cosmic Web
 
-| # | Form | Size | Eats | Time |
+| # | Form | Size | What happens | Time |
 |---|---|---|---|---|
-| 15 | Galaxy hoover | 0.1–100 million light-years | Galaxies streaming along the filaments of the cosmic web, ending with the last one | 1 min |
+| 11 | The black hole at the centre ✅ | The cosmic web | The galaxy you swallowed is now your disk. Zoom out: the cosmic web, filaments of galaxies round dark voids, drawn subtly in the sea's water and foam colours so it reads as the sea the game began on. **You don't move.** The black hole sits in the middle of the screen, bending spacetime (the web lensed round it), and the web streams in along its filaments, faster and faster, with nothing to steer: galaxies are torn into long tails and spiral in, and the accretion disk forms, widens and glows hotter as it feeds. It all builds to an epic crescendo, which implodes and leaves a single point of light | 3 min |
 
-Each realm ends on a crescendo where you eat its biggest thing: the largest continent, your home planet, the sun, the galactic core, and finally the last galaxy.
+Each realm ends on a crescendo: the carrier reaching the first continent, the moon sweeping past the floating island, your home planet breaking up into you, the Sun, the supernova, the galactic core, and finally the whole cosmic web imploding to a point of light. Then the ending (below).
 
 ## Walls: why things seem impassable
 
 The "can't yet" moments are as important as the eating:
 
 - **The coast (carrier):** continents and their cities are solid land, so a ship can only follow the shoreline. The way past is to lift off.
-- **Mountains (sky ship, sky fortress):** each sky form flies in a height band, and peaks taller than the band block it. Ranges split continents into basins, so you hunt for passes and valleys until the floating land mass can eat mountains outright.
+- **Mountains (sky ship, floating island):** the sky ship flies in a height band, and peaks taller than it block it. Ranges split continents into basins, so you hunt for passes and valleys. The floating island tears out whole massifs once they fit, so the big ones stay walls a little longer.
+- **Big cities (sky ship, floating island):** downtowns are walls until a form can swallow the whole metro.
 - **The horizon (late Mainland):** the view curves and the edges fall away, showing there's a whole world below. That leads into orbit.
-- **Overhead teasers:** planes and balloons for the carrier, the moon for the floating continent, the sun for the gas giant.
+- **Overhead teasers:** planes and balloons for the carrier, hurricanes and the moon (peeking out from behind the planet) for the floating island, the Sun for the gas giant (it fills the sky from the first frame and is the last thing it eats), the galactic core for the stellar black hole (its jets visible across the galaxy from the start), neighbouring galaxies for the quasar.
+- **Moving walls (black holes):** pulsars sweep beams that knock you back, like lighthouses; a bigger black hole catches you in orbit round it until you break away; dense star clusters are walls until they fit.
+- **No walls at the very end:** the last stage has nothing to steer round, and nothing to steer.
 
 ## Feedback without UI
 
@@ -106,19 +115,24 @@ The one-pixel bar stays for now, now with ticks for the level-ups. The skill pic
 | Form | Progress cue |
 |---|---|
 | Raft | Salvage is lashed on visibly and it sits lower; at full it creaks and splits into the tug |
-| Tug | A tow-line drags a growing heap of junk |
-| Small ship | A **load line** painted on the hull sinks under the water |
-| Carrier | The deck fills with captured planes and palm trees |
-| Sky forms | You fly higher as you grow; eaten city blocks pile into the hull |
-| Floating land mass / continent | Eaten towns and mountains visibly rebuild on your own surface |
-| Space forms | A debris ring thickens, then collapses into your next form |
-| Black hole and beyond | The glowing disk of matter around you brightens and widens |
+| Tug ✅ | A tow-line drags your old raft, heaped higher with salvage |
+| Small ship ✅ | Containers come aboard, a bay at a time, three tiers high |
+| Carrier ✅ | The deck fills with parked jets |
+| Sky ship ✅ | You fly higher as you grow; what you eat piles up on the deck |
+| Floating island ✅ | Eaten towns, cities (as glass towers) and mountains visibly rebuild on its top |
+| Planetoid ✅ | A debris ring thickens round it, and collapses into the gas giant |
+| Gas giant ✅ | Its own ring thickens and widens; once it swallows the Sun it glows |
+| Swell and collapse | You swell across the orbits as you burn |
+| Black holes ✅ | The stellar one starts as a bare shadow; its disk grows in as you feed, brightens and heats; jets fire when you feed hardest |
+| The end ✅ | The disk glows hotter and hotter as the web pours in, to the crescendo |
+
+Beside the line, the combo's multiplier rides its tip, and the line runs hotter (gold to pink) with the streak.
 
 ## The world
 
 **A wrapped storybook planet** (decided 2026-11-29). The sea wraps around so that the planet you later see from orbit, and eat, is the same world you sailed on.
 
-- **Shape:** the map is a rectangle wrapped onto a globe. East–west wraps around; north and south end at polar ice, which becomes something to eat later. The circumference is about 6,000 km, much smaller than Earth, so the curve shows sooner and the whole planet fits in the orbit stage.
+- **Shape:** the map is a rectangle wrapped onto a globe. East–west wraps around; north and south end at polar ice, which becomes something to eat later. As built, the planet seen from orbit is 134 km in radius (about 840 km round), its map the stretch of the world around where the floating island flew; the world below orbit is still endless. (First drafted at about 6,000 km round; the planetoid's eight minutes may want a larger one.)
 - **Layout:** the run starts in an equatorial archipelago, like today, inside an ocean basin. The nearest continent coasts are usually 20–35 km away, within reach of a carrier.
 - **Continents:** a continent-scale noise layer decides where ocean, archipelago and mainland go. On the mainland, further layers control:
   - city sprawl (suburbs, downtowns, industry, airports, stadiums)
@@ -134,17 +148,23 @@ The one-pixel bar stays for now, now with ticks for the level-ups. The skill pic
 - **Curve of the earth:** in the late Mainland, warp the low-resolution frame into a slight sphere, darken the horizon and add an atmosphere glow at the edges. It turns into the full globe at the orbit handoff.
 - **Realms with their own units:** each realm has its own coordinates and units (world units, km, astronomical units, light-years, megaparsecs), its own generator and its own physics (water, air, space drift). Keeping numbers small within each realm avoids precision problems.
 - **Handoffs between realms:** this generalises the trick the carrier already uses when it eats an island. The current view is frozen into an image, and it becomes an object in the next realm: the world becomes the planet's surface, the planet a dot in the star system, and so on. The globe is drawn by sampling the real terrain, so the holes you made are visible from orbit.
-- **Gravity as reach:** the pull-in radius grows with each form. By the black hole, everything nearby spirals into you.
+- **Gravity as reach:** the pull-in radius grows with each form. By the black hole, everything nearby spirals into you: things inside its reach are caught in orbit, stretched into streams and fed into the accretion disk before they're swallowed.
+- **Bending light:** a black hole bends the starfield (and the web) round it, reusing the per-pixel warp the planet's curve uses: a displacement by radius, giving a ring of bent light round the dark centre. The stretching of things falling in reuses the transform that stretches the Sun as it's swallowed, and the streams reuse the debris spirals.
+- **Galaxies and the web:** a galaxy is a density field (logarithmic spiral arms, dust lanes, a bright core), drawn per pixel far away and as stars, nebulae and clusters near you, the way cities are drawn from their zoning far away and as buildings near. The cosmic web is a field of filaments round voids (from noise), with galaxies as sprites cached by type, tilt and size.
 - **Performance:** the fade-out rule caps how many things are ever on screen. On top of that, each realm gets its own simplified versions of distant objects, and generation runs in the background on a time budget. The target is 60 fps on phones.
-- **Save and continue:** a 60-minute run needs it. Save your form, size, position and what's been eaten to the browser's local storage.
+- **Save and continue:** a 70-minute run needs it. Save your form, size, position and what's been eaten to the browser's local storage.
 - **Audio** (later): creaks, gulps, a horn at each evolution, wind once you're airborne, and a cosmic hum in space.
-- **Controls stay the same:** W/S throttle, A/D turn, with more drift in space.
+- **Controls:** W/S throttle, A/D turn on the water and in the air. In space the boat metaphor is dropped (2026-11-30, after playtesting): you push the way you want to go (W/A/S/D as screen directions, or the pointer), velocity swings toward it, and you drift to a stop when you let go. The planetoid stays put and rolls the planet under itself the way you push (2026-12-01); free flight starts with the gas giant and carries on through both black holes. The last stage takes no input at all: you just watch.
 
-## Ending (undecided)
+## Ending (decided 2026-12-01)
 
-1. **Big Crunch to Big Bang** (recommended): everything you ate collapses to a point and explodes into a new universe. The camera zooms all the way back in, Powers-of-Ten style, to a single plank on a new sea, and the next run begins.
-2. **Straight loop:** fade to white, then a fresh raft on a new seed.
-3. **Credits** drifting over the cosmic web.
+The crescendo of the last stage implodes and leaves a single point of light in the dark. Then:
+
+1. The camera zooms into the point until the whole screen is white.
+2. The white fades to a beach: sand, and soft waves lapping the shore. No UI, nothing to do. It stays like that for about a minute.
+3. A boat drifts up to the shore: the raft of a new run, on a new world (a new seed), and the game starts again.
+
+The cosmic web is drawn in the sea's colours so the loop lands: the last thing you see before the implosion already looks like the water you're about to wake up beside.
 
 ## Milestones
 
@@ -155,21 +175,51 @@ Each milestone is playable and deployed before the next begins.
    - Metros (4–10 km across) and towns share one street grid. Zoning by density: downtown towers, midtown, suburbs, industry, parks and plazas, then farms, forests and meadows with country roads. Port cities have piers, moored boats and buoys.
    - Buildings and trees are painted straight into the terrain. Nothing overhangs the water, so boats still sort correctly. Eating city blocks arrives with the sky ship.
    - Dev: in dev mode (`Shift`+`D`), the panel shows the distance to the nearest coast and `Shift`+`C` jumps to the nearest port city.
-2. **Sky ship and sky fortress:** flight, altitude bands, hoovering cities, mountain walls, first in-world progress cues.
+2. **Sky ship:** flight, altitude bands, hoovering cities, mountain walls.
    - Sky ship ✅ (2026-11-30): a full-size carrier lifts off on four ducted rotors. It flies at about a third of its length up, with its shadow on the ground.
    - It hoovers every continent cell (one block and its streets) that passes under its hull, leaving bare earth. Mass per cell depends on what was there: midtown is worth most and meadow least, and islands, airliners and balloons are also food.
-   - Rock and snow above the flight band are walls. So are downtown blocks, until the sky fortress can eat them.
+   - Rock and snow above the flight band are walls. So are downtown blocks, until the floating island can eat them.
    - Zoomed far out, cities are drawn per pixel from their zoning and islands lose their buildings, so views several km across stay fast.
    - Suction (2026-11-30, after playtesting): wider reach. Ripped-up ground throws earth, trees, roofs and walls spiralling up into the ship, with dust bursts. A second pass removed the feeding shake, centred the vortex on the ship and thinned it out. Over the sea it drinks the water (a swirl of spray and rings drawn in on the surface, plus a little growth), and every island under or near the hull is eaten.
-   - Skylines (2026-11-30, after playtesting): downtowns looked flat zoomed out, so each metro now has a colossal tiered megastructure (1–2 km) and a ring of supertall towers. They're live sprites that hide the ship when it's behind them, and they're the sky fortress's eventual main course.
-   - Second playtest round (2026-11-30): torn-up ground is carved into a V-shaped trench with chevron gouges along the ship's track; the arcologies come from a grammar (podium; monolith, twins threaded by a hoop, or a triad in a halo; box or cylinder shafts with hanging gardens, garden terraces or helix gardens; rings; crowns); the sky fills with cargo drones and airships (food), thunderstorms and supercells with tornadoes (too big: the sky fortress's), and from 30% grown the sky ship eats small clouds.
-   - Still to do: cars and trains, then the sky fortress, then the in-world progress cues.
-3. **Floating land mass and floating continent:** eating mountains, the curve of the earth, hurricanes.
-4. **Orbit:** realm handoff, the globe drawn from the real world, the moon, eating the home planet.
+   - Skylines (2026-11-30, after playtesting): downtowns looked flat zoomed out, so each metro now has a colossal tiered megastructure (1–2 km) and a ring of supertall towers. They're live sprites that hide the ship when it's behind them, and they go with their metros when the floating island eats them whole.
+   - Second playtest round (2026-11-30): torn-up ground is carved into a V-shaped trench with chevron gouges along the ship's track; the arcologies come from a grammar (podium; monolith, twins threaded by a hoop, or a triad in a halo; box or cylinder shafts with hanging gardens, garden terraces or helix gardens; rings; crowns); the sky fills with cargo drones and airships (food), thunderstorms and supercells with tornadoes (too big: the floating island's), and from 30% grown the sky ship eats small clouds.
+   - Still to do: cars and trains, and the sky ship's in-world progress cue.
+3. **Floating island ✅** (2026-11-30, built as "milestone 6"): the sky ship grows straight into a floating island, which eats whole cities and mountain ranges, and the curve of the planet starts to show.
+   - At 700 units the sky ship evolves: it tears a crater out of the ground and flies off on it, a 1.7 km island (lake, waterfalls, a tall crag of layered rock beneath) that grows to 25 km.
+   - It flies above everything. Lowland under it is gouged into a trench. A town or metro that fits goes whole when touched, skyline and all, leaving a city-shaped crater; a town inside a metro goes with the metro. Mountain land (hills, crags and snow) is split into massifs (warped cells about 3.6 km across), each torn out whole once it fits. Downtowns of metros and crags of massifs too big to swallow are walls; a flyer that grows into a wall is eased back out.
+   - Everything eaten is a "cut" on a grid index, painted into terrain chunks and patched into cached ones, so the scars stay visible from far away (and later from orbit).
+   - Progress cue: what it eats rebuilds on its top (little towns, glass towers, snowy peaks).
+   - Storms and supercells come sized to it (the smaller ones are food); hurricanes, far too big, are a teaser only (the next form leaves for orbit).
+   - From about halfway grown, the frame is warped onto a sphere: edges squeezed toward the horizon, a blue haze at the limb, and by full size the screen's corners dip into space. Zoomed out to 200 km across, continents are recognisable shapes.
+   - Far-zoom speed-ups: the open ocean is drawn from a broad smooth field below zoom 0.02, the archipelago thins out (see below), and skylines, clouds, drones and air traffic fade out with size.
+   - Tuned with a food-seeking bot: an island that keeps finding land fills up in about 5–7 minutes.
+   - First playtest round (2026-11-30): the archipelago now thins out (smallest first) as soon as the island arrives, instead of lingering as specks. Cities and massifs can be swallowed at up to about three times its length, so walls only matter for its first minute or so (they made it a chore to navigate). Cuts flood once joined to the sea: the water runs in along the trench cut by cut, trenches become channels and craters bays, and continents get knifed into pieces. Massif cells are warped harder, so torn ranges have ragged edges rather than boxy ones. Retuned: about 6 minutes, rising steadily (about a sixth of the way each minute).
+   - The moon finale: once space shows past the limb, the moon peeks out from behind the planet in a corner. At full size it comes around, swings in and sweeps across the whole view, blotting it out for under a second while the world darkens, then is gone. A stage with a `finale` evolves when it ends, so form 7 will begin as the moon clears the view.
+4. **Orbit: the planetoid ✅** (2026-11-30): realm handoff, the globe drawn from the real world, the moon, eating the home planet.
+   - Handoff: while the moon blots out the view, the island becomes a 25 km planetoid in a new realm with its own units (km) and its own update and drawing, hanging over the island's last spot, north up.
+   - The globe: an equirectangular map 1024 × 512 of a planet 134 km in radius, sampled from the world around where the floating island began (coasts, shelves, hills, snow, farms, forests, cities) and filled in about a millisecond per frame while the island grows; the island's cuts are painted on as they happen (dug earth, or water where they flooded). East and west are blended where the map wraps; polar ice above 60°. Drawn each frame at any orientation (a rotation matrix; each pixel's view ray is turned into latitude and longitude with a fast atan2), the sun fixed in the view: day side hazy toward the limb, night side dark with city lights, a glow over the limb. About 4.5 ms a frame with the planet filling the view.
+   - Rolling the planet (2026-12-01, after playtesting): the planetoid hangs over the middle of the planet's face and the planet rolls under it the way you push, over the poles and all, turning slowly on its own as well; the planetoid rolls along over it. Eating is a Katamari ladder on the planet itself: whatever fits (1.15× your size) is sucked up as it passes under you. Connected landmasses come away whole, as a cut-out of the frame that flies in, leaving a dark hole; the ice caps come away in pieces (eight round each rim, three over each pole). On the planet too (`surface.js`): every city (each built-up patch, whole), 40 volcanoes in the mountains, 7 hurricanes drifting over warm seas, and 14 satellites on their own orbits, passing over and behind. After playtesting the volcanoes and hurricanes are part of the planet's picture, not sprites on it: a volcano is painted into the map (a ridged cone lit from the north-west, a dark crater rim, lava that glows by its own light in the crater and down a flank) with an ash plume in a cloud layer, and each hurricane is painted into the cloud layer as it turns and drifts (one a frame). The globe shades the clouds with the sunlight (grey at night, lightning flickering in the thick of them). The ice caps are ripped up wherever the planetoid rolls over them, at any size: chunks fly in and dark polar sea opens behind. Land and ice are worth the same total on every world (`G_WORTH`), enough with the rest to carry you to about 90%; city land counts for a little less. Asteroids sized to you fall in toward you (small ones drawn in by gravity, big ones glance off), more often when nothing on the planet fits yet.
+   - Set pieces: the moon carries on from its pass across the island's view on a tilted orbit (250 km out, once every 75 s), crossing in front of the planet's lower face (and over the planetoid) and passing behind it. At 90 km its orbit tightens and it whips round faster, swings round behind the planet, comes out in front and spirals in, shedding chunks (the camera pulls back a little to watch). At 90% grown the planet breaks up (2026-12-01): it swings out from under the planetoid (the camera framing both), cracks spread across its map with magma glowing through, its land scorches and it turns faster, shaking, while magma streams up into the planetoid and carries it to 99% (about 12 s). Then it bursts: a flash, a shockwave, a spray of magma, and the planet broken into 26 pieces with molten edges that fly apart and are drawn back in, worn away as they come; the planetoid is full grown, and its ring collapses into the gas giant.
+   - Tuned with a bot: about 2–2.5 minutes (it always knows where the nearest food is, so a person exploring will take longer). That's well short of the 8-minute budget: the planet is small next to the planetoid's later sizes, so once you're about 100 km across, a few passes sweep it clean. Ways to stretch it if it plays short: a larger planet map, more things on it, or new ones appearing over time.
 5. **Star system:** gas giant, ignition, eating the sun.
-6. **Galaxy:** black hole pull, stars, nebulae, the core.
-7. **Cosmic web and the ending.**
-8. **Polish:** save and continue, audio, phone performance, tuning each form to its time budget.
+   - Gas giant ✅ (2026-11-30): the planetoid's ring collapses into it in a white flash, and it starts as a 300 km banded giant on the home planet's old orbit (a new realm in km, centred on the Sun), with the Sun up-sun of it, 6,000 km in radius, and the nearest rocky planets close by. The system: three small rocky planets (one with two moonlets), a dwarf planet, a belt of 1,300 rocks between them and the giants, six comets on long ellipses, and four giants (banded, two with storm spots, two ringed) with eight moons between them. Everything orbits (the home planet's year is 4 minutes) and is lit from the Sun, drawn as sprites cached by size and light direction.
+   - The gas giant you are (2026-12-01, after playtesting: it looked too calm for something that eats suns): drawn per pixel each frame, its bands dark (rust, wine, blood, bruise purple) and shearing past each other, each latitude turning at its own speed, torn by turbulence; four storms wind the bands round them, the biggest a baleful eye (a glowing ring round a dark core); lit from the side so half of it is in shadow, where lightning forks and lights up the cloud. After the Sun: the same churn in fire, storms dark as sunspots, plasma arcs.
+   - The Sun is drawn per pixel: granules, limb darkening, slowly turning sunspots, and a corona dithered thinner outward over a faint wash. It's a wall until the end.
+   - Eating: worlds go whole once they fit, with their moons; belt rocks and comets; and rocks drifting past sized to it (small ones drawn in by gravity, big ones knock it aside), so there's always something to eat between orbits. Too-big worlds knock it aside.
+   - The finale: at 8,500 km the camera pulls back and the Sun is drawn in, stretched toward the giant and drained into it in a storm of plasma; a white flash, and the giant ignites, glowing in a dithered halo, now the light of the system. This is the hook for the swell and collapse (below).
+   - Tuned with a bot: about 6–8 minutes.
+   - Swell and collapse ✅ (2026-12-01), built as a stage of its own (the red giant) in the star system: a couple of seconds after the Sun is swallowed the giant evolves into a red giant (huge churning convection cells, limb darkening, a slow breath, a dim red corona). It swells steadily from 9,000 to 90,000 km over about 100 s (sooner as it feeds), engulfing whatever its surface reaches (every planet, moon, giant, belt rock and comet). At full size it flickers (2.6 s), falls in on itself with everything streaming inward (1.2 s), holds as a single bright point in near darkness (1.8 s), and the supernova's flash hands over to the galaxy.
+6. **Galaxy ✅** (2026-12-01): the two black holes, in one realm in light-years (`galaxy.js`).
+   - Built: the black hole is a shadow ringed with bent light in a tilted, turning accretion disk, its far side lensed up over the top as an arch, the side turning toward you brighter; the disk heats up (four palettes) as you grow and feed, and jets fire when you feed hard. The starfield and the galaxy behind are drawn per pixel through the lens (each pixel looks out along a bent ray), so they arc round the hole; gravitational waves ripple the same way. The galaxy is a 512² picture (two logarithmic arms, a bulge, dust lanes, pink star-forming knots) with a 2048² mask of what's been swept, drawn faint at a star's scale and as the whole spiral further out. Stars (12-ly cells, as dense as the galaxy is there) and, in 160-ly cells, nebulae, clusters, pulsars and other black holes are generated near you; star-forming complexes, globular clusters and dwarf galaxies are placed once. Things your pull catches fall in on a spiral, stretched into streaks. About 5 ms a frame.
+   - Tuned with a bot: the stellar black hole about 4–5.5 minutes, the galactic one about 2.5–4 (it sweeps the galaxy at 0.4 of its size a second, the inner part of its disk clearing a dark lane; the whole galaxy is worth enough to carry it to about 85%, and the core gives at about 19,000 ly). A person exploring will take longer.
+   - The plan, as built:
+   - Stellar black hole: a new realm (light-days to light-years), opening in a stellar nursery lit by your own supernova. Its pull catches things into orbit, stretches them into streams and feeds the accretion disk (the progress cue) with the starfield bent round it. Food: your supernova remnant, nebulae (drunk as streams, regrowing as new stars light up in them), stars and their planets, star clusters whole once they fit, smaller black holes (a merger set piece: they spiral together, gravitational waves ripple across the screen, you jump in size). Walls: pulsars (lighthouse beams that knock you back), bigger black holes (a binary dance until you break free), dense clusters. Teaser: the galactic core, its jets visible from the start.
+   - Galactic black hole, to a quasar: the spiral arms, star clouds, globular clusters and nearby dwarf galaxies; the stars you eat leave dark lanes visible from further out. Finale: you spiral in to the core and take it over, jets fire across the galaxy, and the galaxy collapses into your disk.
+7. **Cosmic web and the ending ✅** (2026-12-01, `web.js` and the beach in `main.js`).
+   - Built: the web is cell noise at two scales (filaments along the ridges between cells, clusters on the points), tiling, coloured in the sea's palette and heating to the disk's colours near the middle. It's drawn as an endless fall inward: two copies a factor of 2.6 apart in scale, contracting and cross-fading, each cycle shifted, with a swirl that winds tighter toward the middle and faster with time, through the black hole's lens. It opens on your disk filling the view (the galaxy you swallowed) and pulls back. The crescendo is 150 s; then 1.8 s of implosion, 3 s of a single point of light, 2.8 s falling into it until all is white, and the page loads a new world (`?seed=…&beach=1`, the page itself white while it loads). The beach: a stretch of the home island's shore away from its harbour, white fading to sand and soft waves, the camera still and nothing to do; after 40 s a raft drifts in from out at sea, slowing as it reaches the shore, and at a minute control is yours (and the URL drops `beach=1`, so a refresh doesn't replay it).
+   - The last stage: you don't move. The black hole sits in the middle of the screen bending spacetime, the cosmic web (filaments of galaxies round voids, in the sea's colours) lensed round it. The web streams in along its filaments, faster and faster; galaxies are torn into tails and spiral in; the accretion disk forms, widens and glows hotter. It builds to an epic crescendo, implodes, and leaves a single point of light (about 3 minutes).
+   - The ending: zoom into the point until the screen is white, fade to a beach with soft waves lapping the shore for about a minute, then a boat (the new run's raft, on a new seed) drifts up to the shore and the game starts again.
+8. **Polish:** save and continue, audio, phone performance, tuning each form to its time budget (the floating island, the planetoid and the galactic black hole all run short today), and New Game+ (an idea for later).
 
 ## Decisions log
 
@@ -186,5 +236,22 @@ Each milestone is playable and deployed before the next begins.
 | 2026-11-30 | Sky ship timing (about 5–6 minutes) confirmed by playtest; downtowns get megastructures and supertall towers; suction made more violent and extended to the sea |
 | 2026-11-30 | The view is anchored on the player's pixel (no more 1px flicker against the world, in any form); no screen shake |
 | 2026-11-30 | The sky ship eats small clouds from 30% grown; storms and supercells wait for the sky fortress |
+| 2026-11-30 | The sky fortress is dropped: the sky ship grows straight into the floating island (form 6), which takes over its food (downtowns, skyscrapers, storms) as well as the floating land mass's (whole cities, mountains). The later forms are renumbered |
+| 2026-11-30 | The floating island eats on three scales: a trench through lowland, whole cities and whole mountain massifs as they fit; too-big ones are walls |
+| 2026-11-30 | Floating island, after playtesting: the archipelago thins out early; cities and massifs up to ~3× its length can be swallowed; cuts joined to the sea flood; the stage ends with the moon sweeping across the view |
+| 2026-11-30 | Form 7 is the planetoid, in orbit: the floating continent is dropped (the island already covers its ground) and the ringed world is folded in (the planetoid ends by eating the planet, its debris ring thick). The moon's pass is the realm handoff |
+| 2026-11-30 | The planet is a 134 km storybook world whose map is the stretch of the world round where the floating island flew; landmasses are eaten whole once they fit, so the planet is a Katamari ladder of its own |
+| 2026-11-30 | Target run length raised to 70 minutes (was 60): the space realms become proper stages (4–7 minutes per form instead of 1–2.5), the floating island and planetoid stretch to about 8 minutes each, and the ending gets 2 minutes; about half the run stays at human scales |
+| 2026-11-30 | The star system is storybook-scale like the planet (the Sun 6,000 km in radius, the gas giant 300–9,000 km), so its bodies stay big on screen. The Sun is the gas giant's teaser and its finale: it swallows the Sun, and that is how the star (form 9) ignites |
+| 2026-11-30 | Space controls are "push the direction you want to go" (screen directions), not throttle and rudder, which was hard to steer a planet with. Dev `]` alternates 99% of the current form and 0% of the next, to test evolutions and set pieces |
+| 2026-11-30 | The planetoid stays in orbit over the planet's face, eating the planet below; free flight through space starts with the gas giant |
+| 2026-11-30 | The moon keeps orbiting through the planetoid stage, swinging round behind the planet, so eating it is the payoff of watching it go round |
+| 2026-12-01 | The planetoid rolls the planet under itself instead of flying over it, sucking up cities, volcanoes, hurricanes, satellites, landmasses and pieces of ice; the planet's end is a break-up (cracks, magma pouring into you, a burst, the pieces drawn in), not a swallow |
+| 2026-12-01 | Volcanoes and hurricanes are painted into the planet (its map, and a cloud layer it shades) rather than drawn over it; the ice caps are ripped up wherever the planetoid rolls; the gas giant you become is chaotic and menacing (shearing dark bands, storms, a baleful eye, lightning), and burns after the Sun |
+| 2026-12-01 | The rest of the run, decided: the star is dropped as a form; after the Sun the gas giant swells into a red giant across the orbits (engulfing what's left) and collapses in a supernova into a stellar black hole. Two black hole stages follow (stellar, then galactic to a quasar), with pulsars as lighthouse walls and rival black holes (a binary dance, or a merger with gravitational waves). The last stage has no steering: the black hole at the centre of the screen draws in the cosmic web faster and faster to a crescendo that implodes to a point of light |
+| 2026-12-01 | The whole loop is built: the red giant and its supernova, the two black holes in a galaxy realm, the end in a web realm, and the beach a new world opens on. The game still opens moored by the pier the first time; New Game+ comes later |
+| 2026-12-01 | The ending: zoom into the point of light, white, fade to a beach with soft waves for about a minute, then a boat drifts up and a new run begins. The cosmic web is drawn in the sea's colours so the loop lands |
+| 2026-12-01 | Working title: The Biggest of Boats (was Pixel Sea). Each run opens on a title card that fades as you sail off (after the end, once the beach is done) |
+| 2026-12-01 | Playtest round, the whole run. **Everywhere:** a pause (P, Esc, a two-finger tap, or leaving the tab); a combo (pickups in quick succession worth up to twice as much, continuous eating excluded); rare jackpots, something golden in every realm worth an eighth of a stage, pointed to from the screen's edge; pointer steering aimed from the player, not the screen's middle (it made the fast sky ship lurch start-stop). **Tug:** kayak flotillas; tows a raft of salvage. **Small ship, carrier, sky ship:** containers, parked jets, a heap on deck (and it climbs). **Sky ship:** spiral storms redrawn (feathery bands, soft edges, a clear eye for hurricanes); a tornado throws up spray over the sea (it was a brown bar); islands are eaten under the ship you see as well as its shadow; a green chevron points to land when you're out at sea; the archipelago runs in chains on shallow banks (lone round islands on a grid looked like polka dots from up there). **Floating island:** a little richer, and its pull reaches further once the planet curves (3 to 5 minutes by bot, was 6). **Planetoid:** no asteroids and only three satellites; the camera keeps the planet filling the view; whatever rolls under you is eaten, leaving a dark track; at 85% the moon is dragged down onto the planet and its impact starts the break-up, which you can roll through (4 to 5.5 minutes by bot, was 2 to 2.5; from about 70% it used to leave you stuck over a small planet). **Gas giant:** seen in 3D from a chase camera, steered like a ship, worth more and quicker (2.5 to 3 minutes by bot, was 5.5 to 9). **Red giant:** a slower swell that engulfing things speeds up, and a longer collapse (about 3 minutes, was under 2). **Black holes:** the stellar one starts as only bent light and a shadow and grows an Interstellar-style disk; both drive themselves on rainbow jets, twice as quick, the view scaling out with speed; stars with spikes, eaten stars torn into streams; the quasar's slowness fixed (a sprite per nebula overran the cache every frame, and the lensing is now worked out per 2x2 block away from the hole). **The end:** quicker to start, violet, and you can move: frame dragging, rips in spacetime, galaxies to catch that bring the crescendo sooner |
 | 2026-12-05 | Survivor-like mash-up: growth is XP, three level-ups per form, pick one of three skills, time stops while choosing; skills last the whole run |
-| Open | Ending |
+| 2026-12-05 | Level-ups meet the playtest round: Feeding Frenzy becomes an upgrade to the combo (a longer window and a higher cap) instead of a second streak; a skill is only offered in forms where it works (space keeps only a few); level-ups wait out set pieces and the end has none; the picker holds the world as a still frame, like the pause |

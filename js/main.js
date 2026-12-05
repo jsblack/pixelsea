@@ -15,6 +15,7 @@ let T = 0, FRAME = 0;
 const WIND = 3;
 const cam = { x: 0, y: 0 };
 let ZOOM = 1;                       // current zoom (may be fractional mid-transition)
+let RW = VW, RH = VH;               // size of the frame rendered (bigger than the screen while the planet curves)
 let G = ctx, GW = VW, GH = VH;      // current render target
 let zoomTr = null;
 const off = makeCanvas(1, 1);
@@ -40,16 +41,73 @@ function resize() {
 addEventListener('resize', resize);
 
 addEventListener('keydown', e => {
+  if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) { setPause(!PAUSE.on); e.preventDefault(); return; }
   keys[e.code] = true;
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-addEventListener('pointerdown', e => { touch.active = true; touch.x = e.clientX; touch.y = e.clientY; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; setPause(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) setPause(true); });
+// (a two-finger tap pauses on a phone; while paused, any tap resumes)
+const fingers = new Set();
+addEventListener('pointerdown', e => {
+  fingers.add(e.pointerId);
+  if (PAUSE.on) { setPause(false); return; }
+  if (fingers.size >= 2) { setPause(true); return; }
+  touch.active = true; touch.x = e.clientX; touch.y = e.clientY;
+});
 addEventListener('pointermove', e => { if (touch.active) { touch.x = e.clientX; touch.y = e.clientY; } });
-addEventListener('pointerup', () => { touch.active = false; });
-addEventListener('pointercancel', () => { touch.active = false; });
+addEventListener('pointerup', e => { fingers.delete(e.pointerId); if (!fingers.size) touch.active = false; });
+addEventListener('pointercancel', e => { fingers.delete(e.pointerId); if (!fingers.size) touch.active = false; });
 addEventListener('contextmenu', e => e.preventDefault());
+
+// ---- pause ---------------------------------------------------------------------------
+// P or Esc (or a two-finger tap) pauses, and so does leaving the tab or window. The last
+// frame is kept and dimmed under a card in the logo's letters; nothing moves until you
+// come back.
+const PAUSE = { on: false, snap: null, card: null };
+function setPause(on) {
+  if (PAUSE.on === on || (on && !boat.cls)) return;
+  PAUSE.on = on;
+  for (const k in keys) keys[k] = false;
+  touch.active = false;
+  if (on) {
+    if (!PAUSE.snap || PAUSE.snap.width !== canvas.width || PAUSE.snap.height !== canvas.height) PAUSE.snap = makeCanvas(canvas.width, canvas.height);
+    PAUSE.snap.getContext('2d').drawImage(canvas, 0, 0);
+  }
+}
+function drawPause() {
+  const [visW, visH] = titleVis();
+  ctx.drawImage(PAUSE.snap, 0, 0);
+  ctx.fillStyle = 'rgba(8,14,40,0.55)';
+  ctx.fillRect(0, 0, VW, VH);
+  const cap = clamp(Math.round(visH * 0.12), 14, 40), key = cap + '|' + visW;
+  if (!PAUSE.card || PAUSE.card.key !== key) {
+    const M = logoMetrics('PAUSED', cap), D = titleDepth(cap), letters = [];
+    let x = 0;
+    for (const ch of 'PAUSED') { const g = logoGlyph(ch, M.s, M.sw, D); letters.push({ x, g }); x += g.w + M.gap; }
+    PAUSE.card = { key, w: M.w, h: cap + D, letters, hint: hintSprite(matchMedia('(pointer: coarse)').matches ? 'tap to carry on' : 'P to carry on') };
+  }
+  const C = PAUSE.card, x0 = Math.round((visW - C.w) / 2), y0 = Math.round(visH * 0.38 - C.h / 2);
+  for (const l of C.letters) ctx.drawImage(l.g.sh, x0 + l.x + 2, y0 + 4);
+  C.letters.forEach((l, i) => ctx.drawImage(l.g.cv, x0 + l.x, y0 + (Math.sin(performance.now() / 480 - i * 0.75) > 0.25 ? 1 : 0)));
+  const hx = Math.round((visW - C.hint.W) / 2), hy = y0 + C.h + Math.max(6, Math.round(cap * 0.4));
+  ctx.drawImage(C.hint.sh, hx + 1, hy + 2);
+  ctx.drawImage(C.hint.cv, hx, hy);
+}
+
+// Where the player is on screen (client px), set by whichever realm drew the frame, so the
+// pointer steers from the player itself, not the middle of the screen (the camera leads
+// the player, and frames a flyer above its shadow).
+const PLAYER_SCREEN = { x: NaN, y: NaN };
+function setPlayerScreen(ax, ay) {
+  const dpr = window.devicePixelRatio || 1;
+  PLAYER_SCREEN.x = ax * SCALE / dpr; PLAYER_SCREEN.y = ay * SCALE / dpr;
+}
+function pointerFromPlayer() {
+  const px = Number.isFinite(PLAYER_SCREEN.x) ? PLAYER_SCREEN.x : innerWidth / 2, py = Number.isFinite(PLAYER_SCREEN.y) ? PLAYER_SCREEN.y : innerHeight / 2;
+  return [touch.x - px, touch.y - py];
+}
 
 // Animate the camera to a new zoom (or jump there).
 function zoomTo(to, instant, dur = 1.2) {
@@ -109,8 +167,10 @@ function forEachCloud(x0, y0, x1, y1, fn) {
   }
 }
 
+const CLOUD_FIT = 106; // the widest cloud, for the fade-out rule
 function drawClouds(ox, oy, R, shadows) {
   if (!shadows && R > 2) return;
+  if (smallFade(CLOUD_FIT) <= 0) return; // far below and long gone
   const k = shadows ? Math.ceil(R / 3) : 1, Rs = R / k;
   forEachCloud(ox / R, oy / R, (ox + GW) / R, (oy + GH) / R, (id, cl, wx, wy) => {
     const s = cloudSprite(cl, Rs);
@@ -248,7 +308,7 @@ function render(target, w, h, R) {
   drawFish(ox, oy, R);
 
   const vx0 = ox / R, vy0 = oy / R, vx1 = (ox + w) / R, vy1 = (oy + h) / R;
-  visIslands = islandsInRect(vx0 - 4, vy0 - 4, vx1 + 4, vy1 + 4);
+  visIslands = R < ISLAND_TERRAIN_R ? [] : islandsInRect(vx0 - 4, vy0 - 4, vx1 + 4, vy1 + 4).filter(I => islandShown(I, R));
   // zoomed far out, islands and cities are terrain only (their buildings and harbour life are too small to matter)
   visContents = R < ISLAND_LOD ? [] : visIslands.map(ensureContent);
   if (R >= CITY_LOD && continentNear(vx0, vy0, vx1, vy1)) for (const t of tilesInRect(vx0 - 4, vy0 - 4, vx1 + 4, vy1 + 4)) visContents.push(t);
@@ -279,6 +339,8 @@ function render(target, w, h, R) {
   if (smallFade(1.7) > 0) for (const p of partsInRect(vx0 - 2, vy0 - 2, vx1 + 2, vy1 + 2)) list.push({ y: p.y, d: () => drawPart(p, ox, oy, R) });
   for (const n of npcs) list.push({ y: n.y, d: () => drawNPC(n, ox, oy, R) });
   fishFins(list, ox, oy, R);
+  jackWorldList(list, ox, oy, R);
+  towList(list, ox, oy, R);
   const flying = boat.cls.fly || boat.alt > 0.5;
   if (!flying) list.push({ y: boat.y, d: () => drawPlayer(ox, oy, R) });
   // downtown megastructures and supertall towers: sorted with everything on the
@@ -308,6 +370,7 @@ function render(target, w, h, R) {
   drawBalloons();
   drawPlanes(true);
   drawAirTraffic(ox, oy, R);
+  drawJackAir(ox, oy, R);
   // once the sky ship flies above cloud height, the clouds pass beneath it
   const overClouds = flying && boat.alt > 90;
   if (overClouds) drawClouds(ox, oy, R, false);
@@ -324,14 +387,14 @@ function render(target, w, h, R) {
   }
   if (!overClouds) drawClouds(ox, oy, R, false);
   drawPlanes(false);
-  if (target === ctx) lastView = { ox, oy, R };
+  lastView = { ox, oy, R, g: target, w, h };
 }
 
 // Are all terrain chunks covering the view at zoom R already built?
 function zoomReady(R) {
-  const ox = cam.x * R - VW / 2, oy = cam.y * R - VH / 2;
-  for (let ky = Math.floor(oy / CS); ky <= Math.floor((oy + VH) / CS); ky++)
-    for (let kx = Math.floor(ox / CS); kx <= Math.floor((ox + VW) / CS); kx++)
+  const ox = cam.x * R - RW / 2, oy = cam.y * R - RH / 2;
+  for (let ky = Math.floor(oy / CS); ky <= Math.floor((oy + RH) / CS); ky++)
+    for (let kx = Math.floor(ox / CS); kx <= Math.floor((ox + RW) / CS); kx++)
       if (!chunks.has(chunkKey(R, kx, ky))) return false;
   return true;
 }
@@ -339,9 +402,9 @@ function zoomReady(R) {
 // Background generation: chunks, island layouts and object sprites just outside the view.
 function prefetch(R, budget = 5) {
   const t0 = performance.now();
-  const ox = cam.x * R - VW / 2, oy = cam.y * R - VH / 2, m = 96;
-  const kx0 = Math.floor((ox - m) / CS), kx1 = Math.floor((ox + VW + m) / CS);
-  const ky0 = Math.floor((oy - m) / CS), ky1 = Math.floor((oy + VH + m) / CS);
+  const ox = cam.x * R - RW / 2, oy = cam.y * R - RH / 2, m = 96;
+  const kx0 = Math.floor((ox - m) / CS), kx1 = Math.floor((ox + RW + m) / CS);
+  const ky0 = Math.floor((oy - m) / CS), ky1 = Math.floor((oy + RH + m) / CS);
   for (let ky = ky0; ky <= ky1; ky++) for (let kx = kx0; kx <= kx1; kx++) {
     if (!chunks.has(chunkKey(R, kx, ky))) { getChunk(R, kx, ky); if (performance.now() - t0 > budget) return; }
   }
@@ -367,61 +430,122 @@ function dropFarContent() {
   }
 }
 
+// After a run ends (web.js) the new world opens on a beach: white fading to sand and soft
+// waves, a minute of nothing but the shore, then a raft drifts in and the game begins.
+const BEACH = { on: /[?&]beach=1/.test(location.search), t: 0, cx: 0, cy: 0, fx: 0, fy: 0, tx: 0, ty: 0 };
+const BEACH_T = 60;
+function beachStart() {
+  // a stretch of the home island's shore away from its harbour: walk out from the middle to the water
+  const I = getCell(0, 0).islands[0], a = Math.atan2(I.cy - boat.y, I.cx - boat.x) + (hash01(1, 2, 9800) - 0.5);
+  let best = null;
+  for (let k = 0; k < 16 && !best; k++) {
+    const b = a + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.25, dx = Math.cos(b), dy = Math.sin(b);
+    let r = 0;
+    while (r < 800 && fieldPoint(I.cx + dx * r, I.cy + dy * r) > -0.05) r += 0.5;
+    if (r < 800 && r > 6) best = { x: I.cx + dx * r, y: I.cy + dy * r, dx, dy };
+  }
+  if (!best) { BEACH.on = false; return; }
+  BEACH.cx = best.x + best.dx * 3; BEACH.cy = best.y + best.dy * 3;           // the camera: the shore, a little out to sea
+  BEACH.fx = best.x + best.dx * 34; BEACH.fy = best.y + best.dy * 34;         // the raft, far out
+  BEACH.tx = best.x + best.dx * 2.2; BEACH.ty = best.y + best.dy * 2.2;       // ...drifting up to the shore
+  boat.x = BEACH.fx; boat.y = BEACH.fy; boat.a = Math.atan2(-best.dy, -best.dx); boat.vx = boat.vy = 0;
+  cam.x = BEACH.cx; cam.y = BEACH.cy;
+}
+function beachStep(dt) {
+  BEACH.t += dt;
+  const e = smooth01(40, BEACH_T, BEACH.t), q = 1 - (1 - e) * (1 - e); // it drifts in over the last twenty seconds, slowing
+  boat.x = BEACH.fx + (BEACH.tx - BEACH.fx) * q + Math.sin(BEACH.t * 0.9) * 0.15; boat.y = BEACH.fy + (BEACH.ty - BEACH.fy) * q; boat.vx = boat.vy = 0;
+  cam.x = BEACH.cx; cam.y = BEACH.cy;
+  if (BEACH.t >= BEACH_T) { BEACH.on = false; history.replaceState(null, '', location.pathname + location.search.replace(/[?&]beach=1/, '')); }
+}
+
 let last = performance.now();
 function frame(now) {
   const rdt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
-  // the world slows to a stop while a level-up is being chosen (levelup.js)
+  if (PAUSE.on) { drawPause(); requestAnimationFrame(frame); return; } // (nothing moves; T stands still)
+  // choosing a level-up: the world slows to a stop, then holds still under the cards (levelup.js)
   const dt = rdt * levelUpTick(rdt);
+  if (drawFrozen(now)) { requestAnimationFrame(frame); return; }
   T += dt;
   FRAME++;
   SPRITE_BUDGET = ZOOM > 3 ? 1 : 2;
-  if (dt > 0) {
-    updateBoat(dt);
-    const tx = boat.x + boat.vx * 0.55, ty = boat.y + boat.vy * 0.55 - boat.alt * 0.6; // keep a flyer and its shadow in view
-    const k = 1 - Math.exp(-dt * 3.2);
-    cam.x += (tx - cam.x) * k;
-    cam.y += (ty - cam.y) * k;
-    updateAbsorbing(dt);
+  updateCombo(dt);
+  if (!boat.cls.space || boat.cls.space === 'orbit') setPlayerScreen(VW / 2 + (boat.x - cam.x) * ZOOM, VH / 2 + (boat.y - boat.alt - cam.y) * ZOOM); // (the other realms set it as they draw you)
+  if (boat.cls.space) { // in space: its own update and drawing (orbit: space.js, the star system: system.js, the galaxy: galaxy.js, the end: web.js)
+    ({ orbit: spaceFrame, system: systemFrame, galaxy: galaxyFrame, web: webFrame })[boat.cls.space](dt);
+    jackUpdate(dt);
+    drawJackEdge();
+    drawOverlay(now);
+    requestAnimationFrame(frame);
+    return;
   }
-  // outgrew the view: warm up the next zoom in the background, then animate to it
-  const want = zoomFor(boat.len);
-  if (!zoomTr && want !== ZOOM) {
-    if (zoomReady(want)) zoomTo(want, false, 1.2);
-    else prefetch(want, 8);
-  }
-  if (zoomTr) {
-    zoomTr.t += rdt; // (the camera keeps moving while time is stopped)
-    const p = Math.min(1, zoomTr.t / zoomTr.dur), e = p < 0.5 ? 2 * p * p : 1 - ((-2 * p + 2) ** 2) / 2;
-    ZOOM = Math.exp(Math.log(zoomTr.from) + (Math.log(zoomTr.to) - Math.log(zoomTr.from)) * e);
-    if (p >= 1) { ZOOM = zoomTr.to; zoomTr = null; dropZoomCaches(ZOOM); }
-  }
-  if (dt > 0) {
-    updateNPCs(dt);
-    updateFish(dt);
-    updateSky(dt);
-    updateWeather(dt);
-    updateGulls(dt);
-    updateParts(dt);
-    updateSuction(dt);
-  }
+  updateBoat(dt);
+  if (BEACH.on) beachStep(dt);
+  // look ahead, keep a flyer and its shadow in view (the floating island's body towers far
+  // above its shadow), and leave room for the title card
+  const lift = boat.cls.def === 'isle' ? boat.alt + boat.cls.deck * 0.4 : boat.alt * 0.6;
+  const leadY = boat.vy * 0.55;
+  const tx = boat.x + boat.vx * 0.55, ty = boat.y + leadY - lift + titleCamShift(leadY);
+  const k = BEACH.on ? 0 : 1 - Math.exp(-dt * 3.2);
+  cam.x += (tx - cam.x) * k;
+  cam.y += (ty - cam.y) * k;
+
+  updateAbsorbing(dt);
+  stepZoom(dt, false);
+  if (boat.cls.def === 'isle') globeTick(); // the planet's map, filled in a little each frame for the orbit realm
+  updateNPCs(dt);
+  updateFish(dt);
+  updateSky(dt);
+  updateWeather(dt);
+  updateGulls(dt);
+  updateParts(dt);
+  updateSuction(dt);
+  updateFloods(dt);
+  updateMoon(dt);
+  updateTitle(dt);
+  jackUpdate(dt);
+  updateLandfall(dt);
+  if (boat.cls.space) { requestAnimationFrame(frame); return; } // just handed over to orbit: draw it next frame
+  // high enough up, the world is drawn flat into a bigger frame and warped onto the planet's curve
+  const curved = planetFrame(VW, VH), tg = curved ? curved.g : ctx;
+  RW = curved ? curved.fw : VW; RH = curved ? curved.fh : VH;
   if (!zoomTr) {
-    render(ctx, VW, VH, ZOOM);
+    render(tg, RW, RH, ZOOM);
     prefetch(ZOOM);
   } else {
     // mid-zoom: render at the coarser of the two zooms and scale it up
     const Rl = Math.min(zoomTr.from, zoomTr.to), s = ZOOM / Rl;
-    const w = Math.ceil(VW / s) + 2, h = Math.ceil(VH / s) + 2;
+    const w = Math.ceil(RW / s) + 2, h = Math.ceil(RH / s) + 2;
     if (off.width !== w || off.height !== h) { off.width = w; off.height = h; offCtx.imageSmoothingEnabled = false; }
     render(offCtx, w, h, Rl);
-    ctx.drawImage(off, 0, 0, w, h, VW / 2 - (w * s) / 2, VH / 2 - (h * s) / 2, w * s, h * s);
+    tg.drawImage(off, 0, 0, w, h, RW / 2 - (w * s) / 2, RH / 2 - (h * s) / 2, w * s, h * s);
     prefetch(zoomTr.to);
   }
-  drawHud();
-  devTick(now);
-  drawPicker();
+  if (curved) { planetWarp(); drawMoonPass(); }
+  if (BEACH.on && BEACH.t < 6) { ctx.fillStyle = `rgba(255,255,255,${(1 - smooth01(0.3, 6, BEACH.t)).toFixed(3)})`; ctx.fillRect(0, 0, VW, VH); } // out of the white
+  drawJackEdge();
+  drawLandfall();
+  drawTitle();
+  drawOverlay(now);
   if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); evictTiles(cam.x, cam.y, Math.max(1200, 600 / ZOOM + 600)); dropFarContent(); pruneBoatCaches(); }
   requestAnimationFrame(frame);
+}
+
+// Outgrew the view: warm up the next zoom in the background (not needed in
+// orbit), then animate to it.
+function stepZoom(dt, space, k = 1) {
+  const want = zoomFor(boat.len) * k;
+  if (!zoomTr && want !== ZOOM) {
+    if (space || zoomReady(want)) zoomTo(want, false, 1.2);
+    else prefetch(want, 8);
+  }
+  if (zoomTr) {
+    zoomTr.t += dt;
+    const p = Math.min(1, zoomTr.t / zoomTr.dur), e = p < 0.5 ? 2 * p * p : 1 - ((-2 * p + 2) ** 2) / 2;
+    ZOOM = Math.exp(Math.log(zoomTr.from) + (Math.log(zoomTr.to) - Math.log(zoomTr.from)) * e);
+    if (p >= 1) { ZOOM = zoomTr.to; zoomTr = null; dropZoomCaches(ZOOM); }
+  }
 }
 
 function boot() {
@@ -431,8 +555,8 @@ function boot() {
   const st = m ? STAGES.findIndex(S => S.def === m[1]) : -1;
   setStage(Math.max(0, st));
   zoomTo(zoomFor(boat.len), true);
-  placeBoatAtStart();
-  cam.x = boat.x; cam.y = boat.y - 2 / ZOOM * 10;
+  if (!boat.cls.space) { placeBoatAtStart(); cam.x = boat.x; cam.y = boat.y + Math.min(-20 / ZOOM, titleCamShift(0)); }
+  if (BEACH.on) { if (boat.cls.def === 'raft') beachStart(); else BEACH.on = false; }
   requestAnimationFrame(t => { last = t; frame(t); });
 }
 boot();

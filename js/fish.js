@@ -56,17 +56,47 @@ function fishSprite(type, ci, dir, frame, R) {
   return s;
 }
 
-// a shark's dorsal fin cutting the surface, with a little foam
+// A shark's dorsal fin cutting the surface, for heading dir (of FISH_DIRS): a thin
+// blade along the body, swept back from its leading edge to a tip, its trailing edge
+// curved in. It's drawn as a slab in 3D (height goes up the screen), so it's seen side
+// on when the shark crosses the screen and as a sliver when it swims up or down it.
+// Foam peels off its leading edge, with a little V of wake behind.
 const _finSpr = new Map();
-function finSprite(R) {
-  let s = _finSpr.get(R);
+const FIN_PROFILE = [[0.42, 0], [0.3, 0.25], [0.1, 0.55], [-0.12, 0.78], [-0.3, 0.92], [-0.24, 0.62], [-0.24, 0.3], [-0.38, 0]]; // (along the body, up), units
+function finSprite(R, dir) {
+  const key = R + ':' + dir;
+  let s = _finSpr.get(key);
   if (s) return s;
-  const P = new Painter(R, -0.9, -1.1, 0.9, 0.4);
-  P.ellipse(0, 0.1, 0.75, 0.25, pk('#e8fbff'), P.s);
-  P.poly([[-0.35, 0.1], [0.3, 0.1], [0.05, -0.95]], (lx) => lx > 0 ? pk('#6c7787') : pk('#97a3b2'));
-  P.outline(pk('#1d2a4a'));
-  s = P.sprite();
-  _finSpr.set(R, s);
+  const a = (dir / FISH_DIRS) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+  const W = Math.ceil(2.6 * R) + 4, H = Math.ceil(2.4 * R) + 4, cx = W / 2, cy = Math.ceil(1.3 * R) + 2;
+  const foam = new Uint32Array(W * H), fin = new Uint32Array(W * H);
+  // foam round the base, stretched along the heading, and a V of wake behind
+  const F1 = pk('#e8fbff'), F2 = pk('#bfe9f5');
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const x = (i + 0.5 - cx) / R, y = (j + 0.5 - cy) / R, u = x * ca + y * sa, v = -x * sa + y * ca;
+    const e = (u / 0.62) ** 2 + (v / 0.2) ** 2, wake = u < -0.3 && u > -1.05 && Math.abs(Math.abs(v) - (-u - 0.3) * 0.38) < 0.06 + 0.4 / R;
+    if ((e < 1 && e > 0.45) || (e <= 0.45 && u > 0.15)) foam[j * W + i] = F1;
+    else if (wake) foam[j * W + i] = F2;
+  }
+  // the blade: splat both faces, the far one first, lit by how they face the light (upper left)
+  const inside = (px, py) => { let c = false; for (let k = 0, m = FIN_PROFILE.length - 1; k < FIN_PROFILE.length; m = k++) { const [xk, yk] = FIN_PROFILE[k], [xm, ym] = FIN_PROFILE[m]; if ((yk > py) !== (ym > py) && px < (xm - xk) * (py - yk) / (ym - yk) + xk) c = !c; } return c; };
+  const th = Math.max(0.04, 0.55 / R), near = ca >= 0 ? 1 : -1, step = 0.3 / R;
+  const LIT = SS('#97a3b2'), DRK = SS('#6c7787');
+  for (const side of [-near, near]) {
+    const nx = -sa * side, ny = ca * side, lit = nx * -0.6 + ny * -0.8, S = lit > 0 ? LIT : DRK;
+    for (let su = -0.4; su <= 0.45; su += step) for (let h = 0; h <= 0.93; h += step) {
+      if (!inside(su, h)) continue;
+      const i = Math.floor(cx + (su * ca + nx * th) * R), j = Math.floor(cy + (su * sa + ny * th - h) * R);
+      if (i < 0 || j < 0 || i >= W || j >= H) continue;
+      const edge = !inside(su + step * 2, h); // the leading edge catches the light
+      fin[j * W + i] = edge ? S.l1 : h > 0.7 ? S.d1 : S.base;
+    }
+  }
+  outlineBuf(fin, W, H, pk('#1d2a4a'));
+  for (let k = 0; k < fin.length; k++) if (fin[k]) foam[k] = fin[k];
+  s = { cv: bufToCanvas(foam, W, H), x: -Math.round(cx), y: -cy };
+  _finSpr.set(key, s);
+  if (_finSpr.size > 300) _finSpr.clear();
   return s;
 }
 
@@ -227,7 +257,8 @@ function fishFins(list, ox, oy, R) {
   for (const f of bigFish) {
     if (f.type !== 'shark' || smallFade(f.len) <= 0) continue;
     list.push({ y: f.y, d: () => {
-      const s = finSprite(R), ca = Math.cos(f.a), sa = Math.sin(f.a);
+      const dir = ((Math.round(f.a / (Math.PI * 2) * FISH_DIRS) % FISH_DIRS) + FISH_DIRS) % FISH_DIRS;
+      const s = finSprite(R, dir), ca = Math.cos(f.a), sa = Math.sin(f.a);
       G.globalAlpha = smallFade(f.len);
       G.drawImage(s.cv, Math.round((f.x + ca * 0.3) * R) - ox + s.x, Math.round((f.y + sa * 0.3) * R) - oy + s.y);
       G.globalAlpha = 1;

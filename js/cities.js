@@ -49,17 +49,17 @@ function centreOf(cx, cy, metro) {
       if (s < 150 || mountainMask(x, y) > 0.15) continue;
       if (metro && s > 5000 && R() < 0.6) continue; // metros prefer the coast
       c = metro
-        ? { x, y, r: 1800 + R() * 3400, peak: 1, pw: 1.5 }
-        : { x, y, r: 280 + R() * 520, peak: 0.42 + R() * 0.16, pw: 1.2 };
+        ? { id: key, x, y, r: 1800 + R() * 3400, peak: 1, pw: 1.5 }
+        : { id: key, x, y, r: 280 + R() * 520, peak: 0.42 + R() * 0.16, pw: 1.2 };
     }
   }
   _centres.set(key, c);
   return c;
 }
 
-function centresNear(x0, y0, x1, y1) {
+function centresNear(x0, y0, x1, y1, metrosOnly = false) {
   const out = [];
-  for (const [cell, metro, reach] of [[CITY.METRO, true, 7000], [CITY.TOWN, false, 2000]]) {
+  for (const [cell, metro, reach] of metrosOnly ? [[CITY.METRO, true, 7000]] : [[CITY.METRO, true, 7000], [CITY.TOWN, false, 2000]]) {
     for (let cy = Math.floor((y0 - reach) / cell); cy <= Math.floor((y1 + reach) / cell); cy++)
       for (let cx = Math.floor((x0 - reach) / cell); cx <= Math.floor((x1 + reach) / cell); cx++) {
         const c = centreOf(cx, cy, metro), m = c ? c.r + 900 : 0;

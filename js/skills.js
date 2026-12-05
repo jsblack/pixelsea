@@ -7,30 +7,35 @@
 //   Gull Escort - gulls circle you and snatch whatever you could eat
 //   Foghorn     - every few seconds a blast swallows everything edible nearby
 // Everything scales with your length, so a skill means the same to every form.
+// A skill is only offered in forms where it works (each one's `on`): out in
+// space most of the old rules no longer apply. One you already have that
+// doesn't work in this form sits dimmed on the HUD until it does again.
 // ---------------------------------------------------------------------------
 
 const SKILL_MAX = 5;
-const FRENZY_GAP = 1.5;   // seconds between catches that keep a frenzy going
-const FRENZY_STEPS = 10;  // catches in a row that count
 const HORN_DUR = 0.6;     // seconds for the foghorn's ring to spread out
 const HORN_LAND = 2400;   // continent cells one blast can tear up (it fades on land)
 const HORN_LAND_FRAME = 240; // ...and at most this many per frame
 
+// (C is a form, boat.cls: C.space names the realm out in space, C.def the form)
+const onWater = C => !C.space && C.def !== 'isle'; // the sea and sky forms, where the weapons eat
 const SKILLS = [
-  { id: 'appetite', name: 'Appetite', desc: L => `Everything you eat is worth ${12 * L}% more growth.` },
-  { id: 'suction', name: 'Suction', desc: L => `Things get pulled in from further away. Reach +${suctionPct(L)}%.` },
-  { id: 'steam', name: 'Full Steam', desc: L => `Top speed +${10 * L}% and turning +${8 * L}%.` },
-  { id: 'gulp', name: 'Big Gulp', desc: L => `Swallow things up to ${fitSlack(L).toFixed(2)}x your length (normally ${FIT_SLACK}x).` },
-  { id: 'lucky', name: 'Lucky Catch', desc: L => `${10 * L}% chance that a catch counts double.` },
-  { id: 'frenzy', name: 'Feeding Frenzy', desc: L => `Catches in quick succession stack up to +${15 * L}% growth.` },
-  { id: 'escort', name: 'Gull Escort', desc: L => (L > 1 ? `${L} gulls circle you and snatch` : 'A gull circles you and snatches') + ' anything you can eat.' },
-  { id: 'foghorn', name: 'Foghorn', desc: L => `Every ${hornPeriod(L)} seconds a blast swallows everything edible within ${hornRadius(L).toFixed(1)} lengths.` },
+  { id: 'appetite', name: 'Appetite', on: () => true, desc: L => `Everything you eat is worth ${12 * L}% more growth.` },
+  { id: 'suction', name: 'Suction', on: C => !C.space, desc: L => `Things get pulled in from further away. Reach +${suctionPct(L)}%.` },
+  { id: 'steam', name: 'Full Steam', on: C => !C.space || C.space === 'system' || C.space === 'galaxy', desc: L => `Top speed +${10 * L}% and turning +${8 * L}%.` },
+  { id: 'gulp', name: 'Big Gulp', on: C => onWater(C) || C.space === 'galaxy', desc: L => `Swallow things up to ${fitSlack(L).toFixed(2)}x your length (normally ${FIT_SLACK}x).` },
+  { id: 'lucky', name: 'Lucky Catch', on: () => true, desc: L => `${10 * L}% chance that a catch counts double.` },
+  { id: 'frenzy', name: 'Feeding Frenzy', on: () => true, desc: L => `Combos last ${comboWin(L).toFixed(1)} s between catches (normally ${COMBO_WIN} s) and climb to x${comboMax(L).toFixed(1)}.` },
+  { id: 'escort', name: 'Gull Escort', on: onWater, desc: L => (L > 1 ? `${L} gulls circle you and snatch` : 'A gull circles you and snatches') + ' anything you can eat.' },
+  { id: 'foghorn', name: 'Foghorn', on: onWater, desc: L => `Every ${hornPeriod(L)} seconds a blast swallows everything edible within ${hornRadius(L).toFixed(1)} lengths.` },
 ];
 const SKILL = Object.fromEntries(SKILLS.map(s => [s.id, s]));
 const skillLv = {};      // id -> level (missing = not taken)
 const skillOrder = [];   // ids in the order they were first taken
 
 function lv(id) { return skillLv[id] || 0; }
+// Does this skill do anything in the form you're in now?
+function skillOn(id, C = boat.cls) { return !!C && SKILL[id].on(C); }
 
 function skillUp(id) {
   if (!skillLv[id]) skillOrder.push(id);
@@ -56,22 +61,20 @@ function turnMult() { return 1 + 0.08 * lv('steam'); }
 function hornPeriod(L = lv('foghorn')) { return 9 - L; }
 function hornRadius(L = lv('foghorn')) { return 1.1 + 0.15 * L; }
 
-// Appetite, Feeding Frenzy and Lucky Catch: how much more a catch at (x, y) grows you.
-const frenzy = { n: 0, t: -99 };
+// Feeding Frenzy: the combo (growth.js) waits longer between catches and climbs higher.
+function comboWin(L = lv('frenzy')) { return COMBO_WIN + 0.3 * L; }
+function comboMax(L = lv('frenzy')) { return COMBO_MAX + 0.2 * L; }
+
+// Appetite and Lucky Catch: how much more a catch at (x, y) grows you.
 let luckyT = -99;
 function growthBoost(x, y) {
   let k = 1 + 0.12 * lv('appetite');
-  const F = lv('frenzy');
-  if (F) {
-    frenzy.n = T - frenzy.t < FRENZY_GAP ? Math.min(FRENZY_STEPS, frenzy.n + 1) : 1;
-    frenzy.t = T;
-    k *= 1 + 0.015 * F * frenzy.n;
-  }
   const Lk = lv('lucky');
   if (Lk && Math.random() < 0.1 * Lk) {
     k *= 2;
-    // (the sky ship eats every frame: don't flood the screen)
-    if (T - luckyT > 0.35) {
+    // (the sky ship eats every frame: don't flood the screen; and out in space the
+    // realms draw themselves, without the sea's popups and sparkles)
+    if (T - luckyT > 0.35 && !boat.cls.space) {
       luckyT = T;
       popup(x, y, 'x2', '#ffd86a');
       sparkle(x, y, 10, boat.cls.len * 0.15, boat.cls.len * 0.6);
@@ -79,14 +82,13 @@ function growthBoost(x, y) {
   }
   return k;
 }
-function frenzyOn() { return lv('frenzy') && T - frenzy.t < FRENZY_GAP && frenzy.n > 1; }
 
 // ---- Gull Escort -------------------------------------------------------------------
 // Gulls circle the boat at a fixed share of its length, each snatching what
 // comes within its own small reach.
 const escort = { a: 0, pts: [] }; // pts: this frame's gulls { x, y (over the ground), dx, dy (heading), th (angle round the boat), ph }
 function updateEscort(dt) {
-  const n = lv('escort');
+  const n = skillOn('escort') ? lv('escort') : 0;
   escort.pts.length = 0;
   if (!n) return;
   escort.a += dt * 1.9;
@@ -114,7 +116,7 @@ function updateHorn(dt) {
     ring.live = ring.age < 1 + dt / HORN_DUR || (landLeft && ring.age < 3);
     if (ring.age > 1.5 && !ring.live) horn.ring = null;
   }
-  if (!L) return;
+  if (!L || !skillOn('foghorn')) return;
   horn.t -= dt;
   if (horn.t <= 0) {
     horn.t = hornPeriod(L);
@@ -127,7 +129,7 @@ function updateHorn(dt) {
 
 function hornMouth() {
   const ring = horn.ring;
-  if (!ring || !ring.live) return null;
+  if (!ring || !ring.live || !skillOn('foghorn')) return null;
   const budget = Math.min(HORN_LAND_FRAME, HORN_LAND - ring.cells);
   const slack = CITY.SX * 2 + Math.hypot(boat.vx, boat.vy) / 30; // the boat moves under the ring
   return {

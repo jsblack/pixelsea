@@ -2,15 +2,22 @@
 // ---------------------------------------------------------------------------
 // Dev overlay. Always available for now (single player); gate it again by
 // making DEV.enabled depend on something like ?dev before a public release.
-//   Shift+D  toggles dev mode: the stats panel (stage, progress to the next
-//            evolution, run time, fps, nearest coast) and the keys below.
+//   Shift+D  toggles dev mode: the stats panel (the build, stage, progress
+//            to the next evolution, run time, fps, nearest coast) and the
+//            keys below.
 //            The keys below do nothing while dev mode is off.
 //   H        hitboxes: hull, eat reach, obstacles, piers, and everything that
 //            can (cyan) or can't (red) be eaten right now
 //   Shift+C  jump to the nearest port city on a continent
-//   ] / [    up / down the evolution ladder (each form at its starting size;
-//            ] on the last form grows it to full size)
-//   L        level up now (opens the skill picker)
+//   T        title card: show the next title layout (js/title.js)
+//   J        a jackpot, now (js/jackpot.js)
+//   L        level up now (opens the skill picker; js/levelup.js)
+//   ]        step up, for testing evolutions and set pieces: in the first
+//            half of a form it grows it to 99% (eat a little to evolve, or
+//            watch its set piece start); in the second half it evolves into
+//            the next form at its starting size (0%). So presses alternate
+//            99%, next form, 99%, ... On the last form, full size
+//   [        down the ladder, to the previous form at its starting size
 // (Plain D steers, hence Shift+D.)
 // ---------------------------------------------------------------------------
 
@@ -35,11 +42,21 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyH' && !e.shiftKey) {
     DEV.hit = !DEV.hit;
     devPanel();
+  } else if (e.code === 'KeyT' && !e.shiftKey) {
+    cycleTitle();
+  } else if (e.code === 'KeyJ' && !e.shiftKey) {
+    JACK.it = null; const k = jackKind(); if (k) jackSpawn(k); // a jackpot, now
+    devPanel();
   } else if (e.code === 'KeyC' && e.shiftKey) {
     devJumpToCity();
     DEV.coastT = -9;
-  } else if (e.code === 'BracketRight' || e.code === 'BracketLeft') {
-    devShiftStage(e.code === 'BracketRight' ? 1 : -1);
+  } else if (e.code === 'BracketRight') {
+    if (boat.cls.space === 'web') WEB.t = WEB.t < WEB_T - 9 ? WEB_T - 8 : WEB_T; // the end runs on its own clock: to just before the crescendo, then the ending
+    else if (growthProgress() < 0.5) devGrowTo(0.99); // early in a form (it may already be eating) → 99% of it
+    else devShiftStage(1);                       // late in it → the next form at 0%
+    devPanel();
+  } else if (e.code === 'BracketLeft') {
+    devShiftStage(-1);
     devPanel();
   } else if (e.code === 'KeyL' && !e.shiftKey) {
     LV.queue++;
@@ -66,16 +83,47 @@ function devPanel() {
   if (!DEV.panel) return;
   const S = STAGES[boat.stage], next = STAGES[boat.stage + 1];
   const pct = Math.floor(growthProgress() * 100);
-  DEV.el.textContent = [
-    `stage    ${boat.stage + 1}/${STAGES.length} ${S.def}   len ${boat.len.toFixed(1)}  zoom ${ZOOM.toFixed(2)}`,
+  const lines = [
+    `build    ${BUILD.n} (${BUILD.date}): ${BUILD.label}`,
+    `stage    ${boat.stage + 1}/${STAGES.length} ${S.def}   len ${boat.len.toFixed(1)}  zoom ${ZOOM < 0.1 ? ZOOM.toPrecision(2) : ZOOM.toFixed(2)}`,
     next ? `evolve   ${pct}% → ${next.def}` : `evolve   ${pct}% → max size (next form not built)`,
     `time     ${fmtTime(T)}   this stage ${fmtTime(T - DEV.stageT0)}`,
     `fps      ${Math.round(DEV.fps)}   worst frame ${Math.round(DEV.worst)} ms`,
-    `level    ${LV.level}   level-ups this form ${LV.passed}/${LEVEL_AT.length}   [L: level up now]`,
-    `skills   ${skillOrder.length ? skillOrder.map(id => id + ' ' + lv(id)).join(', ') : 'none'}`,
-    `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]     evolve [ ] down / up`,
+    `level    ${LV.level}   level-ups this form ${LV.passed}/${LEVEL_AT.length}${LV.queue ? '   ' + LV.queue + ' waiting' : ''}   [L: level up now]`,
+    `skills   ${skillOrder.length ? skillOrder.map(id => id + ' ' + lv(id) + (skillOn(id) ? '' : ' (off here)')).join(', ') : 'none'}`,
+    `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]     step ] 99% / next form   [ back`,
     `coast    ${DEV.coast ? (DEV.coast.r / 1000 * 1.4).toFixed(1) + ' km ' + compass(DEV.coast.a) : 'none within 170 km'}   [Shift+C: jump to a port city]`,
-  ].join('\n');
+  ];
+  lines.splice(5, 0, `combo    x${COMBO.mult.toFixed(1)} (${COMBO.n} in a row, best x${COMBO.best.toFixed(1)})   jackpot ${JACK.it ? JACK.it.kind + ' out there, ' + Math.max(0, JACK_LIFE - JACK.it.t).toFixed(0) + ' s left' : jackKind() ? 'in ' + Math.max(0, JACK.next).toFixed(0) + ' s' : 'none here'} (${JACK.caught} caught)   [J: one now]`);
+  if (boat.cls.space === 'system') { // the star system: what is left of it
+    lines.pop();
+    const left = k => SYS.bodies.filter(b => b.kind === k && !b.eaten).length;
+    lines.push(`system   ${left('rock')} rocky planets, ${left('moon')} moons, ${left('giant')} giants, ${SYS.belt.n - SYS.belt.gone.reduce((a, g) => a + g, 0)} belt rocks, ${SYS.comets.filter(c => !c.gone).length} comets left   sun ${['blazing', 'going', 'eaten'][SYS.sun.state]}`);
+    lines.push(`         swallows the Sun at ${SUN_PULL} km`);
+  }
+  if (boat.cls.space === 'orbit') { // in orbit: what is left of the planet
+    lines.pop();
+    const labs = GLOBE.labels.slice(1).filter(L => L.km2 > 400), left = k => labs.filter(L => L.kind === k && !L.eaten).length; // (not counting islets)
+    const feats = k => SURF.feats.filter(f => f.kind === k && !featGone(f)).length;
+    lines.push(`planet   ${left(G_LAND)} of ${labs.filter(L => L.kind === G_LAND).length} continents, ${left(G_ICE)} pieces of ice, ${feats('city')} cities, ${feats('volcano')} volcanoes, ${feats('storm')} hurricanes, ${SURF.sats.filter(s => !s.eaten).length} satellites left`);
+    lines.push(`         moon ${['in orbit', 'falling', 'down'][SPACE.moon.state]} (pulled down at ${MOON_AT * 100}% grown, or when the planet is bare)   planet ${['whole', 'breaking up', 'gone'][SPACE.planet.state]} (from the moon's impact)`);
+  }
+  if (boat.cls.def === 'redgiant') { // swelling, then the collapse
+    const n = SYS.rg && SYS.rg.nova;
+    lines.push(`         ${n ? 'collapsing: ' + n.t.toFixed(1) + ' s (the supernova at ' + NOVA.still + ' s)' : 'swelling to ' + (STAGES[boat.stage].maxLen / 1000) + ',000 km over ' + RG_SWELL + ' s, then the collapse'}`);
+  }
+  if (boat.cls.space === 'galaxy') { // the black holes
+    lines.pop();
+    const lc = GAL.view ? GAL.view.local : [], c = k => lc.filter(o => o.kind === k).length;
+    lines.push(`galaxy   ${(Math.hypot(boat.x, boat.y) / 1000).toFixed(1)}k ly from the core   in view: ${c('star')} stars, ${c('nebula')} nebulae, ${c('cluster')} clusters, ${c('pulsar')} pulsars, ${c('blackhole')} black holes`);
+    lines.push(`         ${GAL.dance ? 'caught by a bigger black hole (push away to break free)' : GAL.merge ? 'merging with a black hole' : GAL.core ? 'taking the core: ' + GAL.core.t.toFixed(1) + ' s' : boat.cls.def === 'quasar' ? 'the core gives at ' + Math.round(CORE_FIT / fitSlack()) + ' ly' : 'evolves at ' + STAGES[boat.stage].evolveAt + ' ly'}   swept ${(GAL.swept / (GMASK * GMASK * 0.62) * 100).toFixed(1)}% of the galaxy`);
+  }
+  if (boat.cls.space === 'web') { lines.pop(); lines.push(`the end  ${WEB.t.toFixed(0)} of ${WEB_T} s to the crescendo${WEB.end ? ', ending: ' + WEB.end.t.toFixed(1) + ' s' : ''}`); }
+  if (boat.cls.def === 'isle') { // where the floating island's growth comes from (mass eaten)
+    const k = v => (v / 1e6).toFixed(1) + 'M', E = ISLE_STATS;
+    lines.push(`eaten    trench ${k(E.trench)}  cities ${k(E.city)}  massifs ${k(E.mtn)}  storms ${k(E.storm)}   (${ISLE_FED.towns} towns, ${ISLE_FED.metros} metros, ${ISLE_FED.peaks} massifs)`);
+  }
+  DEV.el.textContent = lines.join('\n');
 }
 
 function compass(a) {
@@ -106,6 +154,8 @@ function devShiftStage(dir) {
     boat.len = boat.lenTarget = S.maxLen;
     boat.cls = makeClass();
     syncLevelUps();
+  } else if (dir > 0 && !S.finale) {
+    evolve(); // the real thing (the sky ship tears its hillside out, and so on)
   } else {
     setStage(Math.max(0, i));
   }
@@ -115,6 +165,18 @@ function devShiftStage(dir) {
   zoomTo(zoomFor(boat.len), true);
   const L = boat.cls.len;
   sparkle(boat.x, boat.y, 24, L * 0.9, L * 1.6);
+  boat.flash = 0.4;
+}
+
+// Grow the current form to a fraction of the way to its evolution (or full size).
+function devGrowTo(f) {
+  const S = STAGES[boat.stage], top = isFinite(S.evolveAt) ? S.evolveAt : S.maxLen;
+  if (!top) return;
+  boat.len = boat.lenTarget = S.len0 + (top - S.len0) * f;
+  boat.cls = makeClass();
+  syncLevelUps(); // (a dev jump hands out no level-ups: L does)
+  if (!boat.cls.space && hullHits(boat.x, boat.y, boat.a)) [boat.x, boat.y] = findWater(boat.x, boat.y, -0.05);
+  zoomTo(zoomFor(boat.len), true);
   boat.flash = 0.4;
 }
 
@@ -137,10 +199,12 @@ function devJumpToCity() {
       }
     }
     if (!best) continue;
-    const ha = best.a + Math.PI / 2;
-    for (let r = best.r; r < best.r + 1200; r += 4) {
+    const ha = best.a + Math.PI / 2, fly = boat.cls.fly, step = Math.max(4, boat.cls.len * 0.05);
+    for (let r = best.r; r < best.r + Math.max(1200, boat.cls.len * 3); r += step) {
       const x = m.x + Math.cos(best.a) * r, y = m.y + Math.sin(best.a) * r;
-      if (fieldPoint(x, y) < 0 && F_cd < -boat.cls.len * 2 && !hullHits(x, y, ha)) {
+      // boats need open water; flyers just need to be clear of walls, a little way off the coast
+      const wet = fieldPoint(x, y) < 0, clear = fly ? contDist(x, y) < -boat.cls.len * 0.6 : F_cd < -boat.cls.len * 2;
+      if (wet && clear && !hullHits(x, y, ha)) {
         CONT_FINEST = keep;
         boat.x = x; boat.y = y; boat.a = ha; boat.vx = boat.vy = 0;
         cam.x = x; cam.y = y;
@@ -161,10 +225,16 @@ function devTick(now) {
   if (DEV.acc >= 500) {
     DEV.fps = (DEV.frames * 1000) / DEV.acc; DEV.worst = DEV.worstWin;
     DEV.frames = 0; DEV.acc = 0; DEV.worstWin = 0;
-    if (DEV.panel && T - DEV.coastT > 2) { DEV.coast = nearestCoast(boat.x, boat.y); DEV.coastT = T; }
+    if (DEV.panel && T - DEV.coastT > 2 && !boat.cls.space) { DEV.coast = nearestCoast(boat.x, boat.y); DEV.coastT = T; }
     if (DEV.panel) devPanel();
   }
-  if (DEV.hit && !zoomTr && lastView) drawHitboxes();
+  if (DEV.hit && !zoomTr && lastView) {
+    // (while the planet curves, the frame was drawn bigger than the screen and warped: line up the middle)
+    ctx.save();
+    ctx.translate(-Math.round((lastView.w - VW) / 2), -Math.round((lastView.h - VH) / 2));
+    drawHitboxes();
+    ctx.restore();
+  }
 }
 
 // ---- hitboxes (1px art-pixel outlines on the main canvas) ------------------------------
@@ -218,11 +288,11 @@ function hbCapsule(ax, ay, bx, by, r, col) {
 
 function drawHitboxes() {
   const { ox, oy, R } = lastView;
-  const x0 = ox / R, y0 = oy / R, x1 = (ox + VW) / R, y1 = (oy + VH) / R;
+  const x0 = ox / R, y0 = oy / R, x1 = (ox + lastView.w) / R, y1 = (oy + lastView.h) / R;
   const col = ok => ok ? HB.eat : HB.block;
   // islands the carrier could swallow
   if (boat.stage >= EAT_STAGE.island) {
-    for (const I of visIslands) hbWorldCircle(I.cx, I.cy, I.Rmax, col(canEat('island', 2 * I.Rmax * 0.85)));
+    for (const I of visIslands) if (smallFade(2 * I.Rmax * 0.85) > 0) for (const lb of I.lobes) hbWorldCircle(I.cx + lb.x, I.cy + lb.y, I.r * I.sx * lb.s, col(canEat('island', 2 * I.Rmax * 0.85)));
   }
   // piers / docks (solid unless edible)
   for (const C of visContents) {
@@ -246,12 +316,14 @@ function drawHitboxes() {
     }
   }
   // drifting parts and fish
-  for (const p of partsInRect(x0, y0, x1, y1)) if (smallFade(p.fit) > 0) hbWorldCircle(p.x, p.y, p.fit * 0.45, col(canEat('part', p.fit)));
+  if (smallFade(1.7) > 0) for (const p of partsInRect(x0, y0, x1, y1)) if (smallFade(p.fit) > 0) hbWorldCircle(p.x, p.y, p.fit * 0.45, col(canEat('part', p.fit)));
   for (const s of schools) for (const m of s.members) { const [x, y] = memberPos(s, m); hbWorldCircle(x, y, 0.2, col(canEat('fish', 0.5))); }
   for (const f of bigFish) {
     const ca = Math.cos(f.a), sa = Math.sin(f.a), hl = Math.max(0, f.len / 2 - f.wid / 2);
     hbCapsule(f.x - ca * hl, f.y - sa * hl, f.x + ca * hl, f.y + sa * hl, f.wid * 0.45, col(canEat(f.kind, f.len)));
   }
+  // whole cities and massifs the floating island could swallow
+  drawIsleHitboxes(x0, y0, x1, y1);
   // NPC craft and birds
   for (const n of npcs) { const [a, b, c, d] = npcSegment(n); hbCapsule(a, b, c, d, n.beam * 0.48, col(canEat(n.kind, n.len))); }
   if (boat.stage >= EAT_STAGE.bird) for (const g of gulls) hbWorldCircle(g.x, g.y, 1, HB.eat);
