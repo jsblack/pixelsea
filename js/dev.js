@@ -11,7 +11,9 @@
 //   Shift+C  jump to the nearest port city on a continent
 //   T        title card: show the next title layout (js/title.js)
 //   J        a jackpot, now (js/jackpot.js)
-//   L        level up now (opens the skill picker; js/levelup.js)
+//   L        level up now (opens the skill picker; js/levelup.js), switching
+//            powerups on if they were off
+//   K        powerups (level-ups and skills) on/off; off by default (js/skills.js)
 //   ]        step up, for testing evolutions and set pieces: in the first
 //            half of a form it grows it to 99% (eat a little to evolve, or
 //            watch its set piece start); in the second half it evolves into
@@ -59,7 +61,11 @@ addEventListener('keydown', e => {
     devShiftStage(-1);
     devPanel();
   } else if (e.code === 'KeyL' && !e.shiftKey) {
+    setPowerups(true);
     LV.queue++;
+  } else if (e.code === 'KeyK' && !e.shiftKey) {
+    setPowerups(!POWERUPS.on);
+    devPanel();
   }
 }, true);
 
@@ -89,18 +95,13 @@ function devPanel() {
     next ? `evolve   ${pct}% → ${next.def}` : `evolve   ${pct}% → max size (next form not built)`,
     `time     ${fmtTime(T)}   this stage ${fmtTime(T - DEV.stageT0)}`,
     `fps      ${Math.round(DEV.fps)}   worst frame ${Math.round(DEV.worst)} ms`,
-    `level    ${LV.level}   level-ups this form ${LV.passed}/${LEVEL_AT.length}${LV.queue ? '   ' + LV.queue + ' waiting' : ''}   [L: level up now]`,
-    `skills   ${skillOrder.length ? skillOrder.map(id => id + ' ' + lv(id) + (skillOn(id) ? '' : ' (off here)')).join(', ') : 'none'}`,
+    POWERUPS.on ? `level    ${LV.level}   level-ups this form ${LV.passed}/${LEVEL_AT.length}${LV.queue ? '   ' + LV.queue + ' waiting' : ''}   [L: level up now]   [K: powerups off]`
+      : `level    powerups off (level-ups and skills)   [K: on]   [L: on, and level up now]`,
+    `skills   ${skillOrder.length ? skillOrder.map(id => id + ' ' + (skillLv[id] || 0) + (!POWERUPS.on ? ' (powerups off)' : skillOn(id) ? '' : ' (off here)')).join(', ') : 'none'}`,
     `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]     step ] 99% / next form   [ back`,
     `coast    ${DEV.coast ? (DEV.coast.r / 1000 * 1.4).toFixed(1) + ' km ' + compass(DEV.coast.a) : 'none within 170 km'}   [Shift+C: jump to a port city]`,
   ];
   lines.splice(5, 0, `combo    x${COMBO.mult.toFixed(1)} (${COMBO.n} in a row, best x${COMBO.best.toFixed(1)})   jackpot ${JACK.it ? JACK.it.kind + ' out there, ' + Math.max(0, JACK_LIFE - JACK.it.t).toFixed(0) + ' s left' : jackKind() ? 'in ' + Math.max(0, JACK.next).toFixed(0) + ' s' : 'none here'} (${JACK.caught} caught)   [J: one now]`);
-  if (boat.cls.space === 'system') { // the star system: what is left of it
-    lines.pop();
-    const left = k => SYS.bodies.filter(b => b.kind === k && !b.eaten).length;
-    lines.push(`system   ${left('rock')} rocky planets, ${left('moon')} moons, ${left('giant')} giants, ${SYS.belt.n - SYS.belt.gone.reduce((a, g) => a + g, 0)} belt rocks, ${SYS.comets.filter(c => !c.gone).length} comets left   sun ${['blazing', 'going', 'eaten'][SYS.sun.state]}`);
-    lines.push(`         swallows the Sun at ${SUN_PULL} km`);
-  }
   if (boat.cls.space === 'orbit') { // in orbit: what is left of the planet
     lines.pop();
     const labs = GLOBE.labels.slice(1).filter(L => L.km2 > 400), left = k => labs.filter(L => L.kind === k && !L.eaten).length; // (not counting islets)
@@ -108,15 +109,13 @@ function devPanel() {
     lines.push(`planet   ${left(G_LAND)} of ${labs.filter(L => L.kind === G_LAND).length} continents, ${left(G_ICE)} pieces of ice, ${feats('city')} cities, ${feats('volcano')} volcanoes, ${feats('storm')} hurricanes, ${SURF.sats.filter(s => !s.eaten).length} satellites left`);
     lines.push(`         moon ${['in orbit', 'falling', 'down'][SPACE.moon.state]} (pulled down at ${MOON_AT * 100}% grown, or when the planet is bare)   planet ${['whole', 'breaking up', 'gone'][SPACE.planet.state]} (from the moon's impact)`);
   }
-  if (boat.cls.def === 'redgiant') { // swelling, then the collapse
-    const n = SYS.rg && SYS.rg.nova;
-    lines.push(`         ${n ? 'collapsing: ' + n.t.toFixed(1) + ' s (the supernova at ' + NOVA.still + ' s)' : 'swelling to ' + (STAGES[boat.stage].maxLen / 1000) + ',000 km over ' + RG_SWELL + ' s, then the collapse'}`);
-  }
-  if (boat.cls.space === 'galaxy') { // the black holes
+  if (boat.cls.space === 'core' || boat.cls.space === 'sol' || boat.cls.space === 'galaxy') { // the 3D forms (ball.js)
     lines.pop();
-    const lc = GAL.view ? GAL.view.local : [], c = k => lc.filter(o => o.kind === k).length;
-    lines.push(`galaxy   ${(Math.hypot(boat.x, boat.y) / 1000).toFixed(1)}k ly from the core   in view: ${c('star')} stars, ${c('nebula')} nebulae, ${c('cluster')} clusters, ${c('pulsar')} pulsars, ${c('blackhole')} black holes`);
-    lines.push(`         ${GAL.dance ? 'caught by a bigger black hole (push away to break free)' : GAL.merge ? 'merging with a black hole' : GAL.core ? 'taking the core: ' + GAL.core.t.toFixed(1) + ' s' : boat.cls.def === 'quasar' ? 'the core gives at ' + Math.round(CORE_FIT / fitSlack()) + ' ly' : 'evolves at ' + STAGES[boat.stage].evolveAt + ' ly'}   swept ${(GAL.swept / (GMASK * GMASK * 0.62) * 100).toFixed(1)}% of the galaxy`);
+    const B = BALL, sp = vlen(B.v) / boat.cls.maxSpd, u = boat.cls.space === 'galaxy' ? 'ly' : 'km';
+    lines.push(`flight   ${sp.toFixed(1)}x cruise (${Math.round(vlen(B.v))} ${u}/s)   heat ${B.heat.toFixed(2)}${B.intro ? '   intro ' + B.intro.t.toFixed(1) + ' s' : ''}${B.fin ? '   finale' : ''}`);
+    if (boat.cls.space === 'core') lines.push(`planet   ${(WRECK.planet.vol / WRECK.planet.vol0 * 100).toFixed(0)}% left   moon ${WRECK.moon.gone ? 'eaten' : (WRECK.moon.vol / WRECK.moon.vol0 * 100).toFixed(0) + '% left'}   the core gives at ${WK_HARD_UNTIL * 100}% grown`);
+    if (boat.cls.space === 'sol') lines.push(`system   ${SOL.bodies.filter(b => !b.gone).length} worlds left, ${SOL.rocks.length} rocks near   the Sun ${SOL.open ? 'open' : 'gives at ' + SUN_OPEN * 100 + '% grown'}   ${(vlen(BALL.p) / SUN_R).toFixed(1)} Sun radii out${SOL.col ? '   collapsing ' + SOL.col.t.toFixed(1) + ' s' : ''}`);
+    if (boat.cls.space === 'galaxy') lines.push(`galaxy   ${(vlen(BALL.p) / 1000).toFixed(1)}k ly from the core   eaten ${GAL3.eaten} of ${GAL3.n} clouds   disk ${(GAL3.disk / boat.lenTarget ** 2).toFixed(2)} of you   the core ${GAL3.merge ? 'merging ' + GAL3.merge.t.toFixed(1) + ' s' : GAL3.open ? 'open' : 'gives at ' + CORE_OPEN * 100 + '% grown'}`);
   }
   if (boat.cls.space === 'web') { lines.pop(); lines.push(`the end  ${WEB.t.toFixed(0)} of ${WEB_T} s to the crescendo${WEB.end ? ', ending: ' + WEB.end.t.toFixed(1) + ' s' : ''}`); }
   if (boat.cls.def === 'isle') { // where the floating island's growth comes from (mass eaten)
@@ -172,7 +171,7 @@ function devShiftStage(dir) {
 function devGrowTo(f) {
   const S = STAGES[boat.stage], top = isFinite(S.evolveAt) ? S.evolveAt : S.maxLen;
   if (!top) return;
-  boat.len = boat.lenTarget = S.len0 + (top - S.len0) * f;
+  boat.len = boat.lenTarget = lenAtProgress(f, S);
   boat.cls = makeClass();
   syncLevelUps(); // (a dev jump hands out no level-ups: L does)
   if (!boat.cls.space && hullHits(boat.x, boat.y, boat.a)) [boat.x, boat.y] = findWater(boat.x, boat.y, -0.05);

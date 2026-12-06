@@ -8,7 +8,8 @@
 //   carrier   its deck fills with parked jets
 //   sky ship  what it hoovers up piles on its deck, and it flies higher
 // (the floating island rebuilds what it eats on its top: isle.js; the planetoid
-// and gas giant grow their rings; the black holes their disks)
+// grows its ring; the wrecking ball glows hotter as it ploughs through rock; the
+// black hole's disk burns brighter the fuller it is)
 //
 // Also here: kayak flotillas, food for the tug. A loose pack of a few to a
 // dozen kayaks paddles about together; close in and they scatter.

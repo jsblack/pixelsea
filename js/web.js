@@ -218,3 +218,125 @@ function renderWeb() {
   if (fl > 0) { ctx.fillStyle = `rgba(255,250,240,${Math.min(1, fl).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
 }
 const WEB_JET = ['#ffffff', '#e0b0ff', '#b070f0'];
+
+// ---- black holes and galaxies, drawn flat ------------------------------------------------------
+const DISK_PALS = [ // the accretion disk, inner to outer, as it heats up (and, at the very end, violet)
+  ['#fff0c0', '#ffc060', '#f08030', '#c04018', '#7a1a0a', '#3a0a06'],
+  ['#fff8e0', '#ffd890', '#ffa040', '#e86020', '#a02810', '#4a0e08'],
+  ['#ffffff', '#fff0c0', '#ffc870', '#ff8a3a', '#d04a1a', '#6a1a0a'],
+  ['#ffffff', '#e8f4ff', '#fff0c0', '#ffc060', '#ff7a30', '#a02810'],
+  ['#ffffff', '#f4e4ff', '#e0b0ff', '#b070f0', '#7a38d0', '#3a1478'],
+].map(p => p.map(h => pk(h)));
+const DISK_VIOLET = 4;
+const BH_BLACK = pk('#000000'), BH_RING = pk('#fff4dc'), BH_RING_V = pk('#f4e4ff');
+
+// A black hole, R px to its disk's rim, the way Interstellar drew one: the shadow, ringed by
+// a thin bright photon ring, and the accretion disk seen almost edge-on: its near side a thin
+// band across the shadow, its far side bent by the hole up over the top in a thick arc (and
+// under the bottom in a thin one). The side turning toward us is brighter; streaks in the
+// gas wind round (frame f of 8, the inner gas faster). disk 0..1 grows it in: at 0 there's
+// no disk at all, only the shadow and the bent light (the stellar black hole starts so).
+function bhSprite(R, f, heat, disk = 1) {
+  const dq = Math.round(clamp(disk, 0, 1) * 8);
+  return spaceSprite('bh' + R + ':' + f + ':' + heat + ':' + dq, () => {
+    const D = dq / 8, W = 2 * R + 3, c = new Uint32Array(W * W), C = W / 2;
+    const rh = Math.max(1.5, R * 0.3), ring = rh * 1.08 + 0.6, t = 0.12, ph = f / 8 * Math.PI * 2;
+    const rin = rh * 1.5, rout = rin + (R - rin) * (0.25 + 0.75 * D), arcA = (rout - rin) * 0.55;
+    const pal = DISK_PALS[heat], N = pal.length, ringC = heat === DISK_VIOLET ? BH_RING_V : BH_RING;
+    const gas = (x, q, a, dim) => {
+      const streak = vnoise(a * 4 + ph * (2.2 - q * 1.4), q * 16, 9600) - 0.5;
+      const b = (Math.pow(1 - q, 0.7) * 0.95 * (1 + 0.55 * (-x / R)) + streak * 0.45) * (0.45 + 0.55 * D) * dim + (bayer(Math.round(x + 64), Math.round(a * 40)) - 0.5) * 0.2;
+      return pal[clamp(N - 1 - Math.floor(b * N), 0, N - 1)];
+    };
+    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+      const x = i + 0.5 - C, y = j + 0.5 - C, r = Math.hypot(x, y), ud = Math.hypot(x, y / t), a = Math.atan2(y / t, x);
+      const inDisk = D > 0 && ud >= rin && ud <= rout, q = (ud - rin) / (rout - rin);
+      let col = 0;
+      if (inDisk && y >= 0) col = gas(x, q, a, 1);                       // the near side, across the shadow
+      else if (r < rh) col = BH_BLACK;                                   // the shadow
+      else if (r < ring) col = ringC;                                    // the photon ring
+      else if (D > 0) {
+        const rr = r - ring, up = -y / r, thick = up > 0 ? arcA * (0.25 + 0.75 * up) : arcA * 0.3 * -up;
+        if (rr < thick) col = gas(x, rr / Math.max(1, thick) * 0.9, Math.atan2(y, x) * 2, 0.9); // the far side, bent over the top (and under)
+        else if (inDisk) col = gas(x, q, a, 0.8);                        // the far side, beside the shadow
+      }
+      if (col) c[j * W + i] = col;
+    }
+    return { cv: bufToCanvas(c, W, W), R: W / 2 };
+  });
+}
+
+// Sprites are made at a ladder of sizes and drawn scaled to the size wanted, so one growing
+// (or a camera zooming) doesn't make new ones every frame.
+const SIZE_STEPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 17, 20, 24, 28, 33, 40, 48, 56, 66, 80, 96, 110];
+function sizeStep(R, cap) { R = Math.min(R, cap); for (const s of SIZE_STEPS) if (s >= R * 0.92) return s; return cap; }
+// (Each dwarf galaxy comes in one of a dozen-odd looks, so many in view don't overrun the
+// sprite cache.)
+const LOOKS_N = 13;
+
+// A dwarf galaxy, R px: a small, ragged swirl of stars round a bright middle.
+function dwarfSprite(R, seed) {
+  const Rg = sizeStep(R, 80);
+  seed = (seed % LOOKS_N) * 7919 + 17;
+  const s = spaceSprite('dw' + Rg + ':' + seed, () => {
+    const W = 2 * Rg + 1, c = new Uint32Array(W * W), P = ['#5a6aa8', '#a8b8e8', '#e8eeff', '#fff4dc'].map(h => pk(h)), rot = (seed % 628) / 100;
+    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+      const x = (i + 0.5 - W / 2) / Rg, y = (j + 0.5 - W / 2) / Rg, r = Math.hypot(x, y);
+      if (r > 1) continue;
+      const a = Math.atan2(y, x) + rot - Math.log(r + 0.1) * 2.2, arm = 0.5 + 0.5 * Math.cos(2 * a);
+      const d = (Math.exp(-r * 3) * 1.3 + arm * (1 - r) * 0.6) * (0.6 + 0.8 * vnoise(x * 4 + seed % 50, y * 4, 9620)) + (bayer(i, j) - 0.5) * 0.15;
+      if (d > 0.95) c[j * W + i] = P[3]; else if (d > 0.6) c[j * W + i] = P[2]; else if (d > 0.38) c[j * W + i] = P[1]; else if (d > 0.26) c[j * W + i] = P[0];
+    }
+    return { cv: bufToCanvas(c, W, W), R: W / 2 };
+  });
+  return { cv: s.cv, R: s.R, k: R / Rg };
+}
+
+// A black hole of any size Rp px, from a ladder of sprite sizes, scaled (sizes that change every
+// frame, as the view scales out with your speed, would otherwise make a new sprite every frame).
+function drawBH(x, y, Rp, f, heat, disk, cap = 110) {
+  const R = sizeStep(Math.max(3, Rp), cap), sp = bhSprite(R, f, heat, disk);
+  drawScaled({ cv: sp.cv, k: Rp / R }, x, y);
+}
+
+function drawScaled(sp, x, y, a) {
+  const W2 = Math.max(1, Math.round(sp.cv.width * (sp.k || 1)));
+  if (a !== undefined) ctx.globalAlpha = a;
+  ctx.drawImage(sp.cv, Math.round(x - W2 / 2), Math.round(y - W2 / 2), W2, W2);
+  ctx.globalAlpha = 1;
+}
+
+// Moving, a black hole drives itself on its jets: two beams out along the way it's going (the
+// long one streaming out behind), in bands of rainbow light that sweep round like a
+// lighthouse's as the hole precesses. power 0..1 (how fast you're going).
+const RAINBOW = ['#ff5a5a', '#ffa040', '#ffe060', '#7cff6a', '#5ad8ff', '#7a7aff', '#d870ff'];
+function drawRainbowJets(x, y, R, a, power) {
+  for (const [s, L0] of [[-1, 4.6], [1, 1.6]]) {
+    const len = R * L0 * (0.4 + 0.6 * power), sweep = Math.sin(T * 3.1) * 0.22 * (s < 0 ? 1 : -1), ang = a + (s < 0 ? Math.PI : 0) + sweep;
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    for (let q = R * 0.35; q < len; q += 1) {
+      const f = 1 - q / len;
+      if (hash01(q | 0, (T * 30) | 0, 9670 + s) > f * 0.85 + 0.25) continue; // flickering, thinning out
+      const wid = Math.max(1, Math.round((1 - f * 0.5) * R * 0.12 * power + 1)), band = ((q * 0.18 - T * 9) % 7 + 7) % 7;
+      const px = x + ca * q - sa * Math.sin(q * 0.15 - T * 6) * (1 - f) * 2, py = y + sa * q + ca * Math.sin(q * 0.15 - T * 6) * (1 - f) * 2;
+      ctx.globalAlpha = Math.min(1, f * 1.5) * power;
+      ctx.fillStyle = f > 0.85 ? '#ffffff' : RAINBOW[band | 0];
+      ctx.fillRect(Math.round(px - wid / 2), Math.round(py - wid / 2), wid, wid);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+const JET_COLS = ['#ffffff', '#c8e4ff', '#7fb0ff'];
+// Jets: two beams straight out of the disk's poles, up and down the screen, longer the
+// harder it feeds.
+function drawJets(x, y, R, feed, big, cols = JET_COLS) {
+  const len = R * (big ? 5 : 1.2 + 2.4 * Math.min(1.5, feed)), wid = big ? Math.max(1, Math.round(R * 0.08)) : 1;
+  for (const s of [-1, 1]) for (let q = R * 0.3; q < len; q += 1) {
+    const f = 1 - q / len;
+    if (hash01(q | 0, (T * 24) | 0, 9660 + s) > f * 0.8 + 0.2) continue; // flickering, thinning out
+    ctx.globalAlpha = Math.min(1, f * 1.3); ctx.fillStyle = f > 0.55 ? cols[0] : f > 0.25 ? cols[1] : cols[2];
+    ctx.fillRect(Math.round(x - wid / 2 + Math.sin(q * 0.2 + T * 4) * 0.5 * (1 - f)), Math.round(y + s * q), wid, 1);
+  }
+  ctx.globalAlpha = 1;
+}
