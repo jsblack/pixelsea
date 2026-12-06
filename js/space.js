@@ -85,7 +85,7 @@ function spaceEnter(wx, wy) {
   S.planet = { state: 0, t: 0, x: 0, y: 0 };
   S.zoomK = 1;
   S.rocks = []; S.bits = []; S.flies = []; S.sparks = [];
-  S.impact = null; S.food0 = 0; S.bare = false; S.leftT = 0;
+  S.impact = null; S.food0 = 0; S.bare = false; S.leftT = 0; S.drop = null;
   S.on = true;
   lastView = null;
   zoomTo(zoomFor(boat.len), true);
@@ -223,7 +223,8 @@ function drawPlanetoid(cx, cy, R) {
 const DEBRIS_COLS = ['#c9a77a', '#9b938c', '#e6edf8', '#7cc15a', '#8a7f74', '#f0b043'];
 function drawRing(cx, cy, R, front) {
   const n = Math.round(14 + growthProgress() * 150), spread = 0.15 + growthProgress() * 0.5;
-  const p = SPACE.planet, fall = p && p.state === 2 ? clamp(1 - (p.after || 0) / 1.6, 0, 1) : 1; // collapsing at the end
+  const p = SPACE.planet, fall = p && p.state === 2 ? clamp(1 - (p.after || 0) / 1.6, 0, 1) : SPACE.drop ? 1 - smooth01(0, DROP_RING, SPACE.drop.t) : 1; // collapsing at the end
+  if (fall <= 0) return;
   for (let i = 0; i < n; i++) {
     const a = hash01(i, 0, 8930) * Math.PI * 2 + T * (0.4 + hash01(i, 1, 8931) * 0.3), rr = R * (1 + (0.35 + hash01(i, 2, 8932) * spread * 1.6) * fall);
     const s = Math.sin(a);
@@ -259,7 +260,7 @@ function updateSpace(dt) {
   const m = S.moon;
   if ((S.leftT = (S.leftT || 0) - dt) <= 0) { S.leftT = 2; S.bare = globeLeft(G_LAND) + globeLeft(G_ICE) < (S.food0 || (S.food0 = globeLeft(G_LAND) + globeLeft(G_ICE))) * 0.15; } // (or once most of it's gone, wherever you are)
   if (m.state === 0) {
-    if ((growthProgress() >= MOON_AT || S.bare) && !m.grab) m.grab = true;
+    if ((growthProgress() >= MOON_AT || S.bare) && !m.grab && STAGES[boat.stage].finale === 'planet') m.grab = true;
     m.w += ((m.grab ? 0.95 : MOON_W) - m.w) * (1 - Math.exp(-dt * 0.8));
     if (m.grab) m.r += (MOON_ORBIT * 0.75 - m.r) * (1 - Math.exp(-dt * 0.6));
     m.a += m.w * m.dir * dt;
@@ -275,6 +276,7 @@ function updateSpace(dt) {
     if (Math.random() < dt * 30 * e) spaceBit(m.x + (Math.random() - 0.5) * MOON_KM * m.k, m.y + (Math.random() - 0.5) * MOON_KM * m.k, rpick(['#bfc2cf', '#9a9daf', '#dfe1e9', '#73768a']));
     if (m.t >= MOON_FALL) moonImpact(m);
   }
+  if (S.drop || (STAGES[boat.stage].finale === 'drop' && (growthProgress() >= DROP_AT || S.bare))) { if (spaceDrop(dt)) return; }
   // the planet: whole, breaking up, or gone
   if (p.state === 1) planetBreaking(dt);
   // the planet gone, its debris ring collapses into the planetoid, and it flares into the next form
@@ -301,6 +303,31 @@ function spaceBit(x, y, col, big) {
 // ---- the moon comes down -------------------------------------------------------------------
 // It falls from where it is in front of the planet onto a spot on the planet's face, off to
 // its side of you, bowing out a little as it comes.
+// ---- the drop: on to the wrecking ball ---------------------------------------------------------
+// At DROP_AT grown (or once the planet is bare) the debris ring crashes in (the last of its
+// growth), then the planetoid crushes down into a dense, white-hot iron ball, a flash, and it
+// drops onto the planet: the wrecking ball (wreck.js) takes over, the camera swinging down
+// from here to behind it.
+const DROP_AT = 0.9, DROP_RING = 1.6, DROP_CRUSH = 0.9, DROP_T = 2.9;
+function spaceDrop(dt) {
+  const S = SPACE, St = STAGES[boat.stage];
+  if (!S.drop) { S.drop = { t: 0, L0: boat.lenTarget }; S.zoomK = 1; S.camX = S.camY = 0; }
+  const D = S.drop;
+  D.t += dt;
+  const e = smooth01(0, DROP_RING, D.t);
+  boat.lenTarget = Math.max(boat.lenTarget, Math.sqrt(D.L0 * D.L0 + (St.maxLen * St.maxLen - D.L0 * D.L0) * e)); // (the ring, eaten)
+  if (D.t < DROP_RING && Math.random() < dt * 40) {
+    const a = Math.random() * Math.PI * 2, r = boat.len * (0.8 + Math.random() * 0.6);
+    spaceBit(boat.x + Math.cos(a) * r, boat.y + Math.sin(a) * r * 0.4, rpick(DEBRIS_COLS), Math.random() < 0.3);
+  }
+  if (!D.flashed && D.t > DROP_RING + DROP_CRUSH) { D.flashed = true; S.flash = 0.9; }
+  if (D.t >= DROP_T && boat.stage < STAGES.length - 1) { evolve(); return true; }
+  return false;
+}
+// How far the planetoid has crushed down (0..1), and the size it crushes to (of its own).
+function dropCrush() { return SPACE.drop ? smooth01(DROP_RING, DROP_RING + DROP_CRUSH, SPACE.drop.t) : 0; }
+const DROP_TO = 0.3;
+
 const MOON_FALL = 4.2;
 function moonFall(m) {
   const a = Math.atan2(m.y, m.x), d = PLANET_KM * 0.62;
@@ -601,9 +628,10 @@ function renderSpace() {
     ctx.restore();
   }
   // the planetoid, inside its ring
-  const R = Math.max(2, Math.round(boat.len * Z / 2)), cx = Math.round(boat.x * Z - ox), cy = Math.round(boat.y * Z - oy) + (boat.bump > 0 ? 1 : 0);
+  const crush = dropCrush(), R = Math.max(2, Math.round(boat.len * Z / 2 * (1 - crush * (1 - DROP_TO)))), cx = Math.round(boat.x * Z - ox), cy = Math.round(boat.y * Z - oy) + (boat.bump > 0 ? 1 : 0);
   drawRing(cx, cy, R, false);
-  drawPlanetoid(cx, cy, R);
+  if (crush < 1) drawPlanetoid(cx, cy, R);
+  if (S.drop) drawCrushBall(cx, cy, R, S.sun, smooth01(0, DROP_RING + DROP_CRUSH * 0.4, S.drop.t));
   drawRing(cx, cy, R, true);
   // debris spiralling in (dust puffs drift out behind instead), and sparks flying out
   for (const b of S.bits) {

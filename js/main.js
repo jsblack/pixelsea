@@ -473,7 +473,7 @@ function frame(now) {
   updateCombo(dt);
   if (!boat.cls.space || boat.cls.space === 'orbit') setPlayerScreen(VW / 2 + (boat.x - cam.x) * ZOOM, VH / 2 + (boat.y - boat.alt - cam.y) * ZOOM); // (the other realms set it as they draw you)
   if (boat.cls.space) { // in space: its own update and drawing (orbit: space.js, the star system: system.js, the galaxy: galaxy.js, the end: web.js)
-    ({ orbit: spaceFrame, system: systemFrame, galaxy: galaxyFrame, web: webFrame })[boat.cls.space](dt);
+    ({ orbit: spaceFrame, core: wreckFrame, system: systemFrame, galaxy: galaxyFrame, web: webFrame })[boat.cls.space](dt);
     jackUpdate(dt);
     drawJackEdge();
     drawOverlay(now);

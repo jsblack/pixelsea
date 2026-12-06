@@ -51,6 +51,13 @@ const HULLS = {
     sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'orbit', alt: 0, deck: 0, push: 2.4, drag: 0.6,
     probes: [],
   },
+  // the wrecking ball, in and round the planet (km, wreck.js): `speed` is its cruising speed (gravity
+  // and boosting take it well past that)
+  wreck: {
+    baseLen: 60, beam: 60, speed: 2.0, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
+    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'core', alt: 0, deck: 0, push: 1, drag: 1,
+    probes: [],
+  },
   // the gas giant, in the star system (km): heavier, a little slower to answer
   giant: { // (quicker since playtesting: the system's big, and seen in 3D it should rush past)
     baseLen: 60, beam: 60, speed: 2.1, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
@@ -301,7 +308,7 @@ function spaceControls() {
 function spaceMove(dt) {
   if (boat.cls.space === 'orbit') { spaceRoll(dt); return; } // the planetoid rolls the planet instead (space.js)
   if (boat.cls.space === 'system') { systemSteer(dt); return; } // the star system is seen in 3D, from behind you: steer like a ship (system3d.js)
-  if (boat.cls.space === 'web') return; // the end: it drifts about the screen (web.js)
+  if (boat.cls.space === 'web' || boat.cls.space === 'core') return; // the end drifts about the screen (web.js); the wrecking ball flies itself (wreck.js)
   const C = boat.cls, [px, py] = spaceControls();
   boat.thrust = px || py ? 1 : 0;
   const k = 1 - Math.exp(-dt * (boat.thrust ? C.push : C.drag));
