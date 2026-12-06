@@ -39,7 +39,8 @@ Every page load rolls a new world. Add `?seed=1234` to the URL to revisit a spec
 | `Shift`+`C` | Jump to the water off the nearest port city on a continent |
 | `T` | Title card: show the next title layout and bring the card back |
 | `J` | A jackpot, now |
-| `L` | Level up now (opens the skill picker) |
+| `K` | Powerups (level-ups and skills) on or off. They're off by default |
+| `L` | Level up now (opens the skill picker, switching powerups on if they were off) |
 | `]` | Step up, for testing evolutions and set pieces. Presses alternate: in the first half of a form, grow it to 99% (eat a little to evolve, or watch its set piece begin: the moon at the floating island's full size, the moon and planet for the planetoid, the Sun for the gas giant); in the second half, evolve into the next form at 0%. On the last form, the second press grows it to full size |
 | `[` | Back down to the previous form at its starting size |
 
@@ -73,6 +74,8 @@ For scale, a house is about 7 units wide (a unit is about 1.4 m), so the floatin
 The roadmap, from the raft to hoovering up galaxies, is in [`docs/GAMEPLAN.md`](docs/GAMEPLAN.md).
 
 ## Level up
+
+**Off by default** (2026-12-06: powerups came too early, before the core of the game is done). Add `?powerups=1` to the URL to play with them (`?skills=...` turns them on too), or press `K` in dev mode to switch them on or off mid-run. With them off there are no level-ups, no picker, no ticks on the progress line and no skill icons, and skills already taken stop working until they're switched back on.
 
 Growth is XP. Each form has three level-ups along the way to its next evolution (or to its full size), at 25%, 50% and 75% of its growth: the ticks on the gold line. Evolving is still its own moment at 100%. When you reach one, time slows to a stop and three skills are offered; pick one with `1`, `2` or `3`, by clicking or tapping a card, or with up / down and `Enter`. The cards ignore input for the first third of a second, so a held key or a stray tap can't pick by accident. If one big meal passes several level-ups (or evolves you past one), the pickers queue up, one after another. One reached during a set piece (the beach, the moon coming down, the planet or the Sun going, the galaxy's core) waits until it's over, and the end has none. You can pause over the picker too.
 

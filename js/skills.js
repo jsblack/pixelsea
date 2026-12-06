@@ -12,6 +12,18 @@
 // doesn't work in this form sits dimmed on the HUD until it does again.
 // ---------------------------------------------------------------------------
 
+// Level-ups and skills are switched off by default (2026-12-06: too early, before the core of the
+// game is done). ?powerups=1 turns them on for a run (so does ?skills=...), and in dev mode K
+// toggles them. Off, nothing levels up, no picker opens, the HUD shows only the progress line, and
+// skills already taken stop working (lv() reads 0) until they're switched back on.
+const POWERUPS = { on: /[?&](powerups=1|skills=)/.test(location.search) };
+function setPowerups(on) {
+  if (POWERUPS.on === on) return;
+  POWERUPS.on = on;
+  if (on) syncLevelUps(); // (level-ups already behind you aren't handed out)
+  else { LV.pick = null; LV.queue = 0; LV.snapped = false; }
+}
+
 const SKILL_MAX = 5;
 const HORN_DUR = 0.6;     // seconds for the foghorn's ring to spread out
 const HORN_LAND = 2400;   // continent cells one blast can tear up (it fades on land)
@@ -33,13 +45,13 @@ const SKILL = Object.fromEntries(SKILLS.map(s => [s.id, s]));
 const skillLv = {};      // id -> level (missing = not taken)
 const skillOrder = [];   // ids in the order they were first taken
 
-function lv(id) { return skillLv[id] || 0; }
+function lv(id) { return POWERUPS.on ? skillLv[id] || 0 : 0; }
 // Does this skill do anything in the form you're in now?
 function skillOn(id, C = boat.cls) { return !!C && SKILL[id].on(C); }
 
 function skillUp(id) {
   if (!skillLv[id]) skillOrder.push(id);
-  skillLv[id] = Math.min(SKILL_MAX, lv(id) + 1);
+  skillLv[id] = Math.min(SKILL_MAX, (skillLv[id] || 0) + 1);
   if (id === 'foghorn' && skillLv[id] === 1) horn.t = 2; // first blast soon after you take it
 }
 

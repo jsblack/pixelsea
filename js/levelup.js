@@ -30,7 +30,7 @@ const UI = {
 };
 
 function checkLevelUps() {
-  if (boat.cls.def === 'end') return;
+  if (!POWERUPS.on || boat.cls.def === 'end') return;
   const p = growthProgress();
   while (LV.passed < LEVEL_AT.length && p >= LEVEL_AT[LV.passed]) {
     LV.passed++;
@@ -78,7 +78,7 @@ function choose(i) {
 // Once a frame, with real seconds. Returns how fast the world should run.
 function levelUpTick(rdt) {
   if (boat.cls) checkLevelUps(); // (as well as on every meal: some forms also grow on their own, like the red giant's swell)
-  if (!LV.pick && LV.queue > 0 && !levelBusy()) openPicker();
+  if (!LV.pick && LV.queue > 0 && POWERUPS.on && !levelBusy()) openPicker();
   const P = LV.pick;
   if (P) {
     P.t += rdt;
@@ -168,6 +168,7 @@ function drawOverlay(now) {
 // The progress line's level-up ticks, the skills you have, and the picker.
 function drawHud() {
   drawGrowthBar();
+  if (!POWERUPS.on) return; // (just the progress line)
   const [vw, vh] = visSize();
   LEVEL_AT.forEach((f, i) => {
     ctx.fillStyle = i < LV.passed ? '#b8862e' : 'rgba(242,253,255,0.8)';

@@ -11,7 +11,9 @@
 //   Shift+C  jump to the nearest port city on a continent
 //   T        title card: show the next title layout (js/title.js)
 //   J        a jackpot, now (js/jackpot.js)
-//   L        level up now (opens the skill picker; js/levelup.js)
+//   L        level up now (opens the skill picker; js/levelup.js), switching
+//            powerups on if they were off
+//   K        powerups (level-ups and skills) on/off; off by default (js/skills.js)
 //   ]        step up, for testing evolutions and set pieces: in the first
 //            half of a form it grows it to 99% (eat a little to evolve, or
 //            watch its set piece start); in the second half it evolves into
@@ -59,7 +61,11 @@ addEventListener('keydown', e => {
     devShiftStage(-1);
     devPanel();
   } else if (e.code === 'KeyL' && !e.shiftKey) {
+    setPowerups(true);
     LV.queue++;
+  } else if (e.code === 'KeyK' && !e.shiftKey) {
+    setPowerups(!POWERUPS.on);
+    devPanel();
   }
 }, true);
 
@@ -89,8 +95,9 @@ function devPanel() {
     next ? `evolve   ${pct}% → ${next.def}` : `evolve   ${pct}% → max size (next form not built)`,
     `time     ${fmtTime(T)}   this stage ${fmtTime(T - DEV.stageT0)}`,
     `fps      ${Math.round(DEV.fps)}   worst frame ${Math.round(DEV.worst)} ms`,
-    `level    ${LV.level}   level-ups this form ${LV.passed}/${LEVEL_AT.length}${LV.queue ? '   ' + LV.queue + ' waiting' : ''}   [L: level up now]`,
-    `skills   ${skillOrder.length ? skillOrder.map(id => id + ' ' + lv(id) + (skillOn(id) ? '' : ' (off here)')).join(', ') : 'none'}`,
+    POWERUPS.on ? `level    ${LV.level}   level-ups this form ${LV.passed}/${LEVEL_AT.length}${LV.queue ? '   ' + LV.queue + ' waiting' : ''}   [L: level up now]   [K: powerups off]`
+      : `level    powerups off (level-ups and skills)   [K: on]   [L: on, and level up now]`,
+    `skills   ${skillOrder.length ? skillOrder.map(id => id + ' ' + (skillLv[id] || 0) + (!POWERUPS.on ? ' (powerups off)' : skillOn(id) ? '' : ' (off here)')).join(', ') : 'none'}`,
     `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]     step ] 99% / next form   [ back`,
     `coast    ${DEV.coast ? (DEV.coast.r / 1000 * 1.4).toFixed(1) + ' km ' + compass(DEV.coast.a) : 'none within 170 km'}   [Shift+C: jump to a port city]`,
   ];
