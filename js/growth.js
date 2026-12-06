@@ -153,7 +153,7 @@ function objRel(spr, wx, wy) { return relSpr(spr.cv, spr.x - wx * RZ, spr.y - wy
 // Something gets eaten: remember it, fly its sprite into the boat, grow.
 function absorb(id, x, y, mass, spr, quiet) {
   if (id) GONE.add(id);
-  if (spr) absorbing.push({ spr, x, y, t: 0, R: RZ });
+  if (spr) absorbing.push({ spr, x, y, t: 0, R: RZ, pull: magnetPulled(x, y) });
   if (!quiet) sparkle(x, y, 6, boat.cls.len * 0.2, boat.cls.len * 0.8);
   grow(mass, undefined, x, y);
 }
@@ -315,29 +315,32 @@ function eatReach(rb) {
 // Everything that eats this frame is a "mouth": a capsule from (ax, ay) to
 // (bx, by) that takes what comes within r of it. The hull is always first;
 // skills add more (escort gulls, the foghorn's ring), which are circles (a = b).
+// A mouth's pull reaches further for pickups (near, touches) but not for the
+// ground it tears up (captureCells, captureIslands): the Suction skill's magnet.
 function tryCaptures(dt = 1 / 60) {
   updateSkills(dt);
   const C = boat.cls;
   if (C.space) { ({ system: captureSystem, orbit: captureSpace, galaxy: captureGalaxy, web: () => 0 })[C.space](dt); return; }
   const [ax, ay, bx, by, rb] = hullCapsule();
   const reach = eatReach(rb);
-  const mouths = [{ ax, ay, bx, by, r: reach, dx: Math.cos(boat.a), dy: Math.sin(boat.a) }, ...skillMouths()];
+  const mouths = [{ ax, ay, bx, by, r: reach, pull: reach + magnetExtra(), dx: Math.cos(boat.a), dy: Math.sin(boat.a) }, ...skillMouths()];
   lastMouths = mouths;
+  for (const m of mouths) if (!m.pull) m.pull = m.r;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const m of mouths) {
-    x0 = Math.min(x0, m.ax - m.r, m.bx - m.r); x1 = Math.max(x1, m.ax + m.r, m.bx + m.r);
-    y0 = Math.min(y0, m.ay - m.r, m.by - m.r); y1 = Math.max(y1, m.ay + m.r, m.by + m.r);
+    x0 = Math.min(x0, m.ax - m.pull, m.bx - m.pull); x1 = Math.max(x1, m.ax + m.pull, m.bx + m.pull);
+    y0 = Math.min(y0, m.ay - m.pull, m.by - m.pull); y1 = Math.max(y1, m.ay + m.pull, m.by + m.pull);
   }
-  // within r of any mouth (a point), or touching any mouth (a segment of half-width r)
+  // within pull of any mouth (a point), or touching any mouth (a segment of half-width r)
   const near = (x, y, r) => {
     if (x < x0 - r || x > x1 + r || y < y0 - r || y > y1 + r) return false;
-    for (const m of mouths) if (segDist2(x, y, m.ax, m.ay, m.bx, m.by) < (m.r + r) * (m.r + r)) return true;
+    for (const m of mouths) if (segDist2(x, y, m.ax, m.ay, m.bx, m.by) < (m.pull + r) * (m.pull + r)) return true;
     return false;
   };
   const touches = (cx, cy, dx, dy, r) => {
     for (const m of mouths) {
       const [px, py, qx, qy] = closestSegSeg(m.ax, m.ay, m.bx, m.by, cx, cy, dx, dy);
-      if (Math.hypot(px - qx, py - qy) <= m.r + r) return true;
+      if (Math.hypot(px - qx, py - qy) <= m.pull + r) return true;
     }
     return false;
   };
@@ -547,15 +550,30 @@ function updateAbsorbing(dt) {
   }
 }
 
+// Where something being eaten is at time t of its flight in (0 to 1).
+function absorbPos(a, t) {
+  const e = t * t;
+  if (boat.cls.fly) { // spiral up into the sky ship, turning about it like the debris
+    if (a.dx === undefined) { a.dx = a.x - boat.x; a.dy = a.y - boat.y; }
+    const th = 1.6 * t, c = Math.cos(th), s = Math.sin(th), k = 1 - e;
+    return [boat.x + (a.dx * c - a.dy * s) * k, boat.y + (a.dy * c + a.dx * s) * k - (boat.alt + boat.cls.deck) * Math.pow(t, 0.8)];
+  }
+  return [a.x + (boat.x - a.x) * e, a.y + (boat.y - boat.alt - a.y) * e - Math.sin(t * Math.PI) * boat.cls.len * 0.3];
+}
+
 function drawAbsorbing(ox, oy, R) {
   for (const a of absorbing) {
     if (a.t < 0) continue;
-    const e = a.t * a.t;
-    let x = a.x + (boat.x - a.x) * e, y = a.y + (boat.y - boat.alt - a.y) * e - Math.sin(a.t * Math.PI) * boat.cls.len * 0.3;
-    if (boat.cls.fly) { // spiral up into the sky ship, turning about it like the debris
-      if (a.dx === undefined) { a.dx = a.x - boat.x; a.dy = a.y - boat.y; }
-      const th = 1.6 * a.t, c = Math.cos(th), s = Math.sin(th), k = 1 - e;
-      x = boat.x + (a.dx * c - a.dy * s) * k; y = boat.y + (a.dx * s + a.dy * c) * k - (boat.alt + boat.cls.deck) * Math.pow(a.t, 0.8);
+    const [x, y] = absorbPos(a, a.t);
+    if (a.pull) { // brought in by the Suction skill's magnet: a fading trail behind it
+      G.fillStyle = '#c8f4ff';
+      for (let k = 1; k <= 6; k++) {
+        const tt = a.t - k * 0.045;
+        if (tt < 0) break;
+        const [tx, ty] = absorbPos(a, tt);
+        G.globalAlpha = (0.75 - k * 0.11) * (1 - a.t * 0.5);
+        G.fillRect(Math.round(tx * R) - ox, Math.round(ty * R) - oy, 1, 1);
+      }
     }
     G.globalAlpha = 1 - a.t * 0.6;
     const sc = R / a.R;
