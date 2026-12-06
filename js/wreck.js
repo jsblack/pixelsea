@@ -25,7 +25,7 @@ const WRECK = {
 const WK_GM = 945000;             // the planet's pull (km³/s²): a skimming orbit takes about 10 s
 const WK_MOON_GM = 0.06;          // the moon's pull, of the planet's
 const WK_HARD = 0.2, WK_HARD_UNTIL = 0.5; // the inner core (radius fraction): too hard to break until this far grown
-const WK_EAT = 0.82;              // eat this share of the planet (by mass) to reach WK_EAT_TO grown
+const WK_EAT = 0.75;              // eat this share of the planet (by mass) to reach WK_EAT_TO grown
 const WK_EAT_TO = 0.9;
 const WK_FIN_AT = 0.9;            // ...and at this far grown (or the planet mostly gone) its remains fall in
 

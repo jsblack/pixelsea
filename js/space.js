@@ -327,7 +327,7 @@ function spaceDrop(dt) {
 }
 // How far the planetoid has crushed down (0..1), and the size it crushes to (of its own).
 function dropCrush() { return SPACE.drop ? smooth01(DROP_RING, DROP_RING + DROP_CRUSH, SPACE.drop.t) : 0; }
-const DROP_TO = 0.3;
+const DROP_TO = 0.1;
 
 const MOON_FALL = 4.2;
 function moonFall(m) {

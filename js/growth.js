@@ -42,7 +42,7 @@ const STAGES = [
   // (lengths in km from here on: the orbit realm has its own units)
   { def: 'planetoid', len0: 25, evolveAt: Infinity, maxLen: 120, screen: 40, minZoom: () => planetoidMinZoom(), finale: 'drop' },
   // the wrecking ball: the planet in 3D, tunnelled through (wreck.js); still km
-  { def: 'wreck', len0: 24, evolveAt: Infinity, maxLen: 140, screen: 40, minZoom: 1e-9, finale: 'shatter' },
+  { def: 'wreck', len0: 12, evolveAt: Infinity, maxLen: 140, screen: 40, minZoom: 1e-9, finale: 'shatter' },
   // the wrecking ball in the star system, growing by orders of magnitude (sol.js); still km
   { def: 'sol', len0: 140, evolveAt: Infinity, maxLen: 300000, screen: 40, minZoom: 1e-9, finale: 'collapse', log: true },
   // (light-years from here on) the black hole, eating the galaxy in 3D (hole.js)

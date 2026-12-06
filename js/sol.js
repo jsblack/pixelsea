@@ -24,7 +24,7 @@ const SUN_R = 1.6e6;                                    // the Sun's radius (km)
 const SOL_HOME = [0, 0, SUN_R / Math.sin(0.42)];        // where you start: the Sun 48° across
 const SOL_K_ROCK = 3.2, SOL_K_BODY = 1.2;                // compaction: volume gained per volume eaten
 const SUN_OPEN = 0.86;                                  // grown this far (log), the Sun lets you in
-const SOL_PUNCH = 0.78;                                 // ...and this deep (of its radius) you collapse
+const SOL_PUNCH = 0.95;                                 // ...and once you're in (this deep, of its radius) you collapse
 const COL_HOLE = 1.1, COL_EAT = 3.6, COL_END = 4.6;     // the collapse: the hole forms, the Sun is eaten, on to the galaxy
 
 // palettes, dark → bright
@@ -205,7 +205,12 @@ function solUpdate(dt) {
   let eaten = ballFly(dt, S.world, ctl), sunAte = sun.ate;
   // (the Sun's plasma counts for less: it's the end of the stage, not a meal)
   if (eaten > 0) ballGrow((eaten - sunAte) * SOL_K_BODY + sunAte * 0.3, 1);
-  for (const b of S.bodies) if (!b.gone && b.vol < b.vol0 * 0.04) { b.gone = true; ballSparks(bodyAt(b), 50, b.layers[0].pal.slice(2)); }
+  for (const b of S.bodies) {
+    if (b.gone) continue;
+    if (b.vol < b.vol0 * 0.04) { b.gone = true; ballSparks(bodyAt(b), 50, b.layers[0].pal.slice(2)); }
+    // (a world you've outgrown and mostly hollowed out crumbles into you, what's left of it and all)
+    else if (b.R < r * 1.1 && b.vol < b.vol0 * 0.4) { b.gone = true; ballGrow(b.vol * SOL_K_BODY, 1); ballSparks(bodyAt(b), 60, b.layers[0].pal.slice(2)); boat.flash = 0.3; }
+  }
   solRocks(dt);
   solRing();
   // punching into the Sun: you collapse
@@ -281,6 +286,7 @@ function solCollapse(dt) {
   c.t += dt;
   ballFly(dt, S.world, ballInput(true)); // (adrift: no steering)
   B.v = vscale(B.v, Math.exp(-dt * 2.5));
+  B.p = vlerp(B.p, [0, 0, 0], 1 - Math.exp(-dt * 1.4 * smooth01(0, 0.6, c.t))); // (down to its heart)
   B.heat = 1;
   boat.lenTarget = Math.max(boat.lenTarget, c.L0 + (St.maxLen - c.L0) * smooth01(0, COL_EAT, c.t));
   B.hole = smooth01(COL_HOLE - 0.3, COL_HOLE + 0.2, c.t);
@@ -322,7 +328,7 @@ function solDrawOver() {
   if (B.intro || S.col) return;
   let best = null;
   if (S.open) best = S.sun;
-  else for (const b of S.bodies) if (!b.gone && b.R > r * 0.45 && (!best || b.R < best.R || (b.R === best.R && vlen(vsub(bodyAt(b), B.p)) < vlen(vsub(bodyAt(best), B.p))))) best = b;
+  else for (const b of S.bodies) if (!b.gone && b.R > r * 0.45 && b.vol > b.vol0 * 0.4 && (!best || b.R < best.R || (b.R === best.R && vlen(vsub(bodyAt(b), B.p)) < vlen(vsub(bodyAt(best), B.p))))) best = b;
   S.target = best;
   if (best) ballPointTo(bodyAt(best), best.R, best === S.sun ? '#ffd060' : '#7fb8ff', best === S.sun ? '#fff6d0' : '#e8f4ff', best.name);
 }
