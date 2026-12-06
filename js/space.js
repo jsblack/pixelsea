@@ -45,7 +45,14 @@ const MOON_AT = 0.85;                   // grown this far, your pull drags the m
 const MOON_MASS = 900;
 const LAND_SLACK = 1.15, ICE_SLACK = 1.15; // how much bigger than the planetoid a landmass / piece of ice cap can be and still come away
 const SPIN_W = (Math.PI * 2) / 150;     // the planet turning on its own
-const ROLL_MAX = 0.26;                  // the fastest you can roll it (rad/s): a turn in about 24 s
+// How fast you can roll it (rad/s): ROLL_BASE when you arrive, a little more as you grow, up to
+// ROLL_MAX (a turn in about 20 s). (2026-12-06, after playtesting: it was 0.085 to 0.14, a turn
+// in 45 to 75 s, about a sixth of the floating island's speed on screen, so arriving felt like
+// hitting a wall.)
+const ROLL_BASE = 0.24, ROLL_GROW = 0.0006, ROLL_MAX = 0.32;
+// Arriving, the planet is already rolling under you the way the island was flying, as fast as
+// the ground was going by on screen, and eases to the planetoid's own pace over CARRY_T seconds.
+const CARRY_T = 4, CARRY_MAX = 0.6;
 const CRACK_T = 12;                     // from the moon's impact it cracks for 12 s before it bursts
 // what you eat as you roll: a patch under you, PATCH_R km in radius plus PATCH_K of your size
 // (wider as you grow, but not in step, so the planet lasts)
@@ -67,6 +74,7 @@ function spaceEnter(wx, wy) {
   // over the very spot it was flying above, north up
   S.rot = m3id(); m3turn(S.rot, 0, 1, 0, -lon); m3turn(S.rot, 1, 0, 0, -clamp(lat, -1.4, 1.4));
   S.prot = m3id(); S.wx = S.wy = 0;
+  const v = Math.hypot(boat.vx, boat.vy), hx = v ? boat.vx / v : 0, hy = v ? boat.vy / v : 0, groundPx = v * ZOOM; // (the island's, on screen)
   boat.x = boat.y = boat.vx = boat.vy = 0; boat.alt = 0;
   cam.x = cam.y = 0; S.camX = S.camY = 0; S.flash = 0;
   // the moon carries on from its pass across the island's view: it left toward the lower
@@ -80,7 +88,14 @@ function spaceEnter(wx, wy) {
   S.on = true;
   lastView = null;
   zoomTo(zoomFor(boat.len), true);
+  // carry the island's speed on into the roll (the camera draws the planet at Z = ZOOM now)
+  const w0 = Math.min(CARRY_MAX, groundPx / (PLANET_KM * ZOOM));
+  S.carry = w0 > rollTop() ? { w: w0, t: 0 } : null;
+  if (S.carry) { S.wx = hx * w0; S.wy = hy * w0; }
 }
+
+// The planetoid's own top rolling speed (rad/s).
+function rollTop() { return Math.min(ROLL_MAX, ROLL_BASE + ROLL_GROW * boat.len); }
 
 // Where the moon is on its tilted orbit: screen-plane x, y (km), depth z (km, + toward us)
 // and a perspective scale.
@@ -95,7 +110,13 @@ function moonPlace(m) {
 function spaceRoll(dt) {
   const C = boat.cls, S = SPACE, [px, py] = spaceControls();
   boat.thrust = px || py ? 1 : 0;
-  const top = Math.min(ROLL_MAX, 0.07 + 0.0006 * boat.len), k = 1 - Math.exp(-dt * (boat.thrust ? C.push : C.drag));
+  let top = rollTop();
+  if (S.carry) { // just arrived: still going at the island's speed, easing down to your own
+    const c = S.carry, e = smooth01(0, CARRY_T, c.t += dt);
+    top = Math.max(top, c.w + (top - c.w) * e);
+    if (c.t >= CARRY_T) S.carry = null;
+  }
+  const k = 1 - Math.exp(-dt * (boat.thrust ? C.push : C.drag));
   S.wx += (px * top - S.wx) * k; S.wy += (py * top - S.wy) * k;
   if (boat.thrust) boat.a += angDiff(Math.atan2(py, px), boat.a) * (1 - Math.exp(-dt * 8));
   const w = Math.hypot(S.wx, S.wy);
