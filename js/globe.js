@@ -265,8 +265,11 @@ function globeLeft(kind) { // texels of land / ice still uneaten
 // The planet is drawn at any orientation. M (9 numbers, row-major) turns a point
 // on the planet (its body frame: x east at longitude 0, y south, z out of the
 // planet at latitude 0, longitude 0) into the view (x right, y down, z toward
-// us). Rolling the planet is turning M; the sun stays put in the view (up and to
-// the left, a little behind us), so the planet turns under it.
+// us). Rolling the planet is turning M. The sun is given in the view too: it
+// starts up and to the left, a little behind us (G_SUN), and turns with every
+// roll, as if you were travelling round the planet under a sun fixed in space
+// (space.js), so rolling far enough takes you round into the night. The planet
+// turning on its own axis doesn't move it: that's the planet's day and night.
 const G_LIGHT = pk('#d9a441'), G_LIGHT2 = pk('#fff2b0'); // city lights on the night side
 const G_SUN = (() => { const L = [-0.52, -0.46, 0.72], l = Math.hypot(...L); return L.map(x => x / l); })();
 const G_BOLT = pk('#e8f4ff'); // lightning
@@ -283,6 +286,14 @@ function m3turn(M, ax, ay, az, ang) {
   for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) N[r * 3 + k] = R[r * 3] * M[k] + R[r * 3 + 1] * M[3 + k] + R[r * 3 + 2] * M[6 + k];
   M.set(N);
   m3fix(M);
+}
+// v ← R · v, the same turn applied to a vector in the view (the sun, as you roll)
+function v3turn(v, ax, ay, az, ang) {
+  const c = Math.cos(ang), s = Math.sin(ang), t = 1 - c, [x, y, z] = v;
+  v[0] = (t * ax * ax + c) * x + (t * ax * ay - s * az) * y + (t * ax * az + s * ay) * z;
+  v[1] = (t * ax * ay + s * az) * x + (t * ay * ay + c) * y + (t * ay * az - s * ax) * z;
+  v[2] = (t * ax * az - s * ay) * x + (t * ay * az + s * ax) * y + (t * az * az + c) * z;
+  const l = Math.hypot(v[0], v[1], v[2]) || 1; v[0] /= l; v[1] /= l; v[2] /= l;
 }
 // M ← M · Ry(ang): the planet turning on its own axis
 function m3spin(M, ang) {
@@ -320,10 +331,10 @@ function globeTexAt(M, u, v, z) {
 }
 
 // Draw the globe into a Uint32 frame (w x h), centred at (cx, cy) with radius P
-// px, turned by M. tex: per frame pixel, the texel shown there (-1 elsewhere),
-// for eating and snapshots.
-function drawGlobe(buf, tex, w, h, cx, cy, P, M) {
-  const G = GLOBE, TW = G.TW, TH = G.TH, [hr, hg, hb] = PLANET_HAZE, GLOW = [90, 160, 255], [Lx, Ly, Lz] = G_SUN;
+// px, turned by M, lit by the sun L (a unit vector in the view). tex: per frame
+// pixel, the texel shown there (-1 elsewhere), for eating and snapshots.
+function drawGlobe(buf, tex, w, h, cx, cy, P, M, L = G_SUN) {
+  const G = GLOBE, TW = G.TW, TH = G.TH, [hr, hg, hb] = PLANET_HAZE, GLOW = [90, 160, 255], [Lx, Ly, Lz] = L;
   const x0 = Math.max(0, Math.floor(cx - P * 1.06)), x1 = Math.min(w, Math.ceil(cx + P * 1.06));
   const y0 = Math.max(0, Math.floor(cy - P * 1.06)), y1 = Math.min(h, Math.ceil(cy + P * 1.06));
   const blink = Math.floor(T * 2), flick = Math.floor(T * 9), burn = G.burn, iP = 1 / P, kR = TH / Math.PI, kC = TW / (Math.PI * 2);
@@ -336,7 +347,7 @@ function drawGlobe(buf, tex, w, h, cx, cy, P, M) {
         // a thin glow over the limb, brighter on the sunlit side
         const r = Math.sqrt(r2);
         if (r > 1.06) continue;
-        const sun = clamp(0.6 - (u * 0.52 + v * 0.46) / r, 0.2, 1.1), q = (1 - (r - 1) / 0.06) * sun * 0.8;
+        const sun = clamp(0.6 + (u * Lx + v * Ly) / r, 0.2, 1.1), q = (1 - (r - 1) / 0.06) * sun * 0.8;
         if (q + (bayer(i, j) - 0.5) * 0.3 < 0.25) continue;
         const c = buf[o], a = Math.min(255, (q * 200) | 0), b = 255 - a;
         buf[o] = (255 << 24 | (((c >>> 16) & 255) * b + GLOW[2] * a) >> 8 << 16 | (((c >>> 8) & 255) * b + GLOW[1] * a) >> 8 << 8 | ((c & 255) * b + GLOW[0] * a) >> 8) >>> 0;

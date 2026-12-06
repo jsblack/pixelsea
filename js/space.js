@@ -74,6 +74,7 @@ function spaceEnter(wx, wy) {
   // over the very spot it was flying above, north up
   S.rot = m3id(); m3turn(S.rot, 0, 1, 0, -lon); m3turn(S.rot, 1, 0, 0, -clamp(lat, -1.4, 1.4));
   S.prot = m3id(); S.wx = S.wy = 0;
+  S.sun = G_SUN.slice(); // (in the view: it turns as you roll, so you can roll round into the night)
   const v = Math.hypot(boat.vx, boat.vy), hx = v ? boat.vx / v : 0, hy = v ? boat.vy / v : 0, groundPx = v * ZOOM; // (the island's, on screen)
   boat.x = boat.y = boat.vx = boat.vy = 0; boat.alt = 0;
   cam.x = cam.y = 0; S.camX = S.camY = 0; S.flash = 0;
@@ -122,6 +123,7 @@ function spaceRoll(dt) {
   const w = Math.hypot(S.wx, S.wy);
   if (w > 1e-5) {
     m3turn(S.rot, S.wy / w, -S.wx / w, 0, w * dt);
+    v3turn(S.sun, S.wy / w, -S.wx / w, 0, w * dt); // (you travel round the planet; the sun stays put in space)
     m3turn(S.prot, -S.wy / w, S.wx / w, 0, w * dt * clamp(PLANET_KM / (boat.len * 0.5), 1, 6) * 0.5);
   }
   boat.x = boat.y = boat.vx = boat.vy = 0;
@@ -194,7 +196,7 @@ function stationSprite(R) {
 // The planetoid: a rocky little world, mottled with what it ate (fields,
 // seas, snow, the odd city glinting), rolling as it goes.
 function drawPlanetoid(cx, cy, R) {
-  const W = 2 * R + 2, img = new ImageData(W, W), c = new Uint32Array(img.data.buffer), M = SPACE.prot;
+  const W = 2 * R + 2, img = new ImageData(W, W), c = new Uint32Array(img.data.buffer), M = SPACE.prot, [Lx, Ly, Lz] = SPACE.sun || G_SUN;
   const P = [ROCK, ROCKD, SS('#4c9a4a'), SS('#3f7fd1'), SS('#e6edf8'), SS('#b8b3c9')];
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const x = (i + 0.5 - W / 2) / R, y = (j + 0.5 - W / 2) / R, r2 = x * x + y * y;
@@ -204,7 +206,11 @@ function drawPlanetoid(cx, cy, R) {
     const u = Math.cos(lat) * Math.cos(lon), v = Math.cos(lat) * Math.sin(lon), n = fbm(u * 2 + 5, v * 2 + lat * 1.3, 8920, 3);
     let S = n > 0.62 ? P[2] : n < 0.32 ? P[3] : n > 0.55 ? P[5] : P[(vnoise(u * 5, v * 5 + lat * 2, 8921) > 0.55) | 0];
     if (Math.abs(lat) > 1.2) S = P[4];
-    const l = -0.52 * x - 0.46 * y + 0.72 * z + (bayer(i, j) - 0.5) * 0.18;
+    let l = Lx * x + Ly * y + Lz * z + (bayer(i, j) - 0.5) * 0.18;
+    if (Lz < 0.2) { // on the night side, with the sun round behind: a bright rim on the sun's side
+      const rim = (Lx * x + Ly * y) / (Math.hypot(Lx, Ly) || 1) * smooth01(0.72, 0.98, r2) * Math.min(1, (0.2 - Lz) * 2);
+      if (rim > 0.35) l = Math.max(l, 0.5 + rim * 0.4);
+    }
     c[j * W + i] = l > 0.75 ? S.l2 : l > 0.45 ? S.l1 : l > 0.15 ? S.base : l > -0.15 ? S.d1 : S.d3;
   }
   outlineBuf(c, W, W, pk('#0b0d18'));
@@ -425,7 +431,7 @@ function planetBoom() {
   p.boom = true; p.bt = 0; S.flash = 1; S.rocks = [];
   const buf = new Uint32Array(D * D), tex = new Int32Array(D * D).fill(-1);
   GLOBE.burn = 0.45; // (a little less scorched for the pieces, so they read)
-  drawGlobe(buf, tex, D, D, D / 2, D / 2, P, S.rot);
+  drawGlobe(buf, tex, D, D, D / 2, D / 2, P, S.rot, S.sun);
   const K = 26, seeds = [], own = new Int16Array(D * D).fill(-1), box = [];
   for (let k = 0; k < K; k++) { const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * P; seeds.push([D / 2 + Math.cos(a) * r, D / 2 + Math.sin(a) * r]); box.push([D, D, -1, -1]); }
   for (let j = 0; j < D; j++) for (let i = 0; i < D; i++) {
@@ -552,10 +558,10 @@ function renderSpace() {
   const mR = Math.max(2, Math.round(MOON_KM * (m.state === 1 ? m.sc0 * m.k : m.sc) * Z)), mx = Math.round(m.x * Z - ox) - mR, my = Math.round(m.y * Z - oy) - mR;
   const mBehind = m.state === 0 && m.z < 0, mFront = m.state === 0 && m.z > Math.sqrt(Math.max(0, PLANET_KM * PLANET_KM - (boat.x - p.x) ** 2 - (boat.y - p.y) ** 2)) + boat.len * 0.5;
   if (mShow && mBehind && mR < 400 && mx < w && my < h && mx + 2 * mR > 0 && my + 2 * mR > 0) {
-    const sm = smallMoon(mR), W2 = 2 * mR;
+    const sm = smallMoon(mR, S.sun), W2 = 2 * mR;
     for (let j = Math.max(0, -my); j < Math.min(W2, h - my); j++) for (let i = Math.max(0, -mx); i < Math.min(W2, w - mx); i++) { const c = sm.buf[j * W2 + i]; if (c) buf[(my + j) * w + mx + i] = c; }
   }
-  if (whole) drawGlobe(buf, tex, w, h, pcx, pcy, P, S.rot);
+  if (whole) drawGlobe(buf, tex, w, h, pcx, pcy, P, S.rot, S.sun);
   S.view = { ox, oy, Z, pcx, pcy, P };
   ctx.putImageData(S.img, 0, 0);
   if (whole) { drawSurface(pcx, pcy, P, Z); drawJackOrbit(pcx, pcy, P); }
@@ -569,7 +575,7 @@ function renderSpace() {
     }
   }
   // the moon in front of the planet (but behind the planetoid), or coming in
-  if (mShow && !mBehind && !mFront && mR < 400) ctx.drawImage(smallMoon(mR).cv, mx, my);
+  if (mShow && !mBehind && !mFront && mR < 400) ctx.drawImage(smallMoon(mR, S.sun).cv, mx, my);
   for (const r of S.rocks) {
     const s = rockSprite(r.seed, Math.max(1, Math.round(r.r * Z)));
     ctx.drawImage(s.cv, Math.round(r.x * Z - ox - s.R), Math.round(r.y * Z - oy - s.R));
@@ -625,6 +631,6 @@ function renderSpace() {
     }
   }
   // the moon nearer us than the planetoid passes over it, hiding it and its debris
-  if (mShow && mFront && mR < 400) ctx.drawImage(smallMoon(mR).cv, mx, my);
+  if (mShow && mFront && mR < 400) ctx.drawImage(smallMoon(mR, S.sun).cv, mx, my);
   if (S.flash > 0) { ctx.fillStyle = `rgba(255,246,224,${Math.min(1, S.flash).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
 }
