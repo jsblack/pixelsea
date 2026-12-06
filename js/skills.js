@@ -21,7 +21,7 @@ const HORN_LAND_FRAME = 240; // ...and at most this many per frame
 const onWater = C => !C.space && C.def !== 'isle'; // the sea and sky forms, where the weapons eat
 const SKILLS = [
   { id: 'appetite', name: 'Appetite', on: () => true, desc: L => `Everything you eat is worth ${12 * L}% more growth.` },
-  { id: 'suction', name: 'Suction', on: C => !C.space, desc: L => `Things get pulled in from further away. Reach +${suctionPct(L)}%.` },
+  { id: 'suction', name: 'Suction', on: C => !C.space, desc: L => `A magnet: anything you can eat flies in to you from up to ${suctionLens(L).toFixed(1)} lengths off your hull (normally ${suctionLens(0).toFixed(1)}).` },
   { id: 'steam', name: 'Full Steam', on: C => !C.space || C.space === 'system' || C.space === 'galaxy', desc: L => `Top speed +${10 * L}% and turning +${8 * L}%.` },
   { id: 'gulp', name: 'Big Gulp', on: C => onWater(C) || C.space === 'galaxy', desc: L => `Swallow things up to ${fitSlack(L).toFixed(2)}x your length (normally ${FIT_SLACK}x).` },
   { id: 'lucky', name: 'Lucky Catch', on: () => true, desc: L => `${10 * L}% chance that a catch counts double.` },
@@ -44,13 +44,25 @@ function skillUp(id) {
 }
 
 // ---- the rules they bend ------------------------------------------------------------
-// Suction: extra eat reach past the hull, in units.
-function suctionExtra(L = lv('suction')) { return boat.cls ? boat.cls.len * 0.07 * L : 0; }
-// ...as a share of this form's own reach (for the card)
-function suctionPct(L) {
+// Suction, in units of extra reach past the hull: a little for everything, the land you
+// tear up included (suctionExtra), and a lot more for things you pick up, like parts,
+// fish, boats, birds and clouds (magnetExtra). Those fly in to you from where they were,
+// so the magnet shows (drawAbsorbing gives them a trail).
+const suctionOn = () => !!boat.cls && skillOn('suction');
+// Was something at (x, y) only in reach thanks to the magnet? (for its trail)
+function magnetPulled(x, y) {
+  const m = lastMouths[0];
+  if (!m || !(m.pull > m.r)) return false;
+  const d2 = segDist2(x, y, m.ax, m.ay, m.bx, m.by);
+  return d2 > m.r * m.r && d2 < m.pull * m.pull * 1.2;
+}
+function suctionExtra(L = lv('suction')) { return L && suctionOn() ? boat.cls.len * 0.07 * L : 0; }
+function magnetExtra(L = lv('suction')) { return L && suctionOn() ? boat.cls.len * 0.1 * (1 + L) : 0; }
+// ...how far off the hull pickups come from, in boat lengths (for the card; see eatReach)
+function suctionLens(L) {
   const C = boat.cls, rb = C.beam * 0.48;
   const base = C.fly ? rb * 1.2 + C.len * 0.08 : rb * 1.08 + C.len * 0.04;
-  return Math.round((100 * suctionExtra(L)) / base);
+  return (base - rb + suctionExtra(L) + magnetExtra(L)) / C.len;
 }
 // Big Gulp: how many times your length you can swallow.
 function fitSlack(L = lv('gulp')) { return FIT_SLACK + 0.07 * L; }

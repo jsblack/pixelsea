@@ -330,6 +330,7 @@ function drawHitboxes() {
   // the player: eat reach, hull capsule, collision probes
   const [ax, ay, bx, by, rb] = hullCapsule();
   hbCapsule(ax, ay, bx, by, eatReach(rb), HB.reach);
+  if (magnetExtra()) hbCapsule(ax, ay, bx, by, eatReach(rb) + magnetExtra(), HB.reach); // the Suction skill's magnet (pickups only)
   for (let i = 1; i < lastMouths.length; i++) { const m = lastMouths[i]; hbWorldCircle(m.ax, m.ay, m.r, HB.reach); } // skills' mouths
   hbCapsule(ax, ay, bx, by, rb, HB.hull);
   ctx.fillStyle = HB.probe;

@@ -125,7 +125,7 @@ function jackTouching(J) {
   }
   if (!C.space) {
     const [ax, ay, bx, by, rb] = hullCapsule();
-    return segDist2(J.x, J.y, ax, ay, bx, by) < (eatReach(rb) + J.fit * 0.4) ** 2;
+    return segDist2(J.x, J.y, ax, ay, bx, by) < (eatReach(rb) + magnetExtra() + J.fit * 0.4) ** 2; // (the Suction skill's magnet helps)
   }
   return Math.hypot(J.x - boat.x, J.y - boat.y) < L * (C.space === 'galaxy' ? 1.1 : 0.6) + J.fit * 0.4;
 }

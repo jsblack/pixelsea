@@ -81,7 +81,7 @@ Each skill goes up to level 5 and lasts the whole run, through every evolution. 
 | Skill | Id | Per level | Offered |
 | --- | --- | --- | --- |
 | Appetite | `appetite` | +12% growth from everything you eat | Everywhere |
-| Suction | `suction` | Eat reach +7% of your length past the hull (the card shows what that is for your current form) | Raft to floating island |
+| Suction | `suction` | A magnet: anything you pick up (parts, fish, boats, birds, buoys, clouds, the things on an island) is drawn in from 0.1 × (1 + level) lengths further off the hull and flies in to you with a pale trail, so at level 1 about 0.3 lengths off and at level 5 about 1. The land you tear up, and whole islands, only get +7% of your length per level, so the sky ship's swath grows modestly. Also helps catch jackpots | Raft to floating island |
 | Full Steam | `steam` | +10% top speed and acceleration, +8% turning | Everywhere but the planetoid and the end (in the star system, speed only) |
 | Big Gulp | `gulp` | Swallow things up to 0.07× your length bigger (1.15× normally, 1.50× at level 5) | Raft to sky ship, and the black holes |
 | Lucky Catch | `lucky` | 10% chance a catch counts double (a gold "x2" pops up on the sea and in the sky) | Everywhere |
