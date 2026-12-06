@@ -64,15 +64,10 @@ const HULLS = {
     sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'sol', alt: 0, deck: 0, push: 1, drag: 1,
     probes: [],
   },
-  // the black holes, in the galaxy (light-years): quick to answer, they drift when you let go (galaxy.js)
-  bh: { // (twice as quick since playtesting: it drives itself on its jets)
-    baseLen: 60, beam: 60, speed: 2.4, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
-    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'galaxy', alt: 0, deck: 0, push: 2.2, drag: 0.55,
-    probes: [],
-  },
-  quasar: { // (majestic, but not slow: a sweep across the galaxy)
-    baseLen: 60, beam: 60, speed: 0.7, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
-    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'galaxy', alt: 0, deck: 0, push: 1.6, drag: 0.5,
+  // the black hole, in the galaxy in 3D (light-years, hole.js): flies as the wrecking ball did
+  hole: {
+    baseLen: 60, beam: 60, speed: 2.2, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
+    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'galaxy', alt: 0, deck: 0, push: 1, drag: 1,
     probes: [],
   },
   // the end: it doesn't move (web.js)
@@ -297,19 +292,10 @@ function spaceControls() {
   return d ? [x / d, y / d] : [0, 0];
 }
 
-// Moving in space: velocity swings toward the push (no rudder, no keel), and drifts to a
-// stop when you let go. The body turns to face the push (its dust puffs out behind).
+// Moving in space: the planetoid rolls the planet under it (space.js); the wrecking ball and the
+// black hole fly themselves (ball.js, hole.js), and the end drifts about the screen (web.js).
 function spaceMove(dt) {
-  if (boat.cls.space === 'orbit') { spaceRoll(dt); return; } // the planetoid rolls the planet instead (space.js)
-  if (boat.cls.space === 'web' || boat.cls.space === 'core' || boat.cls.space === 'sol') return; // the end drifts about the screen (web.js); the wrecking ball flies itself (wreck.js)
-  const C = boat.cls, [px, py] = spaceControls();
-  boat.thrust = px || py ? 1 : 0;
-  const k = 1 - Math.exp(-dt * (boat.thrust ? C.push : C.drag));
-  boat.vx += (px * C.maxSpd - boat.vx) * k;
-  boat.vy += (py * C.maxSpd - boat.vy) * k;
-  if (boat.thrust) boat.a += angDiff(Math.atan2(py, px), boat.a) * (1 - Math.exp(-dt * 8));
-  boat.x += boat.vx * dt; boat.y += boat.vy * dt;
-  boat.bump = Math.max(0, boat.bump - dt);
+  if (boat.cls.space === 'orbit') spaceRoll(dt);
 }
 
 // Rotate the hull, shuffling it slightly away from the coast if the swing

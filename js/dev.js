@@ -109,11 +109,13 @@ function devPanel() {
     lines.push(`planet   ${left(G_LAND)} of ${labs.filter(L => L.kind === G_LAND).length} continents, ${left(G_ICE)} pieces of ice, ${feats('city')} cities, ${feats('volcano')} volcanoes, ${feats('storm')} hurricanes, ${SURF.sats.filter(s => !s.eaten).length} satellites left`);
     lines.push(`         moon ${['in orbit', 'falling', 'down'][SPACE.moon.state]} (pulled down at ${MOON_AT * 100}% grown, or when the planet is bare)   planet ${['whole', 'breaking up', 'gone'][SPACE.planet.state]} (from the moon's impact)`);
   }
-  if (boat.cls.space === 'galaxy') { // the black holes
+  if (boat.cls.space === 'core' || boat.cls.space === 'sol' || boat.cls.space === 'galaxy') { // the 3D forms (ball.js)
     lines.pop();
-    const lc = GAL.view ? GAL.view.local : [], c = k => lc.filter(o => o.kind === k).length;
-    lines.push(`galaxy   ${(Math.hypot(boat.x, boat.y) / 1000).toFixed(1)}k ly from the core   in view: ${c('star')} stars, ${c('nebula')} nebulae, ${c('cluster')} clusters, ${c('pulsar')} pulsars, ${c('blackhole')} black holes`);
-    lines.push(`         ${GAL.dance ? 'caught by a bigger black hole (push away to break free)' : GAL.merge ? 'merging with a black hole' : GAL.core ? 'taking the core: ' + GAL.core.t.toFixed(1) + ' s' : boat.cls.def === 'quasar' ? 'the core gives at ' + Math.round(CORE_FIT / fitSlack()) + ' ly' : 'evolves at ' + STAGES[boat.stage].evolveAt + ' ly'}   swept ${(GAL.swept / (GMASK * GMASK * 0.62) * 100).toFixed(1)}% of the galaxy`);
+    const B = BALL, sp = vlen(B.v) / boat.cls.maxSpd, u = boat.cls.space === 'galaxy' ? 'ly' : 'km';
+    lines.push(`flight   ${sp.toFixed(1)}x cruise (${Math.round(vlen(B.v))} ${u}/s)   heat ${B.heat.toFixed(2)}${B.intro ? '   intro ' + B.intro.t.toFixed(1) + ' s' : ''}${B.fin ? '   finale' : ''}`);
+    if (boat.cls.space === 'core') lines.push(`planet   ${(WRECK.planet.vol / WRECK.planet.vol0 * 100).toFixed(0)}% left   moon ${WRECK.moon.gone ? 'eaten' : (WRECK.moon.vol / WRECK.moon.vol0 * 100).toFixed(0) + '% left'}   the core gives at ${WK_HARD_UNTIL * 100}% grown`);
+    if (boat.cls.space === 'sol') lines.push(`system   ${SOL.bodies.filter(b => !b.gone).length} worlds left, ${SOL.rocks.length} rocks near   the Sun ${SOL.open ? 'open' : 'gives at ' + SUN_OPEN * 100 + '% grown'}   ${(vlen(BALL.p) / SUN_R).toFixed(1)} Sun radii out${SOL.col ? '   collapsing ' + SOL.col.t.toFixed(1) + ' s' : ''}`);
+    if (boat.cls.space === 'galaxy') lines.push(`galaxy   ${(vlen(BALL.p) / 1000).toFixed(1)}k ly from the core   eaten ${GAL3.eaten} of ${GAL3.n} clouds   disk ${(GAL3.disk / boat.lenTarget ** 2).toFixed(2)} of you   the core ${GAL3.merge ? 'merging ' + GAL3.merge.t.toFixed(1) + ' s' : GAL3.open ? 'open' : 'gives at ' + CORE_OPEN * 100 + '% grown'}`);
   }
   if (boat.cls.space === 'web') { lines.pop(); lines.push(`the end  ${WEB.t.toFixed(0)} of ${WEB_T} s to the crescendo${WEB.end ? ', ending: ' + WEB.end.t.toFixed(1) + ' s' : ''}`); }
   if (boat.cls.def === 'isle') { // where the floating island's growth comes from (mass eaten)

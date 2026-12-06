@@ -9,8 +9,8 @@
 //   on the water (raft to carrier)   a golden sailing boat, sized to you
 //   in the air (sky ship, island)    a golden airship at your height
 //   in orbit (the planetoid)         a seam of gold glinting on the planet: roll to it
-//   in the galaxy (the black holes)  a golden star
-// Nothing turns up during a set piece, or at the very end.
+// Nothing turns up during a set piece, in the 3D forms (the wrecking ball, the
+// black hole), or at the very end.
 //
 // Also here: landfall. Out over open sea in the sky ship, a green chevron at the
 // edge of the screen points the way to the nearest continent.
@@ -22,9 +22,8 @@ const JACK_GOLD = ['#3a2406', '#6a4410', '#a8721c', '#d9a22e', '#f5c84a', '#ffe2
 
 function jackKind() {
   const C = boat.cls;
-  if (!C || C.def === 'end' || C.space === 'core' || C.space === 'sol') return null;
+  if (!C || C.def === 'end' || C.space === 'core' || C.space === 'sol' || C.space === 'galaxy') return null;
   if (C.space === 'orbit') return 'seam';
-  if (C.space === 'galaxy') return 'star';
   return C.fly ? 'airship' : 'boat';
 }
 
@@ -34,7 +33,7 @@ function setPieceOn() {
   if (MOON.state === 1) return true;
   const sp = boat.cls.space;
   if (sp === 'orbit' && SPACE.planet && (SPACE.planet.state || SPACE.moon.state)) return true;
-  if (sp === 'galaxy' && (GAL.core || GAL.merge || GAL.dance)) return true;
+  if (sp === 'galaxy' && (BALL.intro || GAL3.merge)) return true;
   if ((sp === 'core' || sp === 'sol') && (BALL.intro || BALL.fin)) return true; // (the way in, the end of the world)
   return false;
 }
@@ -125,7 +124,7 @@ function jackTouching(J) {
     const [ax, ay, bx, by, rb] = hullCapsule();
     return segDist2(J.x, J.y, ax, ay, bx, by) < (eatReach(rb) + magnetExtra() + J.fit * 0.4) ** 2; // (the Suction skill's magnet helps)
   }
-  return Math.hypot(J.x - boat.x, J.y - boat.y) < L * (C.space === 'galaxy' ? 1.1 : 0.6) + J.fit * 0.4;
+  return Math.hypot(J.x - boat.x, J.y - boat.y) < L * 0.6 + J.fit * 0.4;
 }
 
 // Caught: an eighth of the way through the stage at one go (it counts toward the combo too).
@@ -162,6 +161,24 @@ function gild(cv, key) {
   if (_gilt.size > 60) _gilt.delete(_gilt.keys().next().value);
   _gilt.set(key, g);
   return g;
+}
+
+// A star, R px: a glowing ball, white-hot in the middle, in a little dithered corona, with
+// diffraction spikes (longer on the bigger ones) that twinkle (frame tw of 2).
+function starSprite(R, col, tw = 0) {
+  return spaceSprite('st' + R + col + tw, () => {
+    const E = 1.6, sp = Math.round(R * (2.2 + tw * 0.5) + 2), W = Math.max(Math.ceil(R * E), sp) * 2 + 1, c = new Uint32Array(W * W), S = SS(col), WH = pk('#ffffff');
+    const C = (W - 1) / 2;
+    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+      const dx = i - C, dy = j - C, r = Math.hypot(dx, dy) / R, o = j * W + i;
+      if (r <= 1) { const l = Math.sqrt(1 - r * r) + (bayer(i, j) - 0.5) * 0.25; c[o] = l > 0.82 ? WH : l > 0.6 ? S.l2 : l > 0.35 ? S.l1 : S.base; continue; }
+      if (r < E && Math.pow(1 - (r - 1) / (E - 1), 2) * 0.65 > bayer(i, j)) { c[o] = S.base; continue; }
+      // the spikes: a cross, thinning out
+      const ax = Math.abs(dx), ay = Math.abs(dy);
+      if ((ax < 0.6 && ay < sp) || (ay < 0.6 && ax < sp)) { const q = Math.max(ax, ay) / sp; if (1 - q > bayer(i, j) * 0.9) c[o] = q < 0.4 ? WH : S.l1; }
+    }
+    return { cv: bufToCanvas(c, W, W), R: W / 2 };
+  });
 }
 
 // A seam of gold, r px: a glinting nugget cluster.
@@ -228,21 +245,6 @@ function drawJackOrbit(pcx, pcy, P) {
   jackHalo(x, y, r * 1.6);
   ctx.drawImage(sp, Math.round(x - sp.width / 2), Math.round(y - sp.height / 2));
   jackTwinkle(x, y, sp.width, sp.height, J.seed);
-  ctx.globalAlpha = 1;
-  jackSeen(J, x, y);
-}
-// The galaxy (renderGalaxy): a golden star, bent by your lens like the rest.
-function drawJackGalaxy(lens, ox, oy, Z) {
-  const J = JACK.it;
-  if (!J || J.kind !== 'star') return;
-  const [x, y] = lens(J.x * Z - ox, J.y * Z - oy), r = Math.max(2, Math.round(J.fit * Z / 2));
-  G = ctx;
-  ctx.globalAlpha = jackAlpha(J);
-  jackHalo(x, y, r * 1.8);
-  const sp = gild(starSprite(Math.min(r, 60), '#ffd75e').cv, 'st' + Math.min(r, 60));
-  drawScaled({ cv: sp, k: r > 60 ? r / 60 : 1 }, x, y, jackAlpha(J));
-  ctx.globalAlpha = jackAlpha(J);
-  jackTwinkle(x, y, r * 2, r * 2, J.seed);
   ctx.globalAlpha = 1;
   jackSeen(J, x, y);
 }

@@ -554,7 +554,9 @@ function craterAt(n, list) {
 // whatever is behind wraps round it, into an Einstein ring), then the horizon is black, rimmed by
 // a thin photon ring. glow 0..1: how bright the ring burns. Returns its projection.
 let _lensTmp = null;
-function vxHole(c, r, glow = 1, over = false) {
+const HOLE_RING = ['#7a2a10', '#e8701e', '#ffc060', '#fff4d8'].map(x => pk(x)), HOLE_RING_V = ['#3a1478', '#b070f0', '#e0b0ff', '#f4e4ff'].map(x => pk(x));
+const HOLE_GAS = ['#fff6e0', '#ffe08a', '#ffb040', '#f47a22', '#c8401a', '#7a2210'].map(x => pk(x)), HOLE_GAS_V = ['#ffffff', '#f4e4ff', '#e0b0ff', '#b070f0', '#7a38d0', '#3a1478'].map(x => pk(x));
+function vxHole(c, r, glow = 1, over = false, ring = HOLE_RING) {
   const p = vproj(c);
   if (!p) return null;
   const w = VX.w, h = VX.h, buf = VX.buf, zb = VX.zb, th = Math.max(1.2, r * p[3]), tE = th * 1.7, ext = Math.min(Math.hypot(w, h), tE * 3.2);
@@ -564,7 +566,7 @@ function vxHole(c, r, glow = 1, over = false) {
   if (!_lensTmp || _lensTmp.length < rw * rh) _lensTmp = new Uint32Array(rw * rh);
   const tmp = _lensTmp;
   for (let j = 0; j < rh; j++) tmp.set(buf.subarray((y0 + j) * w + x0, (y0 + j) * w + x1), j * rw);
-  const black = pk('#020208'), ring = [pk('#7a2a10'), pk('#e8701e'), pk('#ffc060'), pk('#fff4d8')], tE2 = tE * tE, cx = p[0], cy = p[1], zh = over ? 0 : p[2] - r;
+  const black = pk('#020208'), tE2 = tE * tE, cx = p[0], cy = p[1], zh = over ? 0 : p[2] - r;
   for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) {
     const dx = i + 0.5 - cx, dy = j + 0.5 - cy, d = Math.sqrt(dx * dx + dy * dy), o = j * w + i;
     if (d > ext) continue;
@@ -583,9 +585,9 @@ function vxHole(c, r, glow = 1, over = false) {
 // An accretion disk round a black hole at c (horizon r), in the plane with normal nrm: n bits of
 // gas on rings from 1.4 r to rOut, each going round at its own (Keplerian) pace, white-hot
 // within, red without; drawn before the hole, so its far side is seen bent over the top.
-// (In its own arrays, so it costs nothing to keep a thousand of them.)
-function holeDisk(c, r, nrm, rOut, n, t, bright = 1) {
-  const e1 = vperp(nrm), e2 = vcross(nrm, e1), cols = ['#fff6e0', '#ffe08a', '#ffb040', '#f47a22', '#c8401a', '#7a2210'].map(x => pk(x));
+// (In its own arrays, so it costs nothing to keep a thousand of them.) cols: hot to cool, packed.
+function holeDisk(c, r, nrm, rOut, n, t, bright = 1, cols = HOLE_GAS) {
+  const e1 = vperp(nrm), e2 = vcross(nrm, e1);
   for (let i = 0; i < n; i++) {
     const u = hash01(i, 1, 7810), rr = r * (1.4 + Math.pow(u, 1.6) * (rOut / r - 1.4)), w = 1.6 / Math.pow(rr / r, 1.5);
     const a = hash01(i, 2, 7811) * Math.PI * 2 + t * w, z = (hash01(i, 3, 7812) - 0.5) * rr * 0.04;
