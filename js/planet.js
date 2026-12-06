@@ -121,9 +121,11 @@ function moonCraters() {
 
 // One pixel of the moon, (x, y) in the unit disc; cs: the craters that may reach it.
 // Each crater is a bowl with a raised rim; the slopes they add up to tilt the
-// surface toward or away from the sun (upper left), so overlapping craters
-// shade naturally: the sunward inner wall dark, the far wall and rim bright.
-function moonPx(x, y, cs, i, j) {
+// surface toward or away from the sun L (upper left unless given: in orbit it
+// turns as you roll), so overlapping craters shade naturally: the sunward inner
+// wall dark, the far wall and rim bright.
+const MOON_SUN = [-0.55, -0.48, 0.68];
+function moonPx(x, y, cs, i, j, L = MOON_SUN) {
   const r2 = x * x + y * y;
   if (r2 > 1) return 0;
   const nz = Math.sqrt(1 - r2);
@@ -134,30 +136,33 @@ function moonPx(x, y, cs, i, j) {
     const dp = q < 1 ? 0.9 * q + 2 * Math.pow(q, 7) : -6 * (q - 1) * Math.exp(-((q - 1) ** 2) / 0.03); // d(profile)/dq
     gx += dp * dx / d; gy += dp * dy / d;
   }
-  const lit = Math.max(0, -0.55 * x - 0.48 * y + 0.68 * nz + 0.5 * (0.55 * gx + 0.48 * gy) * nz);
+  const lit = Math.max(0, L[0] * x + L[1] * y + L[2] * nz - 0.5 * (L[0] * gx + L[1] * gy) * nz);
   const f = fbm(x * 1.6 + 3, y * 1.6 - 2, 8801, 4);
   const alb = (0.74 + 0.26 * (1 - smooth01(0.5, 0.6, f))) * (0.92 + vnoise(x * 11, y * 11, 8802) * 0.16); // the dark seas
   return MOON_COLS[clamp(Math.floor((0.06 + lit * alb) * 7.6 + bayer(i, j) - 0.5), 0, 7)];
 }
 
 // Paint a moon of radius R into a Uint32 buffer, rows j0..j1.
-function moonRows(buf, R, j0, j1) {
+function moonRows(buf, R, j0, j1, L) {
   const W = 2 * R, cs = moonCraters();
   for (let j = j0; j < j1; j++) {
     const y = (j + 0.5 - R) / R, row = cs.filter(([, cy, cr]) => Math.abs(y - cy) < cr * 1.35);
-    for (let i = 0; i < W; i++) buf[j * W + i] = moonPx((i + 0.5 - R) / R, y, row, i, j);
+    for (let i = 0; i < W; i++) buf[j * W + i] = moonPx((i + 0.5 - R) / R, y, row, i, j, L);
   }
 }
 
-function smallMoon(R) {
-  let s = MOON.small.get(R);
+// (lit by the sun L if given, to the nearest eighth in each direction, so a moving sun
+// redraws it now and then rather than every frame)
+function smallMoon(R, L) {
+  const q = L && L.map(c => Math.round(c * 8) / 8), key = q ? R + ':' + q.join(',') : R;
+  let s = MOON.small.get(key);
   if (!s) {
     const buf = new Uint32Array(4 * R * R);
-    moonRows(buf, R, 0, 2 * R);
+    moonRows(buf, R, 0, 2 * R, q && (l => q.map(c => c / l))(Math.hypot(...q) || 1));
     outlineBuf(buf, 2 * R, 2 * R, pk('#0b0d18'));
     s = { buf, R, cv: bufToCanvas(buf, 2 * R, 2 * R) };
     if (MOON.small.size > 80) MOON.small.delete(MOON.small.keys().next().value);
-    MOON.small.set(R, s);
+    MOON.small.set(key, s);
   }
   return s;
 }
