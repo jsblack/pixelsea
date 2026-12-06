@@ -58,16 +58,10 @@ const HULLS = {
     sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'core', alt: 0, deck: 0, push: 1, drag: 1,
     probes: [],
   },
-  // the gas giant, in the star system (km): heavier, a little slower to answer
-  giant: { // (quicker since playtesting: the system's big, and seen in 3D it should rush past)
-    baseLen: 60, beam: 60, speed: 2.1, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
-    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'system', alt: 0, deck: 0, push: 1.6, drag: 0.6,
-    probes: [],
-  },
-  // the red giant you swell into: slow and heavy (system.js)
-  redgiant: {
-    baseLen: 60, beam: 60, speed: 0.8, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
-    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'system', alt: 0, deck: 0, push: 1.2, drag: 0.5,
+  // the wrecking ball in the star system (km, sol.js): the same, growing by orders of magnitude
+  sol: {
+    baseLen: 60, beam: 60, speed: 2.2, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
+    sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'sol', alt: 0, deck: 0, push: 1, drag: 1,
     probes: [],
   },
   // the black holes, in the galaxy (light-years): quick to answer, they drift when you let go (galaxy.js)
@@ -127,7 +121,7 @@ function makeClass() {
     sternU: H.sternU * s, half: H.half * s, spray: H.spray, fly: !!H.fly,
     alt: (H.alt ?? (def === 'sky' ? 0.28 + 0.16 * growthProgress() : 0.32)) * len,  // flying height (flyers only; the sky ship climbs as it grows)
     deck: (H.deck ?? 4) * s,     // height of the deck / top surface above the hull's base
-    space: H.space || false, drag: H.drag, grip: H.grip, push: H.push, // its realm in space ('orbit', 'system'); drag along the heading and grip across it; in space, how fast it answers a push
+    space: H.space || false, drag: H.drag, grip: H.grip, push: H.push, // its realm in space ('orbit', 'core', 'sol', 'galaxy', 'web'); drag along the heading and grip across it; in space, how fast it answers a push
     smoke: H.smoke && { u: H.smoke.u * s, z: H.smoke.z * s },
     radar: H.radar && { u: H.radar.u * s, z: H.radar.z * s },
     probes: H.probes.map(([u, v]) => [u * s, v * s]),
@@ -307,8 +301,7 @@ function spaceControls() {
 // stop when you let go. The body turns to face the push (its dust puffs out behind).
 function spaceMove(dt) {
   if (boat.cls.space === 'orbit') { spaceRoll(dt); return; } // the planetoid rolls the planet instead (space.js)
-  if (boat.cls.space === 'system') { systemSteer(dt); return; } // the star system is seen in 3D, from behind you: steer like a ship (system3d.js)
-  if (boat.cls.space === 'web' || boat.cls.space === 'core') return; // the end drifts about the screen (web.js); the wrecking ball flies itself (wreck.js)
+  if (boat.cls.space === 'web' || boat.cls.space === 'core' || boat.cls.space === 'sol') return; // the end drifts about the screen (web.js); the wrecking ball flies itself (wreck.js)
   const C = boat.cls, [px, py] = spaceControls();
   boat.thrust = px || py ? 1 : 0;
   const k = 1 - Math.exp(-dt * (boat.thrust ? C.push : C.drag));

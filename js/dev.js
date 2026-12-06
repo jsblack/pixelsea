@@ -102,22 +102,12 @@ function devPanel() {
     `coast    ${DEV.coast ? (DEV.coast.r / 1000 * 1.4).toFixed(1) + ' km ' + compass(DEV.coast.a) : 'none within 170 km'}   [Shift+C: jump to a port city]`,
   ];
   lines.splice(5, 0, `combo    x${COMBO.mult.toFixed(1)} (${COMBO.n} in a row, best x${COMBO.best.toFixed(1)})   jackpot ${JACK.it ? JACK.it.kind + ' out there, ' + Math.max(0, JACK_LIFE - JACK.it.t).toFixed(0) + ' s left' : jackKind() ? 'in ' + Math.max(0, JACK.next).toFixed(0) + ' s' : 'none here'} (${JACK.caught} caught)   [J: one now]`);
-  if (boat.cls.space === 'system') { // the star system: what is left of it
-    lines.pop();
-    const left = k => SYS.bodies.filter(b => b.kind === k && !b.eaten).length;
-    lines.push(`system   ${left('rock')} rocky planets, ${left('moon')} moons, ${left('giant')} giants, ${SYS.belt.n - SYS.belt.gone.reduce((a, g) => a + g, 0)} belt rocks, ${SYS.comets.filter(c => !c.gone).length} comets left   sun ${['blazing', 'going', 'eaten'][SYS.sun.state]}`);
-    lines.push(`         swallows the Sun at ${SUN_PULL} km`);
-  }
   if (boat.cls.space === 'orbit') { // in orbit: what is left of the planet
     lines.pop();
     const labs = GLOBE.labels.slice(1).filter(L => L.km2 > 400), left = k => labs.filter(L => L.kind === k && !L.eaten).length; // (not counting islets)
     const feats = k => SURF.feats.filter(f => f.kind === k && !featGone(f)).length;
     lines.push(`planet   ${left(G_LAND)} of ${labs.filter(L => L.kind === G_LAND).length} continents, ${left(G_ICE)} pieces of ice, ${feats('city')} cities, ${feats('volcano')} volcanoes, ${feats('storm')} hurricanes, ${SURF.sats.filter(s => !s.eaten).length} satellites left`);
     lines.push(`         moon ${['in orbit', 'falling', 'down'][SPACE.moon.state]} (pulled down at ${MOON_AT * 100}% grown, or when the planet is bare)   planet ${['whole', 'breaking up', 'gone'][SPACE.planet.state]} (from the moon's impact)`);
-  }
-  if (boat.cls.def === 'redgiant') { // swelling, then the collapse
-    const n = SYS.rg && SYS.rg.nova;
-    lines.push(`         ${n ? 'collapsing: ' + n.t.toFixed(1) + ' s (the supernova at ' + NOVA.still + ' s)' : 'swelling to ' + (STAGES[boat.stage].maxLen / 1000) + ',000 km over ' + RG_SWELL + ' s, then the collapse'}`);
   }
   if (boat.cls.space === 'galaxy') { // the black holes
     lines.pop();
@@ -179,7 +169,7 @@ function devShiftStage(dir) {
 function devGrowTo(f) {
   const S = STAGES[boat.stage], top = isFinite(S.evolveAt) ? S.evolveAt : S.maxLen;
   if (!top) return;
-  boat.len = boat.lenTarget = S.len0 + (top - S.len0) * f;
+  boat.len = boat.lenTarget = lenAtProgress(f, S);
   boat.cls = makeClass();
   syncLevelUps(); // (a dev jump hands out no level-ups: L does)
   if (!boat.cls.space && hullHits(boat.x, boat.y, boat.a)) [boat.x, boat.y] = findWater(boat.x, boat.y, -0.05);

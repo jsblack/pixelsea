@@ -142,6 +142,7 @@ function spaceResume() {
   boat.x = boat.y = boat.vx = boat.vy = 0;
   cam.x = SPACE.camX; cam.y = SPACE.camY;
   if (SPACE.planet.state === 2) SPACE.planet.after = 0;
+  SPACE.drop = null; // (back from the wrecking ball: dev keys)
   zoomTo(zoomFor(boat.len), true);
 }
 

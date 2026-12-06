@@ -159,6 +159,7 @@ function voxLayer(B, rf) {
 // Carve a capsule from world point a to b, radius r, out of body B. Returns the mass removed
 // (voxels' volume times their layer's density; the volume left is kept in B.vol).
 function voxCarve(B, a, b, r) {
+  B.cut = 0;
   if (B.gone) return 0;
   const c = [B.x, B.y, B.z];
   const pa = m3tv(B.rot, vsub(a, c)), pb = m3tv(B.rot, vsub(b, c)), h = B.h, N = B.N, E = B.E;
@@ -197,6 +198,7 @@ function voxCarve(B, a, b, r) {
   }
   B.vol -= n;
   B.eaten += mass;
+  B.cut = n * h3; // (the volume carved, for how hard it was going)
   return mass;
 }
 
@@ -520,9 +522,10 @@ function shadeCol(c, s) {
   const R2 = Math.min(255, (c & 255) * s), G2 = Math.min(255, ((c >>> 8) & 255) * s), B2 = Math.min(255, ((c >>> 16) & 255) * s);
   return (255 << 24 | (B2 | 0) << 16 | (G2 | 0) << 8 | (R2 | 0)) >>> 0;
 }
+// (a texel baked with alpha below 255 glows by itself: lava, city lights)
 function texSurf(B, nx, ny, nz, lit, i, j, mu) {
   const c = texAt(B.tex, nx, ny, nz);
-  if (B.selfLit) return c;
+  if (B.selfLit || (c >>> 24) !== 255) return (c | 0xff000000) >>> 0;
   const s = clamp(Math.floor((0.1 + Math.max(0, lit) * 1.05) * 6 + bayer(i, j) - 0.5) / 6, 0.08, 1.15);
   return shadeCol(c, s);
 }
@@ -543,4 +546,93 @@ function craterAt(n, list) {
     if (d < 0.85) v = Math.min(v, -1 + d * 0.5); else if (d < 1.15) v = Math.max(v, 1 - Math.abs(d - 1) / 0.15);
   }
   return v;
+}
+
+// ---- black holes ------------------------------------------------------------------------------
+// A black hole at c with a horizon of radius r: the frame already drawn round it is bent by its
+// gravity (each pixel at angle θ from it on screen shows what lies at θ - θE²/θ: the far side of
+// whatever is behind wraps round it, into an Einstein ring), then the horizon is black, rimmed by
+// a thin photon ring. glow 0..1: how bright the ring burns. Returns its projection.
+let _lensTmp = null;
+function vxHole(c, r, glow = 1, over = false) {
+  const p = vproj(c);
+  if (!p) return null;
+  const w = VX.w, h = VX.h, buf = VX.buf, zb = VX.zb, th = Math.max(1.2, r * p[3]), tE = th * 1.7, ext = Math.min(Math.hypot(w, h), tE * 3.2);
+  const x0 = Math.max(0, Math.floor(p[0] - ext)), x1 = Math.min(w, Math.ceil(p[0] + ext)), y0 = Math.max(0, Math.floor(p[1] - ext)), y1 = Math.min(h, Math.ceil(p[1] + ext));
+  if (x0 >= x1 || y0 >= y1) return p;
+  const rw = x1 - x0, rh = y1 - y0;
+  if (!_lensTmp || _lensTmp.length < rw * rh) _lensTmp = new Uint32Array(rw * rh);
+  const tmp = _lensTmp;
+  for (let j = 0; j < rh; j++) tmp.set(buf.subarray((y0 + j) * w + x0, (y0 + j) * w + x1), j * rw);
+  const black = pk('#020208'), ring = [pk('#7a2a10'), pk('#e8701e'), pk('#ffc060'), pk('#fff4d8')], tE2 = tE * tE, cx = p[0], cy = p[1], zh = over ? 0 : p[2] - r;
+  for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) {
+    const dx = i + 0.5 - cx, dy = j + 0.5 - cy, d = Math.sqrt(dx * dx + dy * dy), o = j * w + i;
+    if (d > ext) continue;
+    if (d < th) { buf[o] = black; zb[o] = zh; VX.idb[o] = 0; continue; }
+    // the bend, fading out toward the edge of the lens so there's no seam
+    const fade = 1 - smooth01(ext * 0.55, ext, d), s = 1 - tE2 / (d * d) * fade;
+    const si = Math.floor(cx + dx * s - x0), sj = Math.floor(cy + dy * s - y0);
+    if (si >= 0 && sj >= 0 && si < rw && sj < rh) buf[o] = tmp[sj * rw + si];
+    // the photon ring, just outside the horizon
+    const q = (d - th) / (th * 0.22);
+    if (q < 1) { const k = (1 - q) * glow * 3.2 + (bayer(i, j) - 0.5) * 0.8; if (k > 0.4) buf[o] = ring[Math.min(3, k | 0)]; }
+  }
+  return p;
+}
+
+// An accretion disk round a black hole at c (horizon r), in the plane with normal nrm: n bits of
+// gas on rings from 1.4 r to rOut, each going round at its own (Keplerian) pace, white-hot
+// within, red without; drawn before the hole, so its far side is seen bent over the top.
+// (In its own arrays, so it costs nothing to keep a thousand of them.)
+function holeDisk(c, r, nrm, rOut, n, t, bright = 1) {
+  const e1 = vperp(nrm), e2 = vcross(nrm, e1), cols = ['#fff6e0', '#ffe08a', '#ffb040', '#f47a22', '#c8401a', '#7a2210'].map(x => pk(x));
+  for (let i = 0; i < n; i++) {
+    const u = hash01(i, 1, 7810), rr = r * (1.4 + Math.pow(u, 1.6) * (rOut / r - 1.4)), w = 1.6 / Math.pow(rr / r, 1.5);
+    const a = hash01(i, 2, 7811) * Math.PI * 2 + t * w, z = (hash01(i, 3, 7812) - 0.5) * rr * 0.04;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const P = [c[0] + (e1[0] * ca + e2[0] * sa) * rr + nrm[0] * z, c[1] + (e1[1] * ca + e2[1] * sa) * rr + nrm[1] * z, c[2] + (e1[2] * ca + e2[2] * sa) * rr + nrm[2] * z];
+    const p = vproj(P);
+    if (!p) continue;
+    const k = Math.min(5, Math.floor(Math.pow(u, 0.7) * 6 / Math.max(0.3, bright) + hash01(i, 4, 7813) * 0.8));
+    vxPx(p[0], p[1], p[2], cols[k], u < 0.25);
+  }
+}
+
+// ---- rocks and suns ------------------------------------------------------------------------------
+// A lumpy rock of radius rad at c, lit from the point Lpos, in a palette (packed, dark → bright).
+function vxRock(c, rad, Lpos, pal, seed) {
+  const p = vproj(c);
+  if (!p) return null;
+  const sr = rad * p[3];
+  if (sr < 0.7) { vxPx(p[0], p[1], p[2], pal[Math.min(pal.length - 1, 3)], false); return p; }
+  const w = VX.w, h = VX.h, buf = VX.buf, zb = VX.zb, e = sr * 1.1 + 1;
+  const x0 = Math.max(0, Math.floor(p[0] - e)), x1 = Math.min(w, Math.ceil(p[0] + e)), y0 = Math.max(0, Math.floor(p[1] - e)), y1 = Math.min(h, Math.ceil(p[1] + e));
+  const L = vnorm(vsub(Lpos, c)), Lx = vdot(L, VCAM.R), Ly = vdot(L, VCAM.U), Lz = -vdot(L, VCAM.F), n = pal.length, s7 = seed % 97;
+  for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) {
+    const x = (i + 0.5 - p[0]) / sr, y = -(j + 0.5 - p[1]) / sr, r2 = x * x + y * y, a = Math.atan2(y, x);
+    const lim = 0.8 + 0.2 * vnoise(a * 1.6 + s7, s7, 8910);
+    if (r2 > lim * lim) continue;
+    const o = j * w + i, z = Math.sqrt(Math.max(0, lim * lim - r2)) / lim;
+    if (p[2] - z * rad >= zb[o]) continue;
+    const l = (Lx * x + Ly * y) / lim + Lz * z + (vnoise(x * 3 + s7, y * 3, 8911) - 0.5) * 0.5;
+    buf[o] = pal[clamp(Math.floor((0.12 + Math.max(0, l) * 0.85) * n + bayer(i, j) - 0.5), 0, n - 1)];
+    zb[o] = p[2] - z * rad;
+  }
+  return p;
+}
+
+// A star's corona: a dithered glow round its disc (centre c, radius R) over the empty sky.
+function vxCorona(c, R, cols, reach = 1.3) {
+  const p = vproj(c);
+  if (!p) return;
+  const w = VX.w, h = VX.h, buf = VX.buf, zb = VX.zb, P = R * p[3], ext = P * (1 + reach);
+  const x0 = Math.max(0, Math.floor(p[0] - ext)), x1 = Math.min(w, Math.ceil(p[0] + ext)), y0 = Math.max(0, Math.floor(p[1] - ext)), y1 = Math.min(h, Math.ceil(p[1] + ext));
+  for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) {
+    const o = j * w + i;
+    if (zb[o] < Infinity) continue;
+    const d = Math.hypot(i + 0.5 - p[0], j + 0.5 - p[1]) / P;
+    if (d < 1 || d > 1 + reach) continue;
+    const q = Math.pow(1 - (d - 1) / reach, 2.2) * (0.85 + 0.15 * vnoise(Math.atan2(j - p[1], i - p[0]) * 5, T * 0.3, 7830));
+    if (q > bayer(i, j) * 0.95 + 0.03) buf[o] = cols[Math.min(cols.length - 1, Math.floor((1 - q) * cols.length))];
+  }
 }

@@ -10,30 +10,20 @@
 // then a glowing mantle, a molten outer core and a white-hot inner core that
 // is too hard to break until you're halfway grown: the richest meal of all.
 //
-// You fly free, in any direction (6DOF): W/A/S/D or the arrows (or the
-// pointer) turn you the way you push on screen, Q/E roll, Space boosts. There
-// is no top speed to speak of: gravity is your engine. Fall toward the planet
-// and you pick up speed, whip round it or through it, and are flung out the
-// far side; slingshot round the moon too. Tunnelling slows you as you plough
-// through rock; everything you carve out is eaten, and you grow by its volume
-// (the core weighs most). The moon orbits on a tilt: tunnel through it as well.
+// You fly free, in any direction (ball.js), gravity your engine: fall toward
+// the planet and you pick up speed, whip round it or through it, and are flung
+// out the far side; slingshot round the moon too. Everything you carve out is
+// eaten, and you grow by its volume (the core weighs most). The moon orbits on a tilt: tunnel through it as well.
 // When the planet is mostly hollowed out its remains break up and fall into
 // you, and you're as heavy as a world: on to the star system.
 // ---------------------------------------------------------------------------
 
 const WRECK = {
-  on: false, t: 0, planet: null, moon: null, sun: null,
-  p: [0, 0, 0], v: [0, 0, 0], spin: null, heat: 0, rock: 0, wasIn: false,
-  F: [0, 0, -1], U: [0, -1, 0], clip: 0, intro: null, fin: null, K: 1, bs: null, roll: 0,
-  moonA: 0, moonE1: null, moonE2: null,
+  on: false, t: 0, planet: null, moon: null, sun: null, K: 1, world: null,
+  moonA: 0, moonDir: 1, moonE1: null, moonE2: null,
 };
 const WK_GM = 945000;             // the planet's pull (km³/s²): a skimming orbit takes about 10 s
 const WK_MOON_GM = 0.06;          // the moon's pull, of the planet's
-const WK_TURN = 1.7;              // how fast you turn (rad/s)
-const WK_BOOST = 2.6;             // Space: thrust, in cruising speeds per second
-const WK_TOP = 6;                 // ...up to this many cruising speeds (gravity can take you past it)
-const WK_DRAG = 1.3;              // ploughing through solid rock slows you this much a second
-const WK_CHASE = 6.5;             // the camera rides this many radii behind you
 const WK_HARD = 0.2, WK_HARD_UNTIL = 0.5; // the inner core (radius fraction): too hard to break until this far grown
 const WK_EAT = 0.82;              // eat this share of the planet (by mass) to reach WK_EAT_TO grown
 const WK_EAT_TO = 0.9;
@@ -120,40 +110,32 @@ function wreckEnter() {
   wreckMoonPlace(0);
   // how much the planet is worth: eating WK_EAT of it (by mass) takes you to WK_EAT_TO grown
   const St = STAGES[boat.stage], Lt = St.len0 + (St.maxLen - St.len0) * WK_EAT_TO;
-  W.planet.mass0 = wreckMass(W.planet);
+  W.planet.mass0 = voxMass(W.planet);
   W.K = ((Lt / 2) ** 3 - (St.len0 / 2) ** 3) / (WK_EAT * W.planet.mass0 * 0.2387);
-  // you: over the very spot the planetoid hung above, dropping onto the planet's face
+  W.world = {
+    bodies: [W.planet, W.moon], home: [0, 0, 0], tether: PLANET_KM * 5.5, light: { L: W.sun },
+    pull: wreckPull, up: p => W.planet.gone ? null : vnorm(p), intro: wreckIntro,
+    drawOver: () => { if (!W.planet.gone && !BALL.fin && !BALL.intro) ballPointTo([0, 0, 0], PLANET_KM, '#7fb8ff', '#e8f4ff'); },
+  };
+  // you: over the very spot the planetoid hung above (as orbit saw it: x right, y down, z toward
+  // you; here y is up), dropping onto the planet's face
   const a = boat.a, alt = PLANET_KM + 70, vo = Math.sqrt(WK_GM / alt);
-  W.p = [0, 0, alt];
-  W.v = vadd(vscale([Math.cos(a), -Math.sin(a), 0], vo * 0.8), [0, 0, -1], vo * 0.3);
-  W.spin = m3id(); W.heat = 1; W.rock = 0; W.wasIn = false; W.clip = 0; W.roll = 0; W.fin = null; W.t = 0;
-  W.F = vnorm(W.v); W.U = vnorm(vsub([0, 0, 1], vscale(W.F, W.F[2])));
+  ballReset([0, 0, alt], vadd(vscale([Math.cos(a), -Math.sin(a), 0], vo * 0.8), [0, 0, -1], vo * 0.3), [0, 0, 1]);
   // the camera swoops down from where it looked from orbit (straight down at the planet, north up,
   // the planet filling the view at the planetoid's zoom) to its place behind you
   const P0 = PLANET_KM * (fromOrbit ? ZOOM : planetoidMinZoom()), Dc = 1500;
-  W.intro = { t: 0, dur: fromOrbit ? 3 : 1.8, D: Dc, U: [0, 1, 0], f: P0 * Math.sqrt(Dc * Dc - PLANET_KM * PLANET_KM) / PLANET_KM };
-  VX.parts.length = 0; VX.bits.length = 0; VX.flash = fromOrbit ? 0.9 : 0.4;
-  boat.x = boat.y = boat.vx = boat.vy = 0; boat.alt = 0;
+  BALL.intro = { t: 0, dur: fromOrbit ? 3 : 1.8, D: Dc, u: [0, 0, 1], U: [0, 1, 0], f: P0 * Math.sqrt(Dc * Dc - PLANET_KM * PLANET_KM) / PLANET_KM };
+  VX.flash = fromOrbit ? 0.9 : 0.4;
+  W.t = 0;
   W.on = true;
   lastView = null;
 }
 function wreckLeave() { WRECK.on = false; }
+function wreckIntro(I, e, cam) { camSwing([0, 0, 0], I, e, cam); }
 
 // The orbit realm's view is x right, y down, z toward you (space.js, globe.js); here y is up.
 // A turn from there, as one here (with the body's y flipped too, so it stays a turn).
 function m3flipY(M) { const N = new Float64Array(M); N[1] = -N[1]; N[3] = -N[3]; N[5] = -N[5]; N[7] = -N[7]; return N; }
-
-// What a body's rock weighs in all (by its layers).
-function wreckMass(B) {
-  const N = B.N, h = B.h, h3 = h * h * h;
-  let m = 0;
-  for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    if (B.sdf[(z * N + y) * N + x] <= 0) continue;
-    const cx = x + 0.5 - N / 2, cy = y + 0.5 - N / 2, cz = z + 0.5 - N / 2;
-    m += voxLayer(B, Math.sqrt(cx * cx + cy * cy + cz * cz) * h / B.R).dens * h3;
-  }
-  return m;
-}
 
 function wreckMoonPlace(dt) {
   const W = WRECK, M = W.moon;
@@ -163,289 +145,34 @@ function wreckMoonPlace(dt) {
   if (dt) m3spin(M.rot, dt * MOON_W);
 }
 
+// Gravity: the planet (lighter as it's eaten) and the moon.
+function wreckPull(p, a, gk) {
+  const P = WRECK.planet, M = WRECK.moon;
+  if (!P.gone) gravityOf(p, bodyAt(P), WK_GM * gk * (0.3 + 0.7 * P.vol / P.vol0), P.R, a);
+  if (!M.gone) gravityOf(p, bodyAt(M), WK_GM * gk * WK_MOON_GM * (M.vol / M.vol0), M.R, a);
+}
+
 // ---- a frame ------------------------------------------------------------------------------------
 function wreckFrame(dt) {
   updateBoat(dt);
   wreckUpdate(dt);
   if (boat.cls.space !== 'core') return; // just left for the star system
-  wreckCamera(dt);
-  wreckRender();
-}
-
-// The pull of a body on the ball at p: as a point outside it, falling off linearly inside it.
-function gravityOf(p, c, GM, R) {
-  const d = vsub(c, p), r = vlen(d), k = r > R ? GM / (r * r * r) : GM / (R * R * R);
-  return vscale(d, k);
+  ballCamera(dt, WRECK.world);
+  ballRender(WRECK.world);
 }
 
 function wreckUpdate(dt) {
-  const W = WRECK, C = boat.cls, r = boat.len / 2, P = W.planet, M = W.moon;
+  const W = WRECK, P = W.planet, M = W.moon, B = BALL;
   W.t += dt;
   VX.flash = Math.max(0, VX.flash - dt * 1.2);
   m3spin(P.rot, dt * SPIN_W);
   wreckMoonPlace(dt);
   P.hard = growthProgress() < WK_HARD_UNTIL ? WK_HARD : 0;
-  if (W.fin) { wreckFinale(dt); if (boat.cls.space !== 'core') return; }
-  // steering: turn the way you push on screen; roll; boost
-  const intro = W.intro && W.intro.t < W.intro.dur * 0.45;
-  let sx = 0, sy = 0, roll = 0;
-  if (!intro && !W.fin) {
-    if (keys.KeyA || keys.ArrowLeft) sx -= 1;
-    if (keys.KeyD || keys.ArrowRight) sx += 1;
-    if (keys.KeyW || keys.ArrowUp) sy -= 1;
-    if (keys.KeyS || keys.ArrowDown) sy += 1;
-    if (keys.KeyQ) roll -= 1;
-    if (keys.KeyE) roll += 1;
-    if (!sx && !sy && touch.active) {
-      const [dx, dy] = pointerFromPlayer(), l = Math.hypot(dx, dy);
-      if (l > 12) { const k = clamp(l / (innerHeight * 0.25), 0, 1) / l; sx = dx * k; sy = dy * k; }
-    }
-  }
-  W.roll = roll;
-  const boost = !intro && !W.fin && (keys.Space || keys.ShiftLeft || keys.ShiftRight);
-  boat.thrust = sx || sy || boost ? 1 : 0;
-  const cruise = C.maxSpd, sub = dt > 1 / 50 ? 3 : 2, h = dt / sub, gGrow = (boat.len / STAGES[boat.stage].len0) ** 2;
-  let eaten = 0, ateMoon = 0;
-  const p0 = W.p.slice();
-  for (let k = 0; k < sub; k++) {
-    let sp = vlen(W.v);
-    const u = sp > 1e-6 ? vscale(W.v, 1 / sp) : W.F;
-    // turn: the velocity swings toward the push, keeping its speed
-    const push = vadd(vscale(VCAM.R, sx), VCAM.U, -sy), pl = vlen(push);
-    if (pl > 1e-3) {
-      const ax = vcross(u, push), al = vlen(ax);
-      if (al > 1e-6) { W.v = vrot(W.v, vscale(ax, 1 / al), Math.min(pl, 1) * WK_TURN * h * Math.min(1, al / pl + 0.3)); }
-    }
-    // gravity: the planet (lighter as it's eaten) and the moon. (It pulls harder as you grow, so a
-    // slingshot feels the same at any size: orbits take the same number of your own lengths.)
-    const frac = P.vol / P.vol0, gk = WK_GM * gGrow, a = P.gone ? [0, 0, 0] : gravityOf(W.p, [P.x, P.y, P.z], gk * (0.3 + 0.7 * frac), P.R);
-    if (!M.gone) { const am = gravityOf(W.p, [M.x, M.y, M.z], gk * WK_MOON_GM * (M.vol / M.vol0), M.R); a[0] += am[0]; a[1] += am[1]; a[2] += am[2]; }
-    // far out, a tether back (so you can't get lost in the dark)
-    const dc = vlen(W.p);
-    if (dc > PLANET_KM * 5.5) { const k2 = (dc - PLANET_KM * 5.5) / PLANET_KM * 8; a[0] -= W.p[0] / dc * k2 * cruise; a[1] -= W.p[1] / dc * k2 * cruise; a[2] -= W.p[2] / dc * k2 * cruise; }
-    W.v = vadd(W.v, a, h);
-    sp = vlen(W.v);
-    // cruise (never slower than this), boost, and a cap well past it
-    let want = sp;
-    if (sp < cruise) want = sp + (cruise - sp) * (1 - Math.exp(-h * 1.6));
-    if (boost && want < cruise * WK_TOP) want = Math.min(cruise * WK_TOP, want + cruise * WK_BOOST * h);
-    if (want > cruise * WK_TOP * 1.6) want = cruise * WK_TOP * 1.6;
-    if (sp > 1e-6) W.v = vscale(W.v, want / sp);
-    // move, carving out everything in the way
-    const q0 = W.p.slice();
-    W.p = vadd(W.p, W.v, h);
-    if (!W.fin) {
-      const m1 = voxCarve(P, q0, W.p, r * 1.06), m2 = voxCarve(M, q0, W.p, r * 1.06);
-      eaten += m1 + m2; ateMoon += m2;
-      // ploughing through rock slows you, by how much of the way was solid
-      const swept = Math.PI * r * r * vlen(vsub(W.p, q0)) * 1.4;
-      const solid = swept > 0 ? clamp((m1 / 1.4 + m2) / swept, 0, 1) : 0;
-      if (solid > 0) W.v = vscale(W.v, Math.exp(-h * WK_DRAG * solid));
-    }
-    // the inner core: a wall until you're halfway grown
-    if (P.hard > 0 && !P.gone) {
-      const cp = vsub(W.p, [P.x, P.y, P.z]), d = vlen(cp), lim = P.hard * P.R + r;
-      if (d < lim) {
-        const n = vscale(cp, 1 / (d || 1)), vn = vdot(W.v, n);
-        W.p = vadd([P.x, P.y, P.z], n, lim);
-        if (vn < 0) { W.v = vadd(W.v, n, -1.7 * vn); wreckSparks(vadd(W.p, n, -r), 30, ['#ffffff', '#fff2d0', '#ffd88a']); boat.bump = 0.25; }
-      }
-    }
-  }
-  // the ball's own roll, and its heat (up when you're in rock)
-  const sp = vlen(W.v), u = sp > 1e-6 ? vscale(W.v, 1 / sp) : W.F, ax = vnorm(vcross(W.U, u));
-  if (sp > 1e-6) m3turnW(W.spin, ax, sp * dt / Math.max(r, 1e-3));
-  W.rock = eaten > 0 ? Math.min(1, W.rock + dt * 6) : Math.max(0, W.rock - dt * 2.5);
-  W.heat += ((eaten > 0 ? 1 : 0.18) - W.heat) * (1 - Math.exp(-dt * (eaten > 0 ? 4 : 0.6)));
-  // punching in: a burst of rock where you hit, and debris
-  const inRock = eaten > 0;
-  if (inRock && !W.wasIn && sp > cruise * 0.8) { wreckSparks(vadd(W.p, u, r), 40, ['#c4a27a', '#9a7a58', '#ffb040', '#ffffff']); boat.flash = 0.3; }
-  W.wasIn = inRock;
-  if (inRock) {
-    // rock spraying back out of the hole, and bits drawn into you
-    const deep = vlen(W.p) / PLANET_KM;
-    const cols = deep > 0.86 ? ['#54402f', '#755a42', '#9a7a58', '#c4a27a'] : deep > 0.62 ? ['#922c0e', '#ba4614', '#e0661e', '#ffb040'] : ['#ffa838', '#ffd060', '#ffe89a', '#ffffff'];
-    for (let k = 0; k < 3; k++) {
-      const off = vadd(vscale(vrand(), r * (0.9 + Math.random() * 0.6)), u, r * 0.6);
-      vxBit(off, rpick(cols), 0.35 + Math.random() * 0.3, Math.random() < 0.3);
-    }
-    if (Math.random() < 0.6) vxPart(vadd(W.p, u, -r), vadd(vscale(W.v, -0.25), vrand(), sp * 0.25), rpick(cols), 0.6 + Math.random() * 0.6, Math.random() < 0.3);
-  }
-  vxParticles(dt);
-  // growth: by volume (the core weighs most)
-  if (eaten > 0) wreckGrow(eaten);
-  if (M.vol < M.vol0 * 0.04 && !M.gone) { M.gone = true; wreckSparks([M.x, M.y, M.z], 50, ['#bfc2cf', '#9a9daf', '#ffb040']); }
-  if (!W.fin && (growthProgress() >= WK_FIN_AT || P.vol < P.vol0 * 0.15)) W.fin = { t: 0, shards: null };
-  boat.bump = Math.max(0, boat.bump - dt);
-}
-
-// M ← R·M, R a turn about the world axis k
-function m3turnW(M, k, ang) { m3turn(M, k[0], k[1], k[2], ang); }
-
-// Grow by mass eaten: your volume grows by it (times W.K).
-function wreckGrow(mass) {
-  const W = WRECK, L = boat.lenTarget, Ln = 2 * Math.cbrt((L / 2) ** 3 + W.K * mass * 0.2387);
-  grow((Ln * Ln - L * L) / GROW_K, 'flow');
-}
-
-function wreckSparks(p, n, cols) {
-  const r = boat.len / 2;
-  for (let i = 0; i < n; i++) vxPart(p, vscale(vrand(), r * (1 + Math.random() * 3)), rpick(cols), 0.4 + Math.random() * 0.6, Math.random() < 0.25);
-}
-
-// ---- the camera ---------------------------------------------------------------------------------
-// It rides behind you along your velocity, its up easing toward "away from the planet" (so the
-// horizon stays level as you orbit) unless you roll it. If rock comes between it and you, the
-// world is cut away just in front of you.
-function wreckCamera(dt) {
-  const W = WRECK, r = boat.len / 2, sp = vlen(W.v), P = W.planet;
-  const u = sp > 1e-6 ? vscale(W.v, 1 / sp) : W.F;
-  W.F = vnorm(vlerp(W.F, u, 1 - Math.exp(-dt * 3.2)));
-  // up: level with the planet below (or keep it), and roll
-  const ref = P.gone ? W.U : vnorm(vsub(W.p, [P.x, P.y, P.z]));
-  let Up = vsub(W.U, vscale(W.F, vdot(W.U, W.F)));
-  if (vlen(Up) < 1e-3) Up = vperp(W.F);
-  Up = vnorm(Up);
-  const lev = vsub(ref, vscale(W.F, vdot(ref, W.F)));
-  if (vlen(lev) > 0.15 && !W.roll) Up = vnorm(vlerp(Up, vnorm(lev), 1 - Math.exp(-dt * 1.1)));
-  if (W.roll) Up = vrot(Up, W.F, W.roll * 2.2 * dt);
-  W.U = Up;
-  const cruise = boat.cls.maxSpd, fast = clamp((sp / cruise - 1) / 3, 0, 1);
-  const D = r * WK_CHASE * (1 + fast * 0.25), C = vadd(vadd(W.p, W.F, -D), W.U, D * 0.26);
-  const look = vnorm(vsub(vadd(W.p, W.F, D * 0.55), C));
-  const fov = 1.12 + fast * 0.3, f = (VH / 2) / Math.tan(fov / 2);
-  let cam = { C, F: look, U: W.U, f };
-  // the swoop down from orbit: from straight over the planet (as orbit saw it) round to behind
-  // you, the camera swinging round the planet's centre and closing in as it zooms out, so the
-  // planet stays framed all the way
-  const I = W.intro;
-  if (I) {
-    I.t += dt;
-    const e = smooth01(0, I.dur, I.t);
-    if (I.t >= I.dur) W.intro = null;
-    else {
-      const Pc = [P.x, P.y, P.z], d1 = vsub(C, Pc), D1 = vlen(d1), u1 = vscale(d1, 1 / D1), u0 = [0, 0, 1];
-      const ax = vcross(u0, u1), al = vlen(ax), u = al > 1e-6 ? vrot(u0, vscale(ax, 1 / al), Math.atan2(al, vdot(u0, u1)) * e) : u1;
-      const Cq = vadd(Pc, u, Math.exp(Math.log(I.D) + (Math.log(D1) - Math.log(I.D)) * e)), tgt = vlerp(Pc, vadd(W.p, W.F, D * 0.55), e);
-      cam = { C: Cq, F: vnorm(vsub(tgt, Cq)), U: vnorm(vlerp(I.U, W.U, e)), f: Math.exp(Math.log(I.f) + (Math.log(f) - Math.log(I.f)) * e) };
-    }
-  }
-  vcamSet(cam.C, cam.F, cam.U, cam.f, r * 0.05);
-  // rock in the way: cut it away, just in front of you
-  const behind = vadd(W.p, VCAM.F, -r * 1.3), blocked = !P.gone && (voxSolid(P, cam.C) || voxBlocked(P, cam.C, behind)) || (!W.moon.gone && voxBlocked(W.moon, cam.C, behind));
-  const want = blocked ? vdot(vsub(W.p, cam.C), VCAM.F) - r * 1.3 : 0;
-  W.clip = blocked ? want : 0;
-  VCAM.clip = W.clip;
-  // (the rest of the game thinks in px per km at your distance)
-  ZOOM = VCAM.f / Math.max(1e-6, vlen(vsub(W.p, cam.C)));
-  cam.x = 0; cam.y = 0;
-}
-
-// ---- drawing ------------------------------------------------------------------------------------
-function wreckRender() {
-  const W = WRECK, r = boat.len / 2;
-  vxFrame();
-  vxSky();
-  vxSunAt(W.sun);
-  const sc = { L: W.sun, ball: W.p, ballR: r, heat: W.heat };
-  const bodies = [W.planet, W.moon].filter(B => !B.gone).sort((a, b) => vlen(vsub([b.x, b.y, b.z], VCAM.C)) - vlen(vsub([a.x, a.y, a.z], VCAM.C)));
-  for (const B of bodies) voxDraw(B, sc);
-  const over = W.clip > 0;
-  const bp = W.fin && W.fin.gone ? null : vxBall(W.p, r, W.sun, Math.max(W.heat, W.fin ? 1 : 0), W.spin, null, over);
-  vxDrawParticles(W.p, over);
-  vxDust(W.v, r, W.intro ? 0 : 1);
-  vxPresent();
-  W.bs = bp;
-  if (bp) setPlayerScreen(bp[0], bp[1]);
-  if (W.fin) wreckShards();
-  // the planet (or the moon) out of view: a marker at the edge pointing the way
-  const P = W.planet;
-  if (!P.gone && !W.fin && !W.intro) {
-    const pp = vproj([P.x, P.y, P.z]);
-    if (!pp || pp[0] < 0 || pp[1] < 0 || pp[0] > VW || pp[1] > VH) {
-      const big = pp && Math.abs(pp[0] - VW / 2) < P.R * pp[3] + VW / 2 && Math.abs(pp[1] - VH / 2) < P.R * pp[3] + VH / 2;
-      if (!big) edgeChevron(vdirOnScreen([P.x, P.y, P.z]), '#7fb8ff', '#e8f4ff');
-    }
-  }
-}
-
-// ---- the end of the planet ----------------------------------------------------------------------
-// Its remains (and the moon's, if any is left) are snapshot from the frame and broken into
-// pieces with molten edges, which fly apart and are drawn into you, worn away as they come.
-function wreckFinale(dt) {
-  const W = WRECK, F = W.fin, St = STAGES[boat.stage];
-  F.t += dt;
-  if (!F.shards && F.t > 0.05 && VX.idb) wreckShatter();
-  if (!F.shards) return;
-  F.bt = (F.bt || 0) + dt;
-  const n = F.shards.length || 1, L0 = F.L0, per = (St.maxLen * St.maxLen - L0 * L0) / n;
-  let left = 0;
-  const tx = W.bs ? W.bs[0] : VW / 2, ty = W.bs ? W.bs[1] : VH / 2;
-  for (const s of F.shards) {
-    if (s.done) continue;
-    left++;
-    s.rot += s.vr * dt;
-    if (F.bt < s.delay) { s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= Math.exp(-dt * 1.8); s.vy *= Math.exp(-dt * 1.8); continue; }
-    if (!s.home) s.home = { x: s.x, y: s.y, t: F.bt, sw: Math.random() < 0.5 ? -1 : 1 };
-    const e = (F.bt - s.home.t) / s.dur;
-    if (e >= 1) { s.done = true; boat.lenTarget = Math.min(St.maxLen, Math.sqrt(boat.lenTarget * boat.lenTarget + per)); boat.flash = 0.25; continue; }
-    const q = e * e, th = s.home.sw * 1.7 * e, c = Math.cos(th), sn = Math.sin(th), dx = s.home.x - tx, dy = s.home.y - ty;
-    s.x = tx + (dx * c - dy * sn) * (1 - q); s.y = ty + (dx * sn + dy * c) * (1 - q);
-    s.k = 1 - 0.85 * q;
-  }
-  if (!left && !F.after) { F.after = 0.001; boat.lenTarget = St.maxLen; VX.flash = 1; boat.flash = 1; }
-  if (F.after && (F.after += dt) > 1.6 && boat.stage < STAGES.length - 1) evolve();
-}
-
-function wreckShatter() {
-  const W = WRECK, F = W.fin, w = VX.w, h = VX.h, ids = VX.idb, buf = VX.buf;
-  F.L0 = boat.lenTarget;
-  let x0 = w, y0 = h, x1 = -1, y1 = -1;
-  for (let o = 0; o < w * h; o++) if (ids[o]) { const i = o % w, j = (o / w) | 0; if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; }
-  F.shards = [];
-  W.planet.gone = true; W.moon.gone = true;
-  VX.flash = 0.8;
-  if (x1 < 0) return;
-  const K = 28, seeds = [], own = new Int16Array(w * h).fill(-1), box = [];
-  for (let k = 0; k < K; k++) {
-    for (let tries = 0; tries < 40; tries++) {
-      const i = x0 + ((Math.random() * (x1 - x0 + 1)) | 0), j = y0 + ((Math.random() * (y1 - y0 + 1)) | 0);
-      if (ids[j * w + i]) { seeds.push([i, j]); break; }
-    }
-  }
-  for (const s of seeds) box.push([w, h, -1, -1]);
-  for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
-    const o = j * w + i;
-    if (!ids[o]) continue;
-    let best = 0, bd = 1e9;
-    for (let k = 0; k < seeds.length; k++) { const d = Math.hypot(i - seeds[k][0], j - seeds[k][1]) + vnoise(i * 0.3, j * 0.3, 9210 + k) * 14; if (d < bd) { bd = d; best = k; } }
-    own[o] = best;
-    const b = box[best];
-    if (i < b[0]) b[0] = i; if (j < b[1]) b[1] = j; if (i > b[2]) b[2] = i; if (j > b[3]) b[3] = j;
-  }
-  const tx = W.bs ? W.bs[0] : w / 2, ty = W.bs ? W.bs[1] : h / 2;
-  for (let k = 0; k < seeds.length; k++) {
-    const [bx0, by0, bx1, by1] = box[k];
-    if (bx1 < 0) continue;
-    const bw = bx1 - bx0 + 1, bh = by1 - by0 + 1, c = new Uint32Array(bw * bh);
-    for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) { const o = (by0 + j) * w + bx0 + i; if (own[o] === k) c[j * bw + i] = buf[o]; }
-    outlineBuf(c, bw, bh, pk('#ff6a1c'));
-    const sx = bx0 + bw / 2, sy = by0 + bh / 2, ox = sx - tx, oy = sy - ty, l = Math.hypot(ox, oy) || 1, spd = 20 + Math.random() * 50 + l * 0.4;
-    F.shards.push({ cv: bufToCanvas(c, bw, bh), w: bw, h: bh, x: sx, y: sy, vx: ox / l * spd, vy: oy / l * spd, rot: 0, vr: (Math.random() - 0.5) * 3, k: 1, delay: 0.3 + Math.random() * 0.5, dur: 1.2 + Math.random() * 1.4, home: null, done: false });
-  }
-}
-
-function wreckShards() {
-  const F = WRECK.fin;
-  if (!F || !F.shards) return;
-  for (const s of F.shards) {
-    if (s.done) continue;
-    ctx.save();
-    ctx.translate(Math.round(s.x), Math.round(s.y));
-    ctx.rotate(s.rot);
-    ctx.scale(s.k, s.k);
-    ctx.drawImage(s.cv, -s.w / 2, -s.h / 2);
-    ctx.restore();
-    if (Math.random() < 0.3) { ctx.fillStyle = rpick(['#ff8a2a', '#ffc85a', '#e8501a']); ctx.fillRect(Math.round(s.x + (Math.random() - 0.5) * s.w * s.k), Math.round(s.y + (Math.random() - 0.5) * s.h * s.k), 1, 1); }
-  }
+  if (B.fin) { if (ballFinale(dt, [P, M]) && boat.stage < STAGES.length - 1) { evolve(); return; } }
+  const lock = (B.intro && B.intro.t < B.intro.dur * 0.45) || !!B.fin;
+  const eaten = ballFly(dt, W.world, ballInput(lock));
+  if (eaten > 0) ballGrow(eaten, W.K);
+  if (M.vol < M.vol0 * 0.04 && !M.gone) { M.gone = true; ballSparks(bodyAt(M), 50, ['#bfc2cf', '#9a9daf', '#ffb040']); }
+  // the planet mostly gone (or you're as heavy as it was): its remains fall into you
+  if (!B.fin && (growthProgress() >= WK_FIN_AT || P.vol < P.vol0 * 0.15)) B.fin = { t: 0, shards: null };
 }

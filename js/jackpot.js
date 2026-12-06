@@ -9,7 +9,6 @@
 //   on the water (raft to carrier)   a golden sailing boat, sized to you
 //   in the air (sky ship, island)    a golden airship at your height
 //   in orbit (the planetoid)         a seam of gold glinting on the planet: roll to it
-//   in the star system (gas giant)   a golden comet (system.js draws it)
 //   in the galaxy (the black holes)  a golden star
 // Nothing turns up during a set piece, or at the very end.
 //
@@ -23,10 +22,9 @@ const JACK_GOLD = ['#3a2406', '#6a4410', '#a8721c', '#d9a22e', '#f5c84a', '#ffe2
 
 function jackKind() {
   const C = boat.cls;
-  if (!C || C.def === 'end' || C.def === 'redgiant' || C.space === 'core') return null;
+  if (!C || C.def === 'end' || C.space === 'core' || C.space === 'sol') return null;
   if (C.space === 'orbit') return 'seam';
   if (C.space === 'galaxy') return 'star';
-  if (C.space === 'system') return 'comet';
   return C.fly ? 'airship' : 'boat';
 }
 
@@ -36,9 +34,8 @@ function setPieceOn() {
   if (MOON.state === 1) return true;
   const sp = boat.cls.space;
   if (sp === 'orbit' && SPACE.planet && (SPACE.planet.state || SPACE.moon.state)) return true;
-  if (sp === 'system' && SYS.sun && (boat.cls.def === 'redgiant' ? SYS.rg && SYS.rg.nova : SYS.sun.state)) return true; // (the Sun going, the supernova)
   if (sp === 'galaxy' && (GAL.core || GAL.merge || GAL.dance)) return true;
-  if (sp === 'core' && (WRECK.intro || WRECK.fin)) return true; // (the drop from orbit, the planet's end)
+  if ((sp === 'core' || sp === 'sol') && (BALL.intro || BALL.fin)) return true; // (the way in, the end of the world)
   return false;
 }
 
