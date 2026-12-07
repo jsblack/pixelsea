@@ -6,23 +6,28 @@
 //
 // You come out of the planet's end in the inner system, among its moons, with
 // the planets beyond and two gas giants further in, and the Sun past them all.
-// Swarms of rocks always drift about you, at your own scale (whatever size you
-// are, there's a swarm out ahead of you to plough through), and every moon,
-// planet and giant is solid all the way through (vox.js): tunnel through them
-// as you did the planet. You grow by volume, and each world you're big enough
-// to tear through makes you much bigger, so you grow faster and faster: from
-// 140 km across to hundreds of thousands. The bigger you are, the harder
-// everything pulls (and the Sun hardest of all).
-// The Sun won't have you (you glance off its surface in a spray of flame)
-// until you're nearly full grown. Then you punch into it, and as you plunge
-// through to its heart you collapse: into a black hole, which hollows the Sun
-// out from within. On to the galaxy (hole.js).
+// Every moon, planet and giant is solid all the way through (vox.js), and you
+// take them one at a time, smallest first, on rails as you took the planet
+// (ball.js): flung across to the next world, you swing into an orbit that
+// slams through it, over and over, until what's left of it crumbles into you;
+// then you're flung on to the next. Every world swings you round at the same
+// pace, whatever its size. Swarms of rocks at your own scale drift across the
+// way ahead. You grow by volume, and each world makes you much bigger, so you
+// grow faster and faster: from 140 km across to hundreds of thousands.
+// The Sun is last. It won't have you (you glance off its surface in a spray of
+// flame) until you're nearly full grown; once it opens you're flung to it, and
+// you punch into it, and as you plunge through to its heart you collapse: into
+// a black hole, which hollows the Sun out from within. On to the galaxy
+// (hole.js).
 // ---------------------------------------------------------------------------
 
-const SOL = { on: false, t: 0, sun: null, bodies: [], rocks: [], ring: null, world: null, open: false, col: null, nextSwarm: 0, target: null };
+const SOL = { on: false, t: 0, sun: null, bodies: [], rocks: [], ring: null, world: null, open: false, col: null, nextSwarm: 0, target: null, prim: null, to: null };
 const SUN_R = 1.6e6;                                    // the Sun's radius (km): over twice the real one's
 const SOL_HOME = [0, 0, SUN_R / Math.sin(0.42)];        // where you start: the Sun 48° across
-const SOL_K_ROCK = 3.2, SOL_K_BODY = 1.2;                // compaction: volume gained per volume eaten
+const SOL_K_ROCK = 3.2, SOL_K_MOON = 0.9, SOL_K_BODY = 0.55, SOL_K_GAS = 1.0; // compaction: volume gained per volume eaten (rocks, moons, planets, the giants' gas)
+const SOL_SKIM = 6.5, SUN_SKIM = 8;                       // a world's pull: a skimming orbit takes this long (s); the Sun's
+const SOL_APO = [1.3, 3.2], SOL_APO0 = 2.1;              // how high your apogee may go round a world (its radii), and where it starts
+const SOL_LEFT = 0.2;                                    // a world eaten down to this share of it (by volume) crumbles into you
 const SUN_OPEN = 0.86;                                  // grown this far (log), the Sun lets you in
 const SOL_PUNCH = 0.95;                                 // ...and once you're in (this deep, of its radius) you collapse
 const COL_HOLE = 1.1, COL_EAT = 3.6, COL_END = 4.6;     // the collapse: the hole forms, the Sun is eaten, on to the galaxy
@@ -60,15 +65,15 @@ const SOL_LAYERS = {
   sun: [L_(1, 'photo', 0.75, 1), L_(0.7, 'conv', 0.85, 1), L_(0.4, 'rad', 0.95, 1), L_(0.18, 'heart', 1.1, 1)],
 };
 // the worlds: kind, what the marker calls it, radius (km), where (from where you start), detail
-const SOL_WORLDS = [
-  { kind: 'moon', name: 'MOON', R: 700, at: [2.5e3, 0.6e3, -5e3], N: 40 },
-  { kind: 'ice', name: 'MOON', R: 1300, at: [-14e3, -3e3, -22e3], N: 40 },
-  { kind: 'moon', name: 'MOON', R: 2000, at: [30e3, 8e3, -55e3], N: 40 },
+const SOL_WORLDS = [ // (each about twice the last: you come to each well under its size, and take it in a few slams)
+  { kind: 'moon', name: 'MOON', R: 300, at: [2.5e3, 0.6e3, -5e3], N: 40 },
+  { kind: 'ice', name: 'MOON', R: 700, at: [-14e3, -3e3, -22e3], N: 40 },
+  { kind: 'moon', name: 'MOON', R: 1500, at: [30e3, 8e3, -55e3], N: 40 },
   { kind: 'desert', name: 'PLANET', R: 3500, at: [90e3, -15e3, -150e3], N: 56 },
-  { kind: 'ocean', name: 'PLANET', R: 6000, at: [-200e3, 40e3, -330e3], N: 56 },
-  { kind: 'lava', name: 'PLANET', R: 4500, at: [120e3, 50e3, -600e3], N: 56 },
-  { kind: 'giant', name: 'GIANT', R: 45e3, at: [-1.0e6, 90e3, -1.2e6], N: 64, ring: true },
-  { kind: 'giant2', name: 'GIANT', R: 65e3, at: [1.2e6, -140e3, -1.8e6], N: 64 },
+  { kind: 'lava', name: 'PLANET', R: 7500, at: [-200e3, 40e3, -330e3], N: 56 },
+  { kind: 'ocean', name: 'PLANET', R: 16000, at: [120e3, 50e3, -600e3], N: 56, atmo: true },
+  { kind: 'giant', name: 'GIANT', R: 40e3, at: [-1.0e6, 90e3, -1.2e6], N: 64, ring: true },
+  { kind: 'giant2', name: 'GIANT', R: 85e3, at: [1.2e6, -140e3, -1.8e6], N: 64 },
 ];
 const ROCK_PALS = ['grey', 'brown', 'ice', 'rust'].map(k => SP[k].map(c => pk(c)));
 
@@ -143,15 +148,16 @@ function solEnter() {
   // the gas giant's ring: grains of ice and rock round it, which you can sweep up
   const G = S.bodies.find(b => b.kind === 'giant');
   S.ring = G ? { B: G, n: 1800, rIn: G.R * 1.4, rOut: G.R * 2.3, nrm: vnorm([0.25, 1, 0.15]), gone: new Uint8Array(1800) } : null;
-  S.rocks = []; S.nextSwarm = 0; S.open = false; S.col = null; S.t = 0; S.target = null;
+  S.rocks = []; S.nextSwarm = 0; S.open = false; S.col = null; S.t = 0; S.target = null; S.prim = null; S.to = null;
   S.world = {
-    bodies: all, home: [0, 0, 0], tether: SOL_HOME[2] * 2.4, light: { Lpos: [0, 0, 0] },
-    pull: solPull, up: solUp, intro: solIntro,
+    bodies: all, prim: null, light: { Lpos: [0, 0, 0] },
+    hards: solHards, targets: solTargets, intro: solIntro,
     drawBack: solDrawBack, drawMid: solDrawMid, drawOver: solDrawOver,
   };
-  // you: coming out of the planet's end, heading in toward the Sun, the moons ahead
+  // you: coming out of the planet's end, heading in toward the Sun, flung on to the first moon
   const toSun = vnorm(vsub([0, 0, 0], H)), side = [1, 0, 0], dir = vnorm(vadd(toSun, side, 0.35)), r = boat.len / 2;
   ballReset(H, vscale(dir, boat.cls.maxSpd * 1.2), [0, 1, 0]);
+  solFlingTo(solNext());
   // the camera: from beside you, close in, swinging round behind you to show the Sun ahead
   BALL.intro = { t: 0, dur: 3.2, u: vnorm(vadd(side, [0, 1, 0], 0.4)), D: r * 3, U: [0, 1, 0], f: (VH / 2) / Math.tan(0.5) };
   VX.flash = 1; VX.flashCol = [255, 246, 224];
@@ -161,25 +167,36 @@ function solEnter() {
 function solLeave() { SOL.on = false; VX.flashCol = [255, 246, 224]; }
 function solIntro(I, e, cam) { camSwing(BALL.p, I, e, cam); }
 
-// Gravity. Everything pulls harder the bigger you are, up to the pull of its whole mass once
-// you're half its size: so the Sun, faint at first, drags at you more and more.
-function solPull(p, a) {
-  const L2 = (boat.len * 2) ** 2;
-  for (const B of SOL.world.bodies) {
-    if (B.gone) continue;
-    const k = Math.min(B.R * B.R, L2) * B.R * 9 * (B === SOL.sun ? 1 : B.vol / B.vol0);
-    gravityOf(p, bodyAt(B), k, B.R, a);
-  }
+// What a body's rock is worth, eaten: volume gained per volume (by its density) eaten.
+function solK(b) { return b === SOL.sun ? 0.3 : b.kind === 'giant' || b.kind === 'giant2' ? SOL_K_GAS : b.name === 'MOON' ? SOL_K_MOON : SOL_K_BODY; }
+// The well of a world (or the Sun), for the orbit round it.
+function solWell(b) { return orbitWell(bodyAt(b), b.R, b === SOL.sun ? SUN_SKIM : SOL_SKIM, SOL_APO[0], SOL_APO[1]); }
+// What you glance off: the Sun, until it opens.
+function solHards() { const s = SOL.sun; return s.gone || !(s.hard > 0) ? [] : [{ c: [0, 0, 0], R: s.R, b: s }]; }
+// What you'd slam into (none of it moves).
+function solTargets() { return SOL.world.bodies.filter(b => !b.gone).map(b => ({ c: bodyAt(b), R: b.R, b })); }
+// The next world to take: the smallest one left (or, once it opens or there's nothing else, the Sun).
+function solNext() {
+  const S = SOL;
+  if (S.open) return S.sun;
+  let best = null;
+  for (const b of S.bodies) if (!b.gone && b !== S.prim && (!best || b.R < best.R)) best = b;
+  return best || S.sun;
 }
-// "Up" for the camera: away from whatever pulls hardest here.
-function solUp(p) {
-  let best = null, bk = 0;
-  for (const B of SOL.world.bodies) {
-    if (B.gone) continue;
-    const d = vlen(vsub(p, bodyAt(B))), k = Math.min(B.R, boat.len * 2) ** 2 * B.R / (d * d);
-    if (k > bk) { bk = k; best = B; }
-  }
-  return best ? vnorm(vsub(p, bodyAt(best))) : null;
+// Flung across to world b: along a curve to a point off to the side of it, near the top of the
+// orbit you'll take round it, arriving slow, falling toward a point off its centre; it takes over
+// from there. The further, the longer (a few seconds, at most).
+function solFlingTo(b) {
+  const S = SOL, B = BALL, c = bodyAt(b), d = vsub(c, B.p), dist = vlen(d), u = vscale(d, 1 / dist), W = solWell(b);
+  let s = vsub(B.v, vscale(u, vdot(B.v, u)));
+  s = vlen(s) > 1e-9 ? vnorm(s) : vperp(u);
+  const dA = Math.min(SOL_APO0 * 0.92 * b.R, dist * 0.7), P1 = vadd(vadd(c, u, -dA * 0.95), s, dA * 0.3);
+  const E = wellE(W, SOL_APO0), V1 = vscale(vnorm(vsub(vadd(c, s, -b.R * 0.35), P1)), Math.sqrt(Math.max(0, 2 * (E - W.phi(vlen(vsub(P1, c)))))));
+  S.prim = null; S.world.prim = null; S.to = b;
+  ballTransit(P1, V1, clamp(1.2 + 0.3 * Math.log2(Math.max(1, dist / b.R)), 1.6, 3.6), () => {
+    S.prim = b; S.to = null; S.world.prim = W;
+    ballHold(W);
+  });
 }
 
 // ---- a frame ------------------------------------------------------------------------------------
@@ -197,20 +214,26 @@ function solUpdate(dt) {
   S.t += dt;
   VX.flash = Math.max(0, VX.flash - dt * 1.2);
   for (const b of S.world.bodies) if (!b.gone) m3spin(b.rot, dt * b.spinW);
-  // the Sun lets you in once you're nearly full grown
-  if (!S.open && growthProgress() >= SUN_OPEN) { S.open = true; sun.hard = 0; }
   if (S.col) { solCollapse(dt); return; }
+  // the Sun lets you in once you're nearly full grown: you're flung to it (once you're clear of rock)
+  if (!S.open && growthProgress() >= SUN_OPEN) { S.open = true; sun.hard = 0; }
+  if (S.open && S.prim && S.prim !== sun && !B.wasIn) solFlingTo(sun);
   const lock = !!(B.intro && B.intro.t < B.intro.dur * 0.4);
-  const ctl = ballInput(lock);
-  let eaten = ballFly(dt, S.world, ctl), sunAte = sun.ate;
+  const eaten = ballFly(dt, S.world, ballInput(lock));
   // (the Sun's plasma counts for less: it's the end of the stage, not a meal)
-  if (eaten > 0) ballGrow((eaten - sunAte) * SOL_K_BODY + sunAte * 0.3, 1);
+  if (eaten > 0) for (const b of S.world.bodies) if (b.ate > 0) ballBank(b.ate, solK(b));
   for (const b of S.bodies) {
     if (b.gone) continue;
-    if (b.vol < b.vol0 * 0.04) { b.gone = true; ballSparks(bodyAt(b), 50, b.layers[0].pal.slice(2)); }
-    // (a world you've outgrown and mostly hollowed out crumbles into you, what's left of it and all)
-    else if (b.R < r * 1.1 && b.vol < b.vol0 * 0.4) { b.gone = true; ballGrow(b.vol * SOL_K_BODY, 1); ballSparks(bodyAt(b), 60, b.layers[0].pal.slice(2)); boat.flash = 0.3; }
+    // a world mostly eaten crumbles into you, what's left of it and all
+    if (b.vol < b.vol0 * SOL_LEFT) {
+      b.gone = true;
+      ballGrow(voxMass(b) * solK(b), 1);
+      ballSparks(bodyAt(b), 60, b.layers[0].pal.slice(2)); boat.flash = 0.4; VX.flash = Math.max(VX.flash, 0.3);
+      for (let i = 0; i < 40; i++) vxBit(vscale(vrand(), Math.min(b.R, r * 4) * (0.5 + Math.random())), rpick(b.layers[0].pal.slice(2).concat(voxLayer(b, 0.5).pal.slice(3))), 0.6 + Math.random() * 0.6, Math.random() < 0.5);
+    }
   }
+  // the world you're on is done: on to the next
+  if (S.prim && S.prim.gone) solFlingTo(solNext());
   solRocks(dt);
   solRing();
   // punching into the Sun: you collapse
@@ -222,18 +245,20 @@ function solUpdate(dt) {
 // close (your gravity), and eaten whole when you touch them (a pickup: they make a combo).
 function solRocks(dt) {
   const S = SOL, B = BALL, r = boat.len / 2, cruise = boat.cls.maxSpd, sp = vlen(B.v), u = sp > 1e-9 ? vscale(B.v, 1 / sp) : B.F;
-  // keep a few swarms ahead
+  // keep a few swarms ahead, across the way you're going (1 to 3 s on)
   let ahead = 0;
   const seen = new Set();
   for (const k of S.rocks) if (!seen.has(k.sw) && vdot(vsub(k.p, B.p), u) > r * 8) { seen.add(k.sw); ahead++; }
-  if ((S.nextSwarm -= dt) <= 0 && ahead < 4 && S.rocks.length < 70) {
+  if ((S.nextSwarm -= dt) <= 0 && ahead < 4 && S.rocks.length < 70 && !B.intro) {
     S.nextSwarm = 0.5;
-    const d = vrot(u, vperp(u), Math.random() * 0.5), d2 = vrot(d, u, Math.random() * Math.PI * 2);
-    const c = vadd(B.p, d2, r * (28 + Math.random() * 30)), sw = Math.random(), pal = rpick(ROCK_PALS), n = 5 + ((Math.random() * 7) | 0);
-    const drift = vscale(vrand(), cruise * 0.15);
-    for (let i = 0; i < n; i++) {
-      const rad = r * (0.1 + Math.pow(Math.random(), 2) * 0.55);
-      S.rocks.push({ p: vadd(c, vrand(), r * (1 + Math.random() * 5)), v: vadd(drift, vrand(), cruise * 0.03), rad, pal, seed: (Math.random() * 1e6) | 0, sw });
+    const at = solAhead(1 + Math.random() * 2);
+    if (at && !S.world.bodies.some(b => !b.gone && vlen(vsub(at, bodyAt(b))) < b.R + r * 6)) {
+      const c = vadd(at, vrand(), r * Math.random() * 2.5), sw = Math.random(), pal = rpick(ROCK_PALS), n = 5 + ((Math.random() * 7) | 0);
+      const drift = vscale(vrand(), cruise * 0.15);
+      for (let i = 0; i < n; i++) {
+        const rad = r * (0.1 + Math.pow(Math.random(), 2) * 0.55);
+        S.rocks.push({ p: vadd(c, vrand(), r * (1 + Math.random() * 5)), v: vadd(drift, vrand(), cruise * 0.03), rad, pal, seed: (Math.random() * 1e6) | 0, sw });
+      }
     }
   }
   for (let i = S.rocks.length - 1; i >= 0; i--) {
@@ -248,6 +273,16 @@ function solRocks(dt) {
     }
     if (dl > r * 95 || k.rad < r * 0.03 || (vdot(vsub(k.p, B.p), u) < -r * 20)) S.rocks.splice(i, 1);
   }
+}
+
+// Where you'll be tau s from now: along the transit, or the line ahead (null past its end).
+function solAhead(tau) {
+  const B = BALL;
+  if (B.tr) return B.tr.t + tau <= B.tr.T ? transitAt(B.tr, B.tr.t + tau)[0] : null;
+  const P = B.path;
+  if (!P) return null;
+  const k = Math.round(tau * 30);
+  return k < P.pts.length ? P.pts[k] : null;
 }
 
 // The ring's grains: you sweep them up as you pass through.
@@ -284,8 +319,9 @@ function solCollapseStart() {
 function solCollapse(dt) {
   const S = SOL, c = S.col, B = BALL, St = STAGES[boat.stage], r = boat.len / 2, sun = S.sun;
   c.t += dt;
-  ballFly(dt, S.world, ballInput(true)); // (adrift: no steering)
+  B.path = null;
   B.v = vscale(B.v, Math.exp(-dt * 2.5));
+  vxParticles(dt);
   B.p = vlerp(B.p, [0, 0, 0], 1 - Math.exp(-dt * 1.4 * smooth01(0, 0.6, c.t))); // (down to its heart)
   B.heat = 1;
   boat.lenTarget = Math.max(boat.lenTarget, c.L0 + (St.maxLen - c.L0) * smooth01(0, COL_EAT, c.t));
@@ -322,13 +358,11 @@ function solDrawMid() {
   const c = S.col;
   if (c && BALL.hole > 0) holeDisk(BALL.p, boat.len / 2 * 0.4, c.nrm, boat.len * (1 + 4 * smooth01(COL_HOLE, COL_EAT, c.t)), 900, S.t, 1);
 }
-// A marker to the next world worth tearing through (or, at the last, the Sun).
+// A marker to the world you're on, or being flung to (or, at the last, the Sun), when it's out of view.
 function solDrawOver() {
-  const S = SOL, B = BALL, r = boat.len / 2;
+  const S = SOL, B = BALL;
   if (B.intro || S.col) return;
-  let best = null;
-  if (S.open) best = S.sun;
-  else for (const b of S.bodies) if (!b.gone && b.R > r * 0.45 && b.vol > b.vol0 * 0.4 && (!best || b.R < best.R || (b.R === best.R && vlen(vsub(bodyAt(b), B.p)) < vlen(vsub(bodyAt(best), B.p))))) best = b;
+  const best = S.to || S.prim;
   S.target = best;
   if (best) ballPointTo(bodyAt(best), best.R, best === S.sun ? '#ffd060' : '#7fb8ff', best === S.sun ? '#fff6d0' : '#e8f4ff', best.name);
 }
