@@ -34,7 +34,7 @@ const onWater = C => !C.space && C.def !== 'isle'; // the sea and sky forms, whe
 const SKILLS = [
   { id: 'appetite', name: 'Appetite', on: () => true, desc: L => `Everything you eat is worth ${12 * L}% more growth.` },
   { id: 'suction', name: 'Suction', on: C => !C.space, desc: L => `A magnet: anything you can eat flies in to you from up to ${suctionLens(L).toFixed(1)} lengths off your hull (normally ${suctionLens(0).toFixed(1)}).` },
-  { id: 'steam', name: 'Full Steam', on: C => !C.space || C.space === 'core' || C.space === 'sol' || C.space === 'galaxy', desc: L => boat.cls.space ? `Speeding up, slowing down and aiming +${10 * L}%.` : `Top speed +${10 * L}% and turning +${8 * L}%.` },
+  { id: 'steam', name: 'Full Steam', on: C => !C.space || C.space === 'core' || C.space === 'sol' || C.space === 'galaxy' || C.space === 'web', desc: L => boat.cls.space ? `Speeding up, slowing down and aiming +${10 * L}%.` : `Top speed +${10 * L}% and turning +${8 * L}%.` },
   { id: 'gulp', name: 'Big Gulp', on: C => onWater(C), desc: L => `Swallow things up to ${fitSlack(L).toFixed(2)}x your length (normally ${FIT_SLACK}x).` },
   { id: 'lucky', name: 'Lucky Catch', on: () => true, desc: L => `${10 * L}% chance that a catch counts double.` },
   { id: 'frenzy', name: 'Feeding Frenzy', on: () => true, desc: L => `Combos last ${comboWin(L).toFixed(1)} s between catches (normally ${COMBO_WIN} s) and climb to x${comboMax(L).toFixed(1)}.` },

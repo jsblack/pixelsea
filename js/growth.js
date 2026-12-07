@@ -27,7 +27,8 @@
 //              collapses into a black hole (sol.js)
 //   black hole - eats the spiral arms of a galaxy, merges with the black hole
 //              at its core and swallows the rest (hole.js)
-//   the end    - the cosmic web (web.js)
+//   the end    - the black hole loose in the cosmic web, the whole universe,
+//              which it swallows; then a new world (web.js)
 // ---------------------------------------------------------------------------
 
 // screen: how long (px) the form likes to look; minZoom: the camera never
@@ -47,12 +48,12 @@ const STAGES = [
   { def: 'sol', len0: 140, evolveAt: Infinity, maxLen: 300000, screen: 40, minZoom: 1e-9, finale: 'collapse', log: true },
   // (light-years from here on) the black hole, eating the galaxy in 3D (hole.js)
   { def: 'hole', len0: 300, evolveAt: Infinity, maxLen: 9000, screen: 40, minZoom: 1e-9, finale: 'merge', log: true },
-  // the end: the black hole at the centre of the cosmic web (web.js), no steering
-  { def: 'end', len0: 100, evolveAt: Infinity, maxLen: 1000, screen: 60, minZoom: 1e-9, finale: 'end' },
+  // (millions of light-years from here on) the end: the black hole loose in the cosmic web, in 3D (web.js)
+  { def: 'end', len0: 800, evolveAt: Infinity, maxLen: 36000, screen: 40, minZoom: 1e-9, finale: 'end', log: true },
 ];
 // (a stage with a finale plays it at full size and evolves when it ends: the moon passing
 // (planet.js), the drop into the planet (space.js), the planet shattering (wreck.js), the
-// collapse (sol.js), the merger (hole.js). log: progress counts in doublings, not length)
+// collapse (sol.js), the merger (hole.js); the end's implodes and starts a new world (web.js). log: progress counts in doublings, not length)
 // first stage that can eat each kind of thing
 const EAT_STAGE = {
   part: 0, fish: 0,

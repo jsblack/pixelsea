@@ -53,7 +53,7 @@ addEventListener('keydown', e => {
     devJumpToCity();
     DEV.coastT = -9;
   } else if (e.code === 'BracketRight') {
-    if (boat.cls.space === 'web') WEB.t = WEB.t < WEB_T - 9 ? WEB_T - 8 : WEB_T; // the end runs on its own clock: to just before the crescendo, then the ending
+    if (boat.cls.space === 'web' && growthProgress() >= 0.5) boat.lenTarget = STAGES[boat.stage].maxLen; // the last form: full grown, and the ending
     else if (growthProgress() < 0.5) devGrowTo(0.99); // early in a form (it may already be eating) → 99% of it
     else devShiftStage(1);                       // late in it → the next form at 0%
     devPanel();
@@ -119,7 +119,12 @@ function devPanel() {
     if (boat.cls.space === 'sol') lines.push(`system   ${SOL.prim ? 'on ' + SOL.prim.id + ' (' + (SOL.prim.vol / SOL.prim.vol0 * 100).toFixed(0) + '% left, crumbles at ' + SOL_LEFT * 100 + '%)' : SOL.to ? 'flung to ' + SOL.to.id : ''}   ${SOL.bodies.filter(b => !b.gone).length} worlds left, ${SOL.rocks.length} rocks near   the Sun ${SOL.open ? 'open' : 'gives at ' + SUN_OPEN * 100 + '% grown'}${SOL.col ? '   collapsing ' + SOL.col.t.toFixed(1) + ' s' : ''}`);
     if (boat.cls.space === 'galaxy') lines.push(`galaxy   ${(vlen(BALL.p) / 1000).toFixed(1)}k ly from the core   eaten ${GAL3.eaten} of ${GAL3.n} clouds   disk ${(GAL3.disk / boat.lenTarget ** 2).toFixed(2)} of you   the core ${GAL3.merge ? 'merging ' + GAL3.merge.t.toFixed(1) + ' s' : GAL3.open ? 'open' : 'gives at ' + CORE_OPEN * 100 + '% grown'}`);
   }
-  if (boat.cls.space === 'web') { lines.pop(); lines.push(`the end  ${WEB.t.toFixed(0)} of ${WEB_T} s to the crescendo${WEB.end ? ', ending: ' + WEB.end.t.toFixed(1) + ' s' : ''}`); }
+  if (boat.cls.space === 'web') { // the end (web.js)
+    lines.pop();
+    const B = BALL, W = WEB.world && WEB.world.prim;
+    if (W) lines.push(`flight   ${(vlen(B.v) / W.vs).toFixed(2)}x a circular orbit (${Math.round(vlen(B.v))} Mly/s)   ${(vlen(B.p) / 1000).toFixed(1)}k Mly from the middle   apogee ${(W.apoOf(B.E) / 1000).toFixed(1)}k Mly (${W.lo * W.R / 1000}k to ${W.hi * W.R / 1000}k)${B.intro ? '   intro ' + B.intro.t.toFixed(1) + ' s' : ''}`);
+    lines.push(`the web  eaten ${WEB.eaten} of ${WEB.n} clouds, ${WEB.sc} superclusters, ${WEB.qs.filter(q => q.gone).length} of ${WEB.qs.length} quasars, ${WEB.ps.filter(q => q.gone).length} of ${WEB.ps.length} pulsars   disk ${(WEB.disk / boat.lenTarget ** 2).toFixed(2)} of you   wide view ${(WEB.wide * 100).toFixed(0)}%   ${WEB.t.toFixed(0)} s (full grown by ${WEB_T} s anyway)${WEB.end ? '   ending: ' + WEB.end.t.toFixed(1) + ' s' : ''}`);
+  }
   if (boat.cls.def === 'isle') { // where the floating island's growth comes from (mass eaten)
     const k = v => (v / 1e6).toFixed(1) + 'M', E = ISLE_STATS;
     lines.push(`eaten    trench ${k(E.trench)}  cities ${k(E.city)}  massifs ${k(E.mtn)}  storms ${k(E.storm)}   (${ISLE_FED.towns} towns, ${ISLE_FED.metros} metros, ${ISLE_FED.peaks} massifs)`);
