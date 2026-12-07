@@ -151,7 +151,7 @@ function ballSteer(st, W, ctl, h, flat) {
 // In transit to another well: along a curve from where you are to where (P1) and how (V1) its
 // orbit takes over, in T s (Hermite, so your speed carries into it and out of it). arrive() is
 // called as you get there. The controls are dead meanwhile.
-// (A transit can also be a way of its own, as the star system's dash round the Sun is (sol.js):
+// (A transit can also be a way of its own:
 // { step(h) → [p, v], done, arrive, up, fwd, pov }: up and fwd, the way the camera's up should
 // turn and the way it should look (or your way); pov, to slide into your own view before what
 // you'll hit at its end, as before a slam.)
@@ -252,7 +252,7 @@ function ballFly(dt, Wd, ctl) {
 
 // A slam: you hit a body from outside. A burst, a flash, and a crater blown out round where you
 // hit, wider the faster you came in (so a long fall from a high apogee pays), up to a share of it.
-// (B.boost: a harder hit than your speed says, for the next slam: the star system's dash.)
+// (B.boost: a harder hit than your speed says, for the next slam.)
 function ballSlam(b, Wd, u, sp, cols) {
   const B = BALL, r = boat.len / 2, W = Wd.prim;
   let k = W ? clamp((sp / W.vs - 0.6) / 0.8, 0, 1) : 0.5;
@@ -482,7 +482,7 @@ function ballCamera(dt, Wd, chase = BALL_CHASE) {
     }
   } else {
     B.F = vnorm(vlerp(B.F, B.tr && B.tr.fwd ? B.tr.fwd : u, 1 - Math.exp(-dt * 3.2))); // (or the way a way of its own wants to look)
-    let Up = B.tr && B.tr.up ? vlerp(B.U, B.tr.up, 1 - Math.exp(-dt * 1.6)) : B.U; // (a way of its own may want its up: the dash, away from the Sun)
+    let Up = B.tr && B.tr.up ? vlerp(B.U, B.tr.up, 1 - Math.exp(-dt * 1.6)) : B.U; // (a way of its own may want its up)
     Up = vsub(Up, vscale(B.F, vdot(Up, B.F)));
     if (vlen(Up) < 1e-3) Up = vperp(B.F);
     B.U = vnorm(Up);

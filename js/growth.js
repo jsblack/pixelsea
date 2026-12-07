@@ -45,7 +45,7 @@ const STAGES = [
   // the wrecking ball: the planet in 3D, tunnelled through (wreck.js); still km
   { def: 'wreck', len0: 12, evolveAt: Infinity, maxLen: 140, screen: 40, minZoom: 1e-9, finale: 'shatter' },
   // the wrecking ball in the star system, growing by orders of magnitude (sol.js); still km
-  { def: 'sol', len0: 140, evolveAt: Infinity, maxLen: 300000, screen: 40, minZoom: 1e-9, finale: 'collapse', log: true },
+  { def: 'sol', len0: 140, evolveAt: Infinity, maxLen: 10500, screen: 40, minZoom: 1e-9, finale: 'collapse', log: true },
   // (light-years from here on) the black hole, eating the galaxy in 3D (hole.js)
   { def: 'hole', len0: 300, evolveAt: Infinity, maxLen: 9000, screen: 40, minZoom: 1e-9, finale: 'merge', log: true },
   // (millions of light-years from here on) the end: the black hole loose in the cosmic web, in 3D (web.js)
