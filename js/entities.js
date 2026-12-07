@@ -58,8 +58,8 @@ const HULLS = {
     sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'core', alt: 0, deck: 0, push: 1, drag: 1,
     probes: [],
   },
-  // the wrecking ball in the star system (km, sol.js): the same, growing by orders of magnitude (`speed`
-  // also sets how fast the rocks drift)
+  // the wrecking ball in the star system (km, sol.js), a comet slung round the Sun from world to world:
+  // the same, growing by orders of magnitude (`speed` also sets how fast the rocks drift)
   sol: {
     baseLen: 60, beam: 60, speed: 2.2, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
     sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'sol', alt: 0, deck: 0, push: 1, drag: 1,

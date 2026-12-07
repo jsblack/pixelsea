@@ -640,18 +640,28 @@ function vxRock(c, rad, Lpos, pal, seed) {
   return p;
 }
 
-// A star's corona: a dithered glow round its disc (centre c, radius R) over the empty sky.
+// A star's corona: a dithered glow round its disc (centre c, radius R) over the empty sky. (Its
+// glow is worked out once for each 2x2 block, and dithered pixel by pixel.)
 function vxCorona(c, R, cols, reach = 1.3) {
   const p = vproj(c);
   if (!p) return;
-  const w = VX.w, h = VX.h, buf = VX.buf, zb = VX.zb, P = R * p[3], ext = P * (1 + reach);
-  const x0 = Math.max(0, Math.floor(p[0] - ext)), x1 = Math.min(w, Math.ceil(p[0] + ext)), y0 = Math.max(0, Math.floor(p[1] - ext)), y1 = Math.min(h, Math.ceil(p[1] + ext));
-  for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) {
+  // (close by, skimming it, the glow draws in to a band over the horizon, dimmer, the sky dark above)
+  const near = smooth01(1, 2.2, p[2] / R), q0 = 0.55 + 0.45 * near;
+  reach *= 0.1 + 0.9 * near;
+  const w = VX.w, h = VX.h, buf = VX.buf, zb = VX.zb, P = R * p[3], ext = P * (1 + reach), n = cols.length;
+  const x0 = Math.max(0, Math.floor(p[0] - ext)) & ~1, x1 = Math.min(w, Math.ceil(p[0] + ext)), y0 = Math.max(0, Math.floor(p[1] - ext)) & ~1, y1 = Math.min(h, Math.ceil(p[1] + ext));
+  for (let j = y0; j < y1; j += 2) for (let i = x0; i < x1; i += 2) {
     const o = j * w + i;
-    if (zb[o] < Infinity) continue;
-    const d = Math.hypot(i + 0.5 - p[0], j + 0.5 - p[1]) / P;
-    if (d < 1 || d > 1 + reach) continue;
-    const q = Math.pow(1 - (d - 1) / reach, 2.2) * (0.85 + 0.15 * vnoise(Math.atan2(j - p[1], i - p[0]) * 5, T * 0.3, 7830));
-    if (q > bayer(i, j) * 0.95 + 0.03) buf[o] = cols[Math.min(cols.length - 1, Math.floor((1 - q) * cols.length))];
+    if (zb[o] < Infinity && (i + 1 >= w || zb[o + 1] < Infinity) && (j + 1 >= h || zb[o + w] < Infinity)) continue;
+    const d = Math.hypot(i + 1 - p[0], j + 1 - p[1]) / P;
+    if (d < 1 - 2 / P || d > 1 + reach) continue;
+    const e = 1 - (d - 1) / reach, q = q0 * (e > 1 ? 1 : e * e * Math.sqrt(e)) * (0.85 + 0.15 * vnoise(Math.atan2(j - p[1], i - p[0]) * 5, T * 0.3, 7830));
+    for (let k = 0; k < 4; k++) {
+      const ii = i + (k & 1), jj = j + (k >> 1);
+      if (ii >= x1 || jj >= y1) continue;
+      const oo = jj * w + ii;
+      if (zb[oo] < Infinity || q <= bayer(ii, jj) * 0.95 + 0.03 || Math.hypot(ii + 0.5 - p[0], jj + 0.5 - p[1]) < P) continue;
+      buf[oo] = cols[Math.min(n - 1, Math.floor((1 - q) * n))];
+    }
   }
 }
