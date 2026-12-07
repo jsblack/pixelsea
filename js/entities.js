@@ -71,7 +71,7 @@ const HULLS = {
     sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'galaxy', alt: 0, deck: 0, push: 1, drag: 1,
     probes: [],
   },
-  // the end: it doesn't move (web.js)
+  // the end: the black hole in the cosmic web in 3D (millions of light-years, web.js), on rails as in the galaxy
   end: {
     baseLen: 60, beam: 60, speed: 0, accel: 0, brake: 0, rev: 0, revMax: 0, turn0: 0, turn1: 0,
     sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'web', alt: 0, deck: 0, push: 1, drag: 1,

@@ -34,6 +34,7 @@ function setPieceOn() {
   const sp = boat.cls.space;
   if (sp === 'orbit' && SPACE.planet && (SPACE.planet.state || SPACE.moon.state)) return true;
   if (sp === 'galaxy' && (BALL.intro || GAL3.merge)) return true;
+  if (sp === 'web' && (BALL.intro || WEB.end)) return true;
   if ((sp === 'core' || sp === 'sol') && (BALL.intro || BALL.fin)) return true; // (the way in, the end of the world)
   return false;
 }
