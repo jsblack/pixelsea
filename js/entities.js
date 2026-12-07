@@ -51,20 +51,21 @@ const HULLS = {
     sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'orbit', alt: 0, deck: 0, push: 2.4, drag: 0.6,
     probes: [],
   },
-  // the wrecking ball, in and round the planet (km, wreck.js): `speed` is its cruising speed (gravity
-  // and boosting take it well past that)
+  // the wrecking ball, in and round the planet (km, wreck.js): it rides an orbit through the planet
+  // (ball.js), so `speed` only sets the feel of speed (the camera pulling back, streaks)
   wreck: {
     baseLen: 60, beam: 60, speed: 2.0, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
     sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'core', alt: 0, deck: 0, push: 1, drag: 1,
     probes: [],
   },
-  // the wrecking ball in the star system (km, sol.js): the same, growing by orders of magnitude
+  // the wrecking ball in the star system (km, sol.js): the same, growing by orders of magnitude (`speed`
+  // also sets how fast the rocks drift)
   sol: {
     baseLen: 60, beam: 60, speed: 2.2, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
     sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'sol', alt: 0, deck: 0, push: 1, drag: 1,
     probes: [],
   },
-  // the black hole, in the galaxy in 3D (light-years, hole.js): flies as the wrecking ball did
+  // the black hole, in the galaxy in 3D (light-years, hole.js): orbits the core as the wrecking ball does
   hole: {
     baseLen: 60, beam: 60, speed: 2.2, accel: 0.6, brake: 0.8, rev: 0.4, revMax: 0.3, turn0: 1.4, turn1: 0.5,
     sternU: 0, half: 0, smoke: null, radar: null, spray: false, fly: true, space: 'galaxy', alt: 0, deck: 0, push: 1, drag: 1,
@@ -293,7 +294,7 @@ function spaceControls() {
 }
 
 // Moving in space: the planetoid rolls the planet under it (space.js); the wrecking ball and the
-// black hole fly themselves (ball.js, hole.js), and the end drifts about the screen (web.js).
+// black hole ride their orbits (ball.js), and the end drifts about the screen (web.js).
 function spaceMove(dt) {
   if (boat.cls.space === 'orbit') spaceRoll(dt);
 }

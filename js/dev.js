@@ -111,10 +111,11 @@ function devPanel() {
   }
   if (boat.cls.space === 'core' || boat.cls.space === 'sol' || boat.cls.space === 'galaxy') { // the 3D forms (ball.js)
     lines.pop();
-    const B = BALL, sp = vlen(B.v) / boat.cls.maxSpd, u = boat.cls.space === 'galaxy' ? 'ly' : 'km';
-    lines.push(`flight   ${sp.toFixed(1)}x cruise (${Math.round(vlen(B.v))} ${u}/s)   heat ${B.heat.toFixed(2)}${B.intro ? '   intro ' + B.intro.t.toFixed(1) + ' s' : ''}${B.fin ? '   finale' : ''}`);
+    const B = BALL, u = boat.cls.space === 'galaxy' ? 'ly' : 'km', Wd = WRECK.on ? WRECK.world : SOL.on ? SOL.world : GAL3.world, W = Wd && Wd.prim;
+    const orbit = W ? `${(vlen(B.v) / W.vs).toFixed(2)}x a skimming orbit (${Math.round(vlen(B.v))} ${u}/s)   apogee ${(W.apoOf(B.E) / W.R).toFixed(2)} radii (${W.lo} to ${W.hi})   ${B.path && B.path.hit ? 'slam in ' + B.path.hit.t.toFixed(1) + ' s' : 'no slam ahead'}` : `in transit ${B.tr ? B.tr.t.toFixed(1) + ' of ' + B.tr.T.toFixed(1) + ' s' : ''}`;
+    lines.push(`flight   ${orbit}   ${B.slams} slams   heat ${B.heat.toFixed(2)}${B.intro ? '   intro ' + B.intro.t.toFixed(1) + ' s' : ''}${B.fin ? '   finale' : ''}`);
     if (boat.cls.space === 'core') lines.push(`planet   ${(WRECK.planet.vol / WRECK.planet.vol0 * 100).toFixed(0)}% left   moon ${WRECK.moon.gone ? 'eaten' : (WRECK.moon.vol / WRECK.moon.vol0 * 100).toFixed(0) + '% left'}   the core gives at ${WK_HARD_UNTIL * 100}% grown`);
-    if (boat.cls.space === 'sol') lines.push(`system   ${SOL.bodies.filter(b => !b.gone).length} worlds left, ${SOL.rocks.length} rocks near   the Sun ${SOL.open ? 'open' : 'gives at ' + SUN_OPEN * 100 + '% grown'}   ${(vlen(BALL.p) / SUN_R).toFixed(1)} Sun radii out${SOL.col ? '   collapsing ' + SOL.col.t.toFixed(1) + ' s' : ''}`);
+    if (boat.cls.space === 'sol') lines.push(`system   ${SOL.prim ? 'on ' + SOL.prim.id + ' (' + (SOL.prim.vol / SOL.prim.vol0 * 100).toFixed(0) + '% left, crumbles at ' + SOL_LEFT * 100 + '%)' : SOL.to ? 'flung to ' + SOL.to.id : ''}   ${SOL.bodies.filter(b => !b.gone).length} worlds left, ${SOL.rocks.length} rocks near   the Sun ${SOL.open ? 'open' : 'gives at ' + SUN_OPEN * 100 + '% grown'}${SOL.col ? '   collapsing ' + SOL.col.t.toFixed(1) + ' s' : ''}`);
     if (boat.cls.space === 'galaxy') lines.push(`galaxy   ${(vlen(BALL.p) / 1000).toFixed(1)}k ly from the core   eaten ${GAL3.eaten} of ${GAL3.n} clouds   disk ${(GAL3.disk / boat.lenTarget ** 2).toFixed(2)} of you   the core ${GAL3.merge ? 'merging ' + GAL3.merge.t.toFixed(1) + ' s' : GAL3.open ? 'open' : 'gives at ' + CORE_OPEN * 100 + '% grown'}`);
   }
   if (boat.cls.space === 'web') { lines.pop(); lines.push(`the end  ${WEB.t.toFixed(0)} of ${WEB_T} s to the crescendo${WEB.end ? ', ending: ' + WEB.end.t.toFixed(1) + ' s' : ''}`); }

@@ -1,6 +1,6 @@
 'use strict';
 // ---------------------------------------------------------------------------
-// Volumetric 3D: the engine under the wrecking ball (forms 8 and 9).
+// Volumetric 3D: the engine under the wrecking ball (forms 8 and 9, and the galaxy's camera).
 //
 // Worlds you can tunnel through are voxel bodies: a sphere cut into an N³
 // grid of signed distances (positive in rock, negative where it's been carved
@@ -13,7 +13,7 @@
 // grid (a 3D DDA, skipping blocks of 8³ that are carved right out) until it
 // meets rock, shaded by its layer, lit by the sun near the surface, by its own
 // heat deeper down, and by the glowing ball beside it.
-// The camera is a 6DOF chase camera (any roll, loops, through the planet). If
+// The camera is a free 3D chase camera (any heading, any way up, through the planet). If
 // rock comes between it and the ball, a cut-away plane just behind the ball
 // slices the world open, so you see the ball in its tunnel and the strata and
 // glowing layers in cross-section round it.

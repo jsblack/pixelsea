@@ -10,10 +10,14 @@
 // then a glowing mantle, a molten outer core and a white-hot inner core that
 // is too hard to break until you're halfway grown: the richest meal of all.
 //
-// You fly free, in any direction (ball.js), gravity your engine: fall toward
-// the planet and you pick up speed, whip round it or through it, and are flung
-// out the far side; slingshot round the moon too. Everything you carve out is
-// eaten, and you grow by its volume (the core weighs most). The moon orbits on a tilt: tunnel through it as well.
+// You're on rails (ball.js): an orbit that dips into the planet. You punch
+// through it, are flung out the far side, wheel round at apogee and slam back
+// in, over and over, the orbit turning a little each time and the planet
+// turning under it; speed up or slow down to change how high you swing and how
+// deep you plunge, and aim left and right for where the next slam lands.
+// Everything you carve out is eaten, and you grow by its volume (the core
+// weighs most); the harder you slam in, the bigger the crater. The moon orbits
+// on a tilt: aim for it and tunnel through it as well.
 // When the planet is mostly hollowed out its remains break up and fall into
 // you, and you're as heavy as a world: on to the star system.
 // ---------------------------------------------------------------------------
@@ -22,8 +26,9 @@ const WRECK = {
   on: false, t: 0, planet: null, moon: null, sun: null, K: 1, world: null,
   moonA: 0, moonDir: 1, moonE1: null, moonE2: null,
 };
-const WK_GM = 945000;             // the planet's pull (km³/s²): a skimming orbit takes about 10 s
-const WK_MOON_GM = 0.06;          // the moon's pull, of the planet's
+const WK_SKIM = 5.5;              // the planet's pull: an orbit skimming its surface would take this long (s)
+const WK_APO = [1.3, 3.2];        // how high your apogee may go (planet radii)...
+const WK_APO0 = 2.0;              // ...and where it starts
 const WK_HARD = 0.2, WK_HARD_UNTIL = 0.5; // the inner core (radius fraction): too hard to break until this far grown
 const WK_EAT = 0.75;              // eat this share of the planet (by mass) to reach WK_EAT_TO grown
 const WK_EAT_TO = 0.9;
@@ -113,14 +118,16 @@ function wreckEnter() {
   W.planet.mass0 = voxMass(W.planet);
   W.K = ((Lt / 2) ** 3 - (St.len0 / 2) ** 3) / (WK_EAT * W.planet.mass0 * 0.2387);
   W.world = {
-    bodies: [W.planet, W.moon], home: [0, 0, 0], tether: PLANET_KM * 5.5, light: { L: W.sun },
-    pull: wreckPull, up: p => W.planet.gone ? null : vnorm(p), intro: wreckIntro,
+    bodies: [W.planet, W.moon], prim: orbitWell([0, 0, 0], PLANET_KM, WK_SKIM, WK_APO[0], WK_APO[1]), light: { L: W.sun },
+    hards: wreckHards, targets: wreckTargets, intro: wreckIntro,
     drawOver: () => { if (!W.planet.gone && !BALL.fin && !BALL.intro) ballPointTo([0, 0, 0], PLANET_KM, '#7fb8ff', '#e8f4ff'); },
   };
   // you: over the very spot the planetoid hung above (as orbit saw it: x right, y down, z toward
-  // you; here y is up), dropping onto the planet's face
-  const a = boat.a, alt = PLANET_KM + 70, vo = Math.sqrt(WK_GM / alt);
-  ballReset([0, 0, alt], vadd(vscale([Math.cos(a), -Math.sin(a), 0], vo * 0.8), [0, 0, -1], vo * 0.3), [0, 0, 1]);
+  // you; here y is up), dropping onto the planet's face on an orbit that falls from WK_APO0 out
+  const a = boat.a, alt = PLANET_KM + 70, Wl = W.world.prim;
+  ballReset([0, 0, alt], vnorm(vadd([Math.cos(a), -Math.sin(a), 0], [0, 0, -1], 1.1)), [0, 0, 1]);
+  BALL.E = wellE(Wl, WK_APO0);
+  BALL.v = vscale(BALL.v, Math.sqrt(2 * (BALL.E - Wl.phi(alt))));
   // the camera swoops down from where it looked from orbit (straight down at the planet, north up,
   // the planet filling the view at the planetoid's zoom) to its place behind you
   const P0 = PLANET_KM * (fromOrbit ? ZOOM : planetoidMinZoom()), Dc = 1500;
@@ -145,11 +152,20 @@ function wreckMoonPlace(dt) {
   if (dt) m3spin(M.rot, dt * MOON_W);
 }
 
-// Gravity: the planet (lighter as it's eaten) and the moon.
-function wreckPull(p, a, gk) {
-  const P = WRECK.planet, M = WRECK.moon;
-  if (!P.gone) gravityOf(p, bodyAt(P), WK_GM * gk * (0.3 + 0.7 * P.vol / P.vol0), P.R, a);
-  if (!M.gone) gravityOf(p, bodyAt(M), WK_GM * gk * WK_MOON_GM * (M.vol / M.vol0), M.R, a);
+// What you glance off: the inner core, until you're big enough for it.
+function wreckHards() {
+  const P = WRECK.planet;
+  return P.gone || !(P.hard > 0) ? [] : [{ c: [0, 0, 0], R: P.hard * P.R, b: P }];
+}
+// What you'd slam into, tau s from now: the planet, and the moon where it will be by then.
+function wreckTargets(tau) {
+  const W = WRECK, P = W.planet, M = W.moon, out = [];
+  if (!P.gone) out.push({ c: [0, 0, 0], R: P.R, b: P });
+  if (!M.gone) {
+    const a = W.moonA + MOON_W * W.moonDir * tau;
+    out.push({ c: vadd(vscale(W.moonE1, Math.cos(a) * MOON_ORBIT), W.moonE2, Math.sin(a) * MOON_ORBIT), R: M.R, b: M });
+  }
+  return out;
 }
 
 // ---- a frame ------------------------------------------------------------------------------------
@@ -171,7 +187,7 @@ function wreckUpdate(dt) {
   if (B.fin) { if (ballFinale(dt, [P, M]) && boat.stage < STAGES.length - 1) { evolve(); return; } }
   const lock = (B.intro && B.intro.t < B.intro.dur * 0.45) || !!B.fin;
   const eaten = ballFly(dt, W.world, ballInput(lock));
-  if (eaten > 0) ballGrow(eaten, W.K);
+  if (eaten > 0) ballBank(eaten, W.K);
   if (M.vol < M.vol0 * 0.04 && !M.gone) { M.gone = true; ballSparks(bodyAt(M), 50, ['#bfc2cf', '#9a9daf', '#ffb040']); }
   // the planet mostly gone (or you're as heavy as it was): its remains fall into you
   if (!B.fin && (growthProgress() >= WK_FIN_AT || P.vol < P.vol0 * 0.15)) B.fin = { t: 0, shards: null };
