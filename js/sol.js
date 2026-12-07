@@ -151,7 +151,7 @@ function solEnter() {
   S.rocks = []; S.nextSwarm = 0; S.open = false; S.col = null; S.t = 0; S.target = null; S.prim = null; S.to = null;
   S.world = {
     bodies: all, prim: null, light: { Lpos: [0, 0, 0] },
-    hards: solHards, targets: solTargets, intro: solIntro,
+    hards: solHards, targets: solTargets, intro: solIntro, povOK: () => !SOL.col,
     drawBack: solDrawBack, drawMid: solDrawMid, drawOver: solDrawOver,
   };
   // you: coming out of the planet's end, heading in toward the Sun, flung on to the first moon
@@ -268,7 +268,8 @@ function solRocks(dt) {
     if (dl < r + k.rad * 0.5 && !S.col) { // eaten
       S.rocks.splice(i, 1);
       ballGrow((4 / 3) * Math.PI * k.rad ** 3, SOL_K_ROCK, null);
-      for (let j = 0; j < 8; j++) vxBit(vadd(vscale(d, -1), vrand(), k.rad), rpick(k.pal.slice(2)), 0.3 + Math.random() * 0.3, Math.random() < 0.4);
+      for (let j = 0; j < 10; j++) vxBit(vadd(vscale(d, -1), vrand(), k.rad), rpick(k.pal.slice(2)), 0.3 + Math.random() * 0.3, Math.random() < 0.4);
+      for (let j = 0; j < 12; j++) ballChunk(vadd(k.p, vrand(), k.rad), vadd(vadd(vscale(B.v, 0.3 + Math.random() * 0.5), vrand(), sp * 0.25), k.v), rpick(k.pal.slice(1)), k.rad * (0.1 + Math.random() * 0.3), 1.5 + Math.random() * 2.5, false);
       continue;
     }
     if (dl > r * 95 || k.rad < r * 0.03 || (vdot(vsub(k.p, B.p), u) < -r * 20)) S.rocks.splice(i, 1);
@@ -321,6 +322,7 @@ function solCollapse(dt) {
   c.t += dt;
   B.path = null;
   B.v = vscale(B.v, Math.exp(-dt * 2.5));
+  ballChunks(dt, S.world);
   vxParticles(dt);
   B.p = vlerp(B.p, [0, 0, 0], 1 - Math.exp(-dt * 1.4 * smooth01(0, 0.6, c.t))); // (down to its heart)
   B.heat = 1;

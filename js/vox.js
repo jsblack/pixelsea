@@ -13,7 +13,7 @@
 // grid (a 3D DDA, skipping blocks of 8³ that are carved right out) until it
 // meets rock, shaded by its layer, lit by the sun near the surface, by its own
 // heat deeper down, and by the glowing ball beside it.
-// The camera is a free 3D chase camera (any heading, any way up, through the planet). If
+// The camera is free in 3D (any heading, any way up, through the planet, even in the ball). If
 // rock comes between it and the ball, a cut-away plane just behind the ball
 // slices the world open, so you see the ball in its tunnel and the strata and
 // glowing layers in cross-section round it.
@@ -44,8 +44,9 @@ function vperp(v) { return vnorm(Math.abs(v[0]) < 0.8 ? vcross(v, [1, 0, 0]) : v
 
 // ---- the camera --------------------------------------------------------------------------------
 // C: where it is; F forward, R right and U up on screen; f: focal length in px; cx, cy: the
-// middle of the screen; clip: the cut-away plane's distance along F (0: none).
-const VCAM = { C: [0, 0, 0], F: [0, 0, -1], R: [1, 0, 0], U: [0, 1, 0], f: 200, cx: 0, cy: 0, clip: 0, near: 0.01 };
+// middle of the screen; clip: the cut-away plane's distance along F (0: none); coarse: a body
+// the camera is inside is drawn in 2x2 pixels (from in the ball, where every pixel is rock).
+const VCAM = { C: [0, 0, 0], F: [0, 0, -1], R: [1, 0, 0], U: [0, 1, 0], f: 200, cx: 0, cy: 0, clip: 0, near: 0.01, coarse: false };
 function vcamSet(C, F, U, f, near) {
   F = vnorm(F);
   let R = vcross(F, U);
@@ -220,21 +221,24 @@ function voxBlocked(B, a, b) {
 // ---- ray marching --------------------------------------------------------------------------------
 let VHIT_I = 0, VHIT_AX = 0; // the voxel a march stopped in, and the axis it stepped across into it
 // Walk the grid along body-frame ray o + d t (d unit) from t to tEnd; the t where it meets rock, or -1.
+// Deep in carved space it leaps: a carved voxel's distance is how far it is from rock at least
+// (less a voxel, for where in the voxel the ray is), so it jumps that far (down a tunnel, say).
+// (Outside the sphere, -127 means nothing of the kind: there it only leaps inside the sphere.)
 function voxMarch(B, ox, oy, oz, dx, dy, dz, t, tEnd) {
-  const N = B.N, h = B.h, E = B.E, sdf = B.sdf, bE = B.bEmpty, NB = B.NB;
+  const N = B.N, h = B.h, E = B.E, sdf = B.sdf, bE = B.bEmpty, NB = B.NB, deep2 = (B.R / h - 2) ** 2, hN = N / 2;
   const gx0 = (ox + E) / h, gy0 = (oy + E) / h, gz0 = (oz + E) / h, vx = dx / h, vy = dy / h, vz = dz / h;
   const sx = vx > 0 ? 1 : -1, sy = vy > 0 ? 1 : -1, sz = vz > 0 ? 1 : -1;
   const tdx = vx !== 0 ? Math.abs(1 / vx) : Infinity, tdy = vy !== 0 ? Math.abs(1 / vy) : Infinity, tdz = vz !== 0 ? Math.abs(1 / vz) : Infinity;
-  let ix, iy, iz, tmx, tmy, tmz, ax = 0;
-  const at = tt => {
-    const gx = gx0 + vx * tt, gy = gy0 + vy * tt, gz = gz0 + vz * tt;
-    ix = Math.floor(gx); iy = Math.floor(gy); iz = Math.floor(gz);
-    tmx = vx > 0 ? tt + (ix + 1 - gx) * tdx : vx < 0 ? tt + (gx - ix) * tdx : Infinity;
-    tmy = vy > 0 ? tt + (iy + 1 - gy) * tdy : vy < 0 ? tt + (gy - iy) * tdy : Infinity;
-    tmz = vz > 0 ? tt + (iz + 1 - gz) * tdz : vz < 0 ? tt + (gz - iz) * tdz : Infinity;
-  };
-  at(t);
+  let ix = 0, iy = 0, iz = 0, tmx = 0, tmy = 0, tmz = 0, ax = 0, re = true;
   for (let n = 0; n < N * 4; n++) {
+    if (re) { // (where the ray is at t: its voxel, and where it next crosses each axis)
+      const gx = gx0 + vx * t, gy = gy0 + vy * t, gz = gz0 + vz * t;
+      ix = Math.floor(gx); iy = Math.floor(gy); iz = Math.floor(gz);
+      tmx = vx > 0 ? t + (ix + 1 - gx) * tdx : vx < 0 ? t + (gx - ix) * tdx : Infinity;
+      tmy = vy > 0 ? t + (iy + 1 - gy) * tdy : vy < 0 ? t + (gy - iy) * tdy : Infinity;
+      tmz = vz > 0 ? t + (iz + 1 - gz) * tdz : vz < 0 ? t + (gz - iz) * tdz : Infinity;
+      re = false;
+    }
     if (ix < 0 || iy < 0 || iz < 0 || ix >= N || iy >= N || iz >= N) return -1;
     const bi = ((iz >> 3) * NB + (iy >> 3)) * NB + (ix >> 3);
     if (bE[bi] === 512) { // a block carved right out: jump to where the ray leaves it
@@ -243,11 +247,16 @@ function voxMarch(B, ox, oy, oz, dx, dy, dz, t, tEnd) {
       t = Math.min(tx, ty, tz) + 1e-4 * h;
       ax = tx <= ty && tx <= tz ? 0 : ty <= tz ? 1 : 2;
       if (t > tEnd) return -1;
-      at(t);
+      re = true;
       continue;
     }
-    const i = (iz * N + iy) * N + ix;
-    if (sdf[i] > 0) { VHIT_I = i; VHIT_AX = ax; return t; }
+    const i = (iz * N + iy) * N + ix, sv = sdf[i];
+    if (sv > 0) { VHIT_I = i; VHIT_AX = ax; return t; }
+    if (sv <= -16) {
+      let jump = -sv / 8 - 0.9;
+      if (sv <= -120) { const cx = ix + 0.5 - hN, cy = iy + 0.5 - hN, cz = iz + 0.5 - hN; if (cx * cx + cy * cy + cz * cz > deep2) jump = 0; }
+      if (jump > 0.5) { t += jump * h; if (t > tEnd) return -1; ax = 3; re = true; continue; }
+    }
     if (tmx < tmy) {
       if (tmx < tmz) { t = tmx; ix += sx; tmx += tdx; ax = 0; } else { t = tmz; iz += sz; tmz += tdz; ax = 2; }
     } else if (tmy < tmz) { t = tmy; iy += sy; tmy += tdy; ax = 1; } else { t = tmz; iz += sz; tmz += tdz; ax = 2; }
@@ -260,9 +269,10 @@ function voxMarch(B, ox, oy, oz, dx, dy, dz, t, tEnd) {
 // distances round it; or the face it was entered through.
 const _vn = [0, 0, 0];
 function voxNormal(B, i, dx, dy, dz) {
-  const N = B.N, s = B.sdf, x = i % N, y = ((i / N) | 0) % N, z = (i / (N * N)) | 0;
-  const g = (xx, yy, zz) => (xx < 0 || yy < 0 || zz < 0 || xx >= N || yy >= N || zz >= N) ? -127 : s[(zz * N + yy) * N + xx];
-  let nx = g(x - 1, y, z) - g(x + 1, y, z), ny = g(x, y - 1, z) - g(x, y + 1, z), nz = g(x, y, z - 1) - g(x, y, z + 1);
+  const N = B.N, s = B.sdf, x = i % N, y = ((i / N) | 0) % N, z = (i / (N * N)) | 0, N2 = N * N;
+  let nx = (x > 0 ? s[i - 1] : -127) - (x < N - 1 ? s[i + 1] : -127);
+  let ny = (y > 0 ? s[i - N] : -127) - (y < N - 1 ? s[i + N] : -127);
+  let nz = (z > 0 ? s[i - N2] : -127) - (z < N - 1 ? s[i + N2] : -127);
   const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
   if (l < 8) { nx = ny = nz = 0; if (VHIT_AX === 0) nx = dx > 0 ? -1 : 1; else if (VHIT_AX === 1) ny = dy > 0 ? -1 : 1; else nz = dz > 0 ? -1 : 1; _vn[0] = nx; _vn[1] = ny; _vn[2] = nz; return _vn; }
   _vn[0] = nx / l; _vn[1] = ny / l; _vn[2] = nz / l;
@@ -294,12 +304,12 @@ function voxDraw(B, sc) {
   const ball = sc.ball ? m3tv(M, vsub(sc.ball, [B.x, B.y, B.z])) : null, bR = sc.ballR || 0, heat = sc.heat || 0;
   const oo = vdot(O, O), R2 = R * R, Ra2 = Ra * Ra, iR = 1 / R, clip = VCAM.clip, near = VCAM.near;
   const atmo = B.atmo, iF = 1 / f, idb = VX.idb, idx = B.idx || 1;
-  const Ls = B.layers;
-  for (let j = y0; j < y1; j++) {
-    const bv = (j + 0.5 - cy) * iF;
+  const Ls = B.layers, cs = VCAM.coarse && dist < R ? 2 : 1, ch = cs * 0.5;
+  for (let j = y0; j < y1; j += cs) {
+    const bv = (j + ch - cy) * iF;
     const rx0 = Fb[0] - Ub[0] * bv, ry0 = Fb[1] - Ub[1] * bv, rz0 = Fb[2] - Ub[2] * bv;
-    for (let i = x0; i < x1; i++) {
-      const av = (i + 0.5 - cx) * iF;
+    for (let i = x0; i < x1; i += cs) {
+      const av = (i + ch - cx) * iF;
       let dx = rx0 + Rb[0] * av, dy = ry0 + Rb[1] * av, dz = rz0 + Rb[2] * av;
       const il = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz);
       dx *= il; dy *= il; dz *= il;
@@ -357,12 +367,18 @@ function voxDraw(B, sc) {
         // strata: alternating bands in the rock
         const band = ((rf * 46 + vnoise(px * iR * 9, pz * iR * 9, 7700) * 1.6) | 0) & 1;
         const pal = L.pal, n = pal.length;
-        const k = Math.floor(l * n + (bayer(i, j) - 0.5) * 0.9 + (band ? 0.45 : -0.2));
+        const k = Math.floor(l * n + (bayer(i >> (cs - 1), j >> (cs - 1)) - 0.5) * 0.9 + (band ? 0.45 : -0.2));
         col = pal[k < 0 ? 0 : k >= n ? n - 1 : k];
       }
       buf[o] = col;
       zb[o] = t;
       idb[o] = idx;
+      if (cs > 1) for (let q = 1; q < 4; q++) { // (the rest of the 2x2)
+        const ii = i + (q & 1), jj = j + (q >> 1);
+        if (ii >= x1 || jj >= y1) continue;
+        const oo = jj * w + ii;
+        if (t < zb[oo]) { buf[oo] = col; zb[oo] = t; idb[oo] = idx; }
+      }
     }
   }
 }
@@ -392,10 +408,11 @@ function ballLit(col, px, py, pz, nx, ny, nz, ball, bR, heat, i, j) {
 // ---- the ball ------------------------------------------------------------------------------------
 // The wrecking ball: dark iron, a hard highlight off the light, a rim of light when the light is
 // behind it, and seams of molten metal glowing through when it's hot (from tunnelling). spin: its
-// own turn (body → world), so the seams roll as it goes.
+// own turn (body → world), so the seams roll as it goes. alpha < 1: dithered away (the camera
+// sliding into it).
 const BALL_IRON = ['#0d0f16', '#1a1e2a', '#2a3040', '#3e4659', '#5a6580', '#8d99b8', '#d6def2', '#ffffff'].map(h => pk(h));
 const BALL_HOT = ['#4a0e08', '#8e1e0a', '#d03a12', '#ff7a2a', '#ffb040', '#ffe08a', '#fff6d0'].map(h => pk(h));
-function vxBall(c, r, L, heat, spin, Lpos, over) {
+function vxBall(c, r, L, heat, spin, Lpos, over, alpha = 1) {
   const p = vproj(c);
   if (!p) return null;
   const w = VX.w, h = VX.h, buf = VX.buf, zb = VX.zb, sr = r * p[3] * 1.15 + 2;
@@ -409,7 +426,7 @@ function vxBall(c, r, L, heat, spin, Lpos, over) {
     const od = O[0] * dx + O[1] * dy + O[2] * dz, disc = od * od - (oo - r2);
     if (disc < 0) continue;
     const t = -od - Math.sqrt(disc), o = j * w + i;
-    if (t <= 0 || (!over && t >= zb[o])) continue;
+    if (t <= 0 || (!over && t >= zb[o]) || (alpha < 1 && bayer(i, j) >= alpha)) continue;
     const nx = (O[0] + dx * t) / r, ny = (O[1] + dy * t) / r, nz = (O[2] + dz * t) / r;
     const ln = nx * L[0] + ny * L[1] + nz * L[2], d = bayer(i, j) - 0.5;
     // reflection of the light: a hard highlight
@@ -435,8 +452,8 @@ function vxBall(c, r, L, heat, spin, Lpos, over) {
 // ---- debris --------------------------------------------------------------------------------------
 // Bits of rock and magma in 3D, flying and fading (parts), and bits spiralling into the ball
 // (bits: kept as an offset from it, so they follow it).
-function vxPart(p, v, col, life, big) { if (VX.parts.length < 900) VX.parts.push({ x: p[0], y: p[1], z: p[2], vx: v[0], vy: v[1], vz: v[2], col: typeof col === 'string' ? pk(col) : col, life, max: life, big: !!big }); }
-function vxBit(off, col, dur, big) { if (VX.bits.length < 700) VX.bits.push({ o: off, col: typeof col === 'string' ? pk(col) : col, t: -Math.random() * 0.12, dur: dur || 0.5 + Math.random() * 0.5, sw: (Math.random() < 0.5 ? -1 : 1) * (1 + Math.random() * 1.5), big: !!big }); }
+function vxPart(p, v, col, life, big) { if (VX.parts.length < 1500) VX.parts.push({ x: p[0], y: p[1], z: p[2], vx: v[0], vy: v[1], vz: v[2], col: typeof col === 'string' ? pk(col) : col, life, max: life, big: !!big }); }
+function vxBit(off, col, dur, big) { if (VX.bits.length < 1000) VX.bits.push({ o: off, col: typeof col === 'string' ? pk(col) : col, t: -Math.random() * 0.12, dur: dur || 0.5 + Math.random() * 0.5, sw: (Math.random() < 0.5 ? -1 : 1) * (1 + Math.random() * 1.5), big: !!big }); }
 function vxParticles(dt, drag = 1.5) {
   for (let i = VX.parts.length - 1; i >= 0; i--) {
     const q = VX.parts[i], k = Math.exp(-dt * drag);
