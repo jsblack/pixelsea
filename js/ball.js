@@ -27,12 +27,16 @@
 // speed up there and you only graze the crust; speed up deep in a pass and you
 // swing out higher (to hang longer at the top, and come down harder). A dotted
 // line shows the way you'll go, and a ring where you'll hit.
+// The camera keeps time with it: over you at apogee, behind you as you fall,
+// in your own view through each slam; and debris is everywhere (craters throw
+// it up, it streams past you in the rock, bursts out after you, and a cloud of
+// it orbits the world, thickening as you shred it).
 // ---------------------------------------------------------------------------
 
 const BALL = {
   p: [0, 0, 0], v: [0, 0, 0], F: [0, 0, -1], U: [0, 1, 0], spin: null, heat: 0, wasIn: false,
   clip: 0, intro: null, bs: null, fin: null, hole: 0, ate: 0, scale: 1,
-  E: 0, tr: null, path: null, solid: 0, slams: 0, ateT: 9, bank: 0, // (wasIn: the body whose sphere you're in)
+  E: 0, tr: null, path: null, solid: 0, slams: 0, ateT: 9, bank: 0, pov: 0, dive: 0, // (wasIn: the body whose sphere you're in)
 };
 const BALL_THRUST = 0.5;           // speeding up or slowing down: this many of the well's surface speeds a second
 const BALL_AIM = 0.55;             // aiming: a push sideways, this strong (so it turns you fastest where you're slow)...
@@ -47,8 +51,8 @@ function ballReset(p, v, up) {
   B.p = p.slice(); B.v = v.slice();
   B.F = vnorm(v); B.U = vnorm(vsub(up, vscale(B.F, vdot(up, B.F))));
   B.spin = m3id(); B.heat = 1; B.wasIn = false; B.clip = 0; B.intro = null; B.bs = null; B.fin = null; B.hole = 0; B.ate = 0; B.scale = 1;
-  B.E = 0; B.tr = null; B.path = null; B.solid = 0; B.slams = 0; B.ateT = 9; B.bank = 0;
-  VX.parts.length = 0; VX.bits.length = 0;
+  B.E = 0; B.tr = null; B.path = null; B.solid = 0; B.slams = 0; B.ateT = 9; B.bank = 0; B.pov = 0; B.dive = 0;
+  VX.parts.length = 0; VX.bits.length = 0; CHUNKS.length = 0;
   boat.x = boat.y = boat.vx = boat.vy = 0; boat.alt = 0;
 }
 
@@ -209,7 +213,14 @@ function ballFly(dt, Wd, ctl) {
   if (inS && !B.wasIn && !B.fin) ballSlam(inS, Wd, u, sp, voxLayer(inS, 0.95).pal.slice(2));
   else if (!inS && B.wasIn && !B.fin && !B.wasIn.gone && B.ateT < 0.4) {
     const b = B.wasIn, cols = b.layers[0].pal.slice(1).concat(voxLayer(b, 0.7).pal.slice(3));
-    for (let k = 0; k < 36; k++) vxPart(vadd(B.p, u, -r * 0.5), vadd(vscale(B.v, 0.5 + Math.random() * 0.4), vrand(), sp * 0.3), rpick(cols), 0.8 + Math.random() * 0.8, Math.random() < 0.4);
+    for (let k = 0; k < 60; k++) vxPart(vadd(B.p, u, -r * 0.5), vadd(vscale(B.v, 0.5 + Math.random() * 0.4), vrand(), sp * 0.3), rpick(cols), 0.8 + Math.random() * 0.8, Math.random() < 0.4);
+    // and chunks of it after you, to fall back
+    const n = vnorm(vsub(B.p, bodyAt(b)));
+    for (let k = 0; k < 90; k++) {
+      const p = vadd(vadd(B.p, u, -r * (0.3 + Math.random() * 1.5)), vrand(), r * Math.random());
+      const ground = Math.random() < 0.3;
+      ballChunk(p, vadd(vscale(B.v, 0.4 + Math.random() * 0.6), vrand(), sp * 0.22), ground ? chunkGround(b, n, r * 2) : rpick(cols), r * (0.03 + Math.random() ** 2.5 * 0.2), 4 + Math.random() * 7, !ground && Math.random() < 0.35, Wd.prim, b);
+    }
     boat.bump = 0.2;
   }
   B.wasIn = inS;
@@ -217,11 +228,18 @@ function ballFly(dt, Wd, ctl) {
   if (B.bank > 0 && (!inS || B.fin)) { const take = B.bank * (1 - Math.exp(-dt * 7)) + 1e-9; B.bank = Math.max(0, B.bank - take); ballGrow(take, 1); }
   if (inB) {
     const L = voxLayer(inB, vlen(vsub(B.p, bodyAt(inB))) / inB.R), cols = L.pal.slice(2);
-    for (let k = 0; k < 3; k++) vxBit(vadd(vscale(vrand(), r * (0.9 + Math.random() * 0.6)), u, r * 0.6), rpick(cols), 0.35 + Math.random() * 0.3, Math.random() < 0.3);
-    if (Math.random() < 0.6) vxPart(vadd(B.p, u, -r), vadd(vscale(B.v, -0.25), vrand(), sp * 0.25), rpick(cols), 0.6 + Math.random() * 0.6, Math.random() < 0.3);
+    for (let k = 0; k < 5; k++) vxBit(vadd(vscale(vrand(), r * (0.9 + Math.random() * 0.6)), u, r * 0.6), rpick(cols), 0.35 + Math.random() * 0.3, Math.random() < 0.3);
+    for (let k = 0; k < 3; k++) vxPart(vadd(B.p, u, -r), vadd(vscale(B.v, -0.25), vrand(), sp * 0.25), rpick(cols), 0.6 + Math.random() * 0.6, Math.random() < 0.3);
+    // rock breaking loose round your front, streaming back past you down the tunnel
+    for (let k = 0; k < 6; k++) {
+      const s = vrand(), w = vperp(u), a = Math.random() * Math.PI * 2;
+      const t = vadd(vscale(w, Math.cos(a)), vcross(u, w), Math.sin(a)), p = vadd(vadd(B.p, u, r * (0.2 + Math.random() * 0.6)), t, r * (0.55 + Math.random() * 0.4));
+      ballChunk(p, vadd(vadd(vscale(B.v, 0.15 + Math.random() * 0.5), t, sp * 0.06), s, sp * 0.04), rpick(cols), r * (0.02 + Math.random() ** 3 * 0.14), 0.6 + Math.random() * 1.2, Math.random() < 0.5);
+    }
   }
   ballSuck(Wd);
   ballAhead(Wd);
+  ballChunks(dt, Wd);
   vxParticles(dt);
   boat.bump = Math.max(0, boat.bump - dt);
   return eaten;
@@ -240,6 +258,39 @@ function ballSlam(b, Wd, u, sp, cols) {
   }
   boat.flash = 0.3 + 0.3 * k; boat.bump = 0.3;
   VX.flash = Math.max(VX.flash, 0.12 + 0.2 * k);
+  // the ejecta: rock and ground blasted up out of the crater in a cone, the faster you came the
+  // more and the higher, to rain back down round it
+  const c = bodyAt(b), n = vnorm(vsub(B.p, c)), hp = vadd(c, n, b.R), cr = Math.min(r * (1.15 + 0.85 * k), b.R * 0.3);
+  const vs = W ? W.vs : sp, e1 = vperp(n), e2 = vcross(n, e1), deep = voxLayer(b, 0.8).pal.slice(2);
+  const m = 90 + (k * 150 | 0);
+  for (let i = 0; i < m; i++) {
+    const a = Math.random() * Math.PI * 2, rr = cr * Math.sqrt(Math.random()), t = vadd(vscale(e1, Math.cos(a)), e2, Math.sin(a));
+    const p = vadd(vadd(hp, t, rr), n, r * (0.2 + Math.random() * 0.8));
+    const high = Math.random() < 0.2, up = high ? 0.75 + Math.random() * 0.35 : 0.15 + Math.random() * (0.45 + 0.45 * k), out = Math.random() * 0.6 + 0.2; // (some flung high, to hang round the world a while)
+    const v = vadd(vadd(vscale(n, vs * up), t, vs * up * out), vrand(), vs * 0.05);
+    const ground = Math.random() < 0.45, col = ground ? chunkGround(b, n, cr) : rpick(Math.random() < 0.5 ? cols : deep);
+    ballChunk(p, v, col, r * (0.03 + Math.random() ** 2.5 * 0.22), high ? 8 + Math.random() * 8 : 4 + Math.random() * 6, !ground && Math.random() < 0.3, W, b);
+  }
+  if (W && vlen(vsub(c, W.c)) < 1e-6) ballOrbitDebris(b, W, n, 55 + (k * 60 | 0), cols.concat(deep));
+}
+// Debris flung clean into orbit round the world you slammed (W, the well of b): a cloud of it
+// round the way you go, thickening as you shred the world, for you to sweep up on later passes.
+function ballOrbitDebris(b, W, n, m, cols) {
+  const B = BALL, r = boat.len / 2;
+  let ax0 = vcross(vsub(B.p, W.c), B.v);
+  ax0 = vlen(ax0) > 1e-9 ? vnorm(ax0) : vperp(n);
+  for (let i = 0; i < m; i++) {
+    const nrm = vnorm(vadd(ax0, vrand(), 0.45)), d0 = vsub(n, vscale(nrm, vdot(n, nrm)));
+    if (vlen(d0) < 1e-6) continue;
+    const dir = vrot(vnorm(d0), nrm, (Math.random() - 0.2) * 2.2), a = W.R * (1.05 + Math.random() ** 1.5 * 0.75);
+    const v = vscale(vcross(nrm, dir), Math.sqrt(W.GM / a) * (0.96 + Math.random() * 0.08)), ground = Math.random() < 0.4;
+    ballChunk(vadd(W.c, dir, a), v, ground ? chunkGround(b, n, b.R * 0.2) : rpick(cols), r * (0.025 + Math.random() ** 3 * 0.14), 20 + Math.random() * 25, false, W, b);
+  }
+}
+// The colour of a world's ground near direction n (within reach), as it looks in full light.
+function chunkGround(b, n, reach) {
+  const q = m3tv(b.rot, vnorm(vadd(n, vrand(), reach / b.R * Math.random())));
+  return b.surf ? b.surf(b, q[0], q[1], q[2], 1, (Math.random() * 4) | 0, (Math.random() * 4) | 0, 1) : b.layers[0].pal[3];
 }
 
 // Low over a world, you draw its crust up after you: bits torn off the ground below, spiralling in.
@@ -249,10 +300,84 @@ function ballSuck(Wd) {
   const b = Wd.bodies.find(x => !x.gone && x.R === W.R && vlen(vsub(bodyAt(x), W.c)) < 1e-6);
   if (!b) return;
   const d = vsub(B.p, W.c), dl = vlen(d), alt = dl - W.R;
-  if (alt < 0 || alt > r * 4 || Math.random() > 0.8 * (1 - alt / (r * 4))) return;
-  const n = vscale(d, 1 / dl), s = vadd(vadd(W.c, n, W.R * 0.995), vrand(), r * 1.5);
-  if (!voxSolid(b, vadd(W.c, vnorm(vsub(s, W.c)), W.R * 0.98))) return;
-  vxBit(vsub(s, B.p), rpick(b.layers[0].pal.slice(2)), 0.6 + Math.random() * 0.4, Math.random() < 0.3);
+  if (alt < 0 || alt > r * 5) return;
+  const n = vscale(d, 1 / dl), k = 1 - alt / (r * 5);
+  for (let i = 0; i < 4; i++) {
+    if (Math.random() > k) continue;
+    const s = vadd(vadd(W.c, n, W.R * 0.995), vrand(), r * (1 + Math.random() * 2));
+    const g = vnorm(vsub(s, W.c));
+    if (!voxSolid(b, vadd(W.c, g, W.R * 0.98))) continue;
+    if (i < 2) vxBit(vsub(s, B.p), Math.random() < 0.5 ? chunkGround(b, g, 0) : rpick(b.layers[0].pal.slice(2)), 0.6 + Math.random() * 0.4, Math.random() < 0.3);
+    else { // (torn up whole, flung up after you)
+      const p = vadd(W.c, g, W.R * 1.002), to = vsub(B.p, p);
+      ballChunk(p, vadd(vadd(vscale(B.v, 0.6), to, 1.2 + Math.random()), g, W.vs * 0.1), chunkGround(b, g, 0), r * (0.03 + Math.random() ** 2 * 0.12), 1.5 + Math.random() * 2, false);
+    }
+  }
+}
+
+// ---- debris: chunks of rock ---------------------------------------------------------------------
+// Chunks of the world torn loose by your slams and your tunnelling: rock and ground of every
+// size (s, its radius, in world units), thrown out of craters and after you, falling back under
+// the pull of the world you orbit (rocks in rock land in a puff of dust), swept up as you pass,
+// and fading at the end of their life. hot: glowing (magma), so it isn't shaded.
+const CHUNKS = [], CHUNK_MAX = 1400;
+function ballChunk(p, v, col, s, life, hot, W = null, b = null) {
+  if (CHUNKS.length >= CHUNK_MAX) { CHUNKS[(Math.random() * CHUNK_MAX) | 0] = CHUNKS[CHUNKS.length - 1]; CHUNKS.pop(); }
+  CHUNKS.push({ p, v, col: typeof col === 'string' ? pk(col) : col, s, life, max: life, age: 0, hot: !!hot, sd: Math.random() * 6.28, W, b });
+}
+function ballChunks(dt, Wd) {
+  const W = Wd.prim, B = BALL, r = boat.len / 2, bodies = Wd.bodies, sw = (r * 1.6) ** 2, puff = pk('#8a7a68');
+  for (let i = CHUNKS.length - 1; i >= 0; i--) {
+    const c = CHUNKS[i], p = c.p, v = c.v, Wc = c.W || W;
+    if (c.b && c.b.gone) { CHUNKS[i] = CHUNKS[CHUNKS.length - 1]; CHUNKS.pop(); continue; } // (its world crumbled into you)
+    if (Wc) { wellPull(Wc, p, _oa); v[0] += _oa[0] * dt; v[1] += _oa[1] * dt; v[2] += _oa[2] * dt; }
+    p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;
+    c.age += dt;
+    let dead = (c.life -= dt) <= 0;
+    const dx = p[0] - B.p[0], dy = p[1] - B.p[1], dz = p[2] - B.p[2];
+    if (!dead && c.age > 0.5 && !B.fin && dx * dx + dy * dy + dz * dz < sw) { vxBit([dx, dy, dz], c.col, 0.3 + Math.random() * 0.2, c.s > r * 0.08); dead = true; }
+    if (!dead && c.age > 0.12) for (const b of bodies) {
+      if (b.gone) continue;
+      const ex = p[0] - b.x, ey = p[1] - b.y, ez = p[2] - b.z;
+      if (ex * ex + ey * ey + ez * ez > b.R * b.R || !voxSolid(b, p)) continue;
+      if (c.s > r * 0.05) for (let k = 0; k < 2; k++) vxPart(p, vadd(vscale(v, -0.05), vrand(), c.s * 6), puff, 0.4 + Math.random() * 0.4, false);
+      dead = true; break;
+    }
+    if (dead) { CHUNKS[i] = CHUNKS[CHUNKS.length - 1]; CHUNKS.pop(); }
+  }
+}
+// Drawn as little lumpy rocks, lit from the light's side (and by your glow, close to you), a
+// pixel or two far off, up to several pixels across close by; dithered away as they fade.
+const CHUNK_WARM = pk('#ff8a3a');
+function ballDrawChunks(Wd) {
+  if (!CHUNKS.length) return;
+  const B = BALL, r = boat.len / 2, Lt = Wd.light, L = Lt.L || (Lt.Lpos ? vnorm(vsub(Lt.Lpos, VCAM.C)) : VCAM.U);
+  const lx = vdot(L, VCAM.R), ly = -vdot(L, VCAM.U), ll = Math.hypot(lx, ly) || 1, buf = VX.buf, zb = VX.zb, w = VX.w, h = VX.h;
+  for (const c of CHUNKS) {
+    const q = vproj(c.p);
+    if (!q) continue;
+    const x = q[0], y = q[1], fade = Math.min(1, c.life / Math.min(1.2, c.max * 0.4));
+    if (x < -10 || y < -10 || x > w + 10 || y > h + 10 || fade <= bayer(Math.round(x) & 3, Math.round(y) & 3) * 0.9) continue;
+    const pr = Math.min(9, c.s * q[3]);
+    if (pr < 0.8) { vxPx(x, y, q[2], c.col, pr > 0.45); continue; }
+    const x0 = Math.max(0, Math.floor(x - pr)), x1 = Math.min(w - 1, Math.ceil(x + pr)), y0 = Math.max(0, Math.floor(y - pr)), y1 = Math.min(h - 1, Math.ceil(y + pr));
+    // (your glow on it, close by, warming it)
+    const bd = vlen(vsub(c.p, B.p)), bl = c.hot ? 0 : B.heat * Math.min(1, (r * 2.2 / (bd + 1e-9)) ** 2);
+    const base = bl > 0.25 ? lerpCol(c.col, CHUNK_WARM, bl * 0.35) : c.col;
+    const lit = c.hot ? null : [shadeCol(base, 0.4 + bl * 0.4), shadeCol(base, 0.72 + bl * 0.3), base, shadeCol(base, 1.3)];
+    for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
+      const ax = (i + 0.5 - x) / pr, ay = (j + 0.5 - y) / pr, d2 = ax * ax + ay * ay;
+      if (d2 > 1) continue;
+      if (pr > 2.2) { const a = Math.atan2(ay, ax), e = 0.84 + 0.1 * Math.sin(2 * a + c.sd) + 0.06 * Math.sin(3 * a - c.sd * 2); if (d2 > e * e) continue; } // (lumpy)
+      const o = j * w + i;
+      if (q[2] >= zb[o]) continue;
+      buf[o] = lit ? lit[clamp(Math.floor((ax * lx + ay * ly) / ll * 1.6 + 1.6 + bl * 1.2 + bayer(i, j) - 0.5), 0, 3)] : c.col;
+    }
+  }
+}
+function lerpCol(a, b, k) {
+  const r = (a & 255) + ((b & 255) - (a & 255)) * k, g = ((a >>> 8) & 255) + (((b >>> 8) & 255) - ((a >>> 8) & 255)) * k, bl = ((a >>> 16) & 255) + (((b >>> 16) & 255) - ((a >>> 16) & 255)) * k;
+  return (255 << 24 | (bl | 0) << 16 | (g | 0) << 8 | (r | 0)) >>> 0;
 }
 
 // The line ahead: your orbit run on for up to BALL_AHEAD s (no steering), to where you'll next
@@ -312,41 +437,76 @@ function voxMass(B) {
 }
 
 // ---- the camera ---------------------------------------------------------------------------------
-// It rides behind and above you, its up away from the world you orbit (so the horizon stays level
-// as you go round), facing your way across it. Low over the world (and in it) it chases you; as
-// you climb it rises higher over you and looks down past you at the world, so at apogee you see
-// where you'll come down. Its up hardly turns while you're inside a world, and swings over once
-// you're out the far side. In transit it follows your way. If rock comes between it and you, the
-// world is cut away just in front of you.
+// It keeps time with the orbit. At apogee it hangs high over you, its up away from the world you
+// orbit (so the horizon stays level as you go round), looking down past you at the world, so
+// you see where you'll come down. As you fall it swings in behind you, looking along your way.
+// Just before you slam in it slides right into you: your own view, the ground rushing up, then
+// the rock and the debris streaming past, and out the far side; and as you climb and slow it
+// pulls back out and up over you again (B.pov: how far into you it is, B.dive: how far behind).
+// In transit it follows your way. If rock comes between it and you, the world is cut away just
+// in front of you.
+const BALL_POV_IN = [0.3, 1.2];      // it slides into you over this stretch before a slam (s to go)...
+const BALL_POV_OUT = [0.02, 0.85];   // ...and back out over this share of the climb after it
+const BALL_POV_AT = 1.4;             // in you, it's this many radii behind your middle (you're not drawn)
 function ballCamera(dt, Wd, chase = BALL_CHASE) {
   const B = BALL, r = boat.len / 2, sp = vlen(B.v), W = Wd.prim;
   const u = sp > 1e-9 ? vscale(B.v, 1 / sp) : B.F;
-  let alt = 0;
+  let alt = 0, vr = 0, wantPov = 0, wantDive = 0;
   if (W && !B.tr) {
     const d = vsub(B.p, W.c), dl = vlen(d);
     alt = (dl - W.R) / W.R;
-    if (dl > 1e-9) camTurnUp(B, vscale(d, 1 / dl), 1 - Math.exp(-dt * (alt < 0 ? 0.4 : 2)));
+    if (dl > 1e-9) { camTurnUp(B, vscale(d, 1 / dl), 1 - Math.exp(-dt * (alt < 0 ? 0.4 : 2))); vr = vdot(u, d) / dl; }
     // heading: your way across the up (kept while you're dropping straight down or flung straight out)
     const vh = vsub(u, vscale(B.U, vdot(u, B.U))), hl = vlen(vh);
     if (hl > 0.12) B.F = vnorm(vlerp(B.F, vscale(vh, 1 / hl), 1 - Math.exp(-dt * 3 * Math.min(1, hl * 1.6))));
     B.F = vsub(B.F, vscale(B.U, vdot(B.F, B.U)));
     if (vlen(B.F) < 1e-3) B.F = vperp(B.U);
     B.F = vnorm(B.F);
+    if (!B.intro && !B.fin && (!Wd.povOK || Wd.povOK())) {
+      const H = B.path && B.path.hit;
+      if (B.wasIn) wantPov = 1;
+      else if (H) wantPov = 1 - smooth01(BALL_POV_IN[0], BALL_POV_IN[1], H.t);
+      if (!B.wasIn && vr > 0) { // (climbing: back out as you slow toward apogee)
+        const apo = W.apoOf(B.E), up = clamp((dl - W.R) / Math.max(1e-9, apo - W.R), 0, 1);
+        wantPov = Math.max(wantPov, 1 - smooth01(BALL_POV_OUT[0], BALL_POV_OUT[1], up));
+      }
+      wantDive = vr < 0 ? smooth01(0.05, 0.45, -vr) : 0;
+    }
   } else {
     B.F = vnorm(vlerp(B.F, u, 1 - Math.exp(-dt * 3.2)));
     let Up = vsub(B.U, vscale(B.F, vdot(B.U, B.F)));
     if (vlen(Up) < 1e-3) Up = vperp(B.F);
     B.U = vnorm(Up);
   }
+  B.pov += (wantPov - B.pov) * (1 - Math.exp(-dt * (wantPov > B.pov ? 7 : 3)));
+  B.dive += (wantDive - B.dive) * (1 - Math.exp(-dt * 2));
   const vs = W ? W.vs : boat.cls.maxSpd, fast = clamp((sp / vs - 1.1) / 1.5, 0, 1);
-  const e = smooth01(0.05, 0.9, alt);                       // how high over the world you are (0: low, or in it)
-  const el = 0.24 + 0.86 * e;                               // the camera's height over you, from behind (rad)
+  // over you: behind and above, higher and further the higher you are, looking a little over
+  // you and ahead (low) or down past you at the world (high)
+  const e = smooth01(0.05, 0.9, alt);
+  const el = 0.24 + 0.86 * e;
   const D = r * chase * (1 + 0.45 * e + 0.2 * fast);
-  const C = vadd(B.p, vadd(vscale(B.F, -Math.cos(el)), B.U, Math.sin(el)), D);
-  // looking a little over you, ahead (low), or down past you at the world (high)
-  const d0 = vnorm(vsub(B.p, C)), F = vrot(d0, vnorm(vcross(d0, B.U)), 0.2 - 0.5 * e);
-  const fov = 1.12 + fast * 0.25, f = (VH / 2) / Math.tan(fov / 2);
-  const cam = { C, F, U: B.U, f, D, tgt: vadd(C, F, D) };
+  let C = vadd(B.p, vadd(vscale(B.F, -Math.cos(el)), B.U, Math.sin(el)), D);
+  const d0 = vnorm(vsub(B.p, C));
+  let F = vrot(d0, vnorm(vcross(d0, B.U)), 0.2 - 0.5 * e), U = B.U, fov = 1.12 + fast * 0.25;
+  // behind you along your way, above it (its up: the world's, leaning ahead as you dive)
+  const dv = smooth01(0, 1, B.dive), pv = smooth01(0, 1, B.pov);
+  let Uv = vsub(B.U, vscale(B.F, clamp(2 * vr, -0.5, 0.5)));
+  Uv = vsub(Uv, vscale(u, vdot(Uv, u)));
+  Uv = vlen(Uv) > 1e-3 ? vnorm(Uv) : vperp(u);
+  if (dv > 0) {
+    const Db = r * chase * 0.85, Cb = vadd(vadd(B.p, u, -Db), Uv, Db * 0.42), Fb = vnorm(vsub(vadd(B.p, u, Db * 1.1), Cb)); // (you low in the view, where you're going over you)
+    C = vlerp(C, Cb, dv); F = vlerp(F, Fb, dv); U = vlerp(U, Uv, dv);
+  }
+  // in you: your own view, wide, from just behind you, down the tunnel you're digging
+  if (pv > 0) {
+    C = vlerp(C, vadd(B.p, u, -r * BALL_POV_AT), pv); F = vlerp(F, u, pv); U = vlerp(U, Uv, pv);
+    fov += (1.55 + fast * 0.2 - fov) * pv;
+  }
+  if (vlen(F) < 1e-3) F = u;
+  F = vnorm(F); U = vnorm(U);
+  const f = (VH / 2) / Math.tan(fov / 2), Dc = Math.max(r * 0.5, vlen(vsub(B.p, C)));
+  const cam = { C, F, U, f, D: Dc, tgt: vadd(C, F, Dc) };
   const I = B.intro;
   if (I) {
     I.t += dt;
@@ -357,11 +517,11 @@ function ballCamera(dt, Wd, chase = BALL_CHASE) {
   // rock in the way: cut it away, just in front of you
   const behind = vadd(B.p, VCAM.F, -r * 1.3);
   let blocked = false;
-  for (const b of Wd.bodies) if (!b.gone && (voxSolid(b, cam.C) || voxBlocked(b, cam.C, behind))) { blocked = true; break; }
+  if (vdot(vsub(B.p, cam.C), VCAM.F) > r * 1.3) for (const b of Wd.bodies) if (!b.gone && (voxSolid(b, cam.C) || voxBlocked(b, cam.C, behind))) { blocked = true; break; }
   B.clip = blocked ? vdot(vsub(B.p, cam.C), VCAM.F) - r * 1.3 : 0;
   VCAM.clip = B.clip;
-  // (the rest of the game thinks in px per unit at your distance)
-  ZOOM = VCAM.f / Math.max(1e-9, vlen(vsub(B.p, cam.C)));
+  // (the rest of the game thinks in px per unit at your distance: as from over you, even in you)
+  ZOOM = VCAM.f / Math.max(r * 2, vlen(vsub(B.p, cam.C)));
 }
 // Turn the camera's up toward Ut by a share k of the way, its heading with it (straight over, it
 // pitches over, as through a loop).
@@ -393,19 +553,27 @@ function ballRender(Wd) {
   vxSky();
   if (Lt.L) vxSunAt(Lt.L);
   if (Wd.drawBack) Wd.drawBack();
-  const sc = { L: Lt.L, Lpos: Lt.Lpos, ball: B.p, ballR: r, heat: B.heat }, C = VCAM.C;
+  const sc = { L: Lt.L, Lpos: Lt.Lpos, ball: B.p, ballR: r, heat: B.heat * (1 - 0.75 * B.pov) }, C = VCAM.C; // (in you, your glow would wash the rock out)
   const bodies = Wd.bodies.filter(b => !b.gone && !b.hidden).sort((a, b) => vlen(vsub(bodyAt(b), C)) - vlen(vsub(bodyAt(a), C)));
+  VCAM.coarse = B.pov > 0.5;
+  if (VCAM.coarse) bodies.reverse(); // (from in you the nearest fills the view: drawn first, the rest are only drawn round it)
   for (const b of bodies) voxDraw(b, sc);
+  VCAM.coarse = false;
   if (Wd.drawMid) Wd.drawMid();
   ballDrawPath();
   const over = B.clip > 0;
   let bp = null;
+  // (the camera sliding into you: you fade away as it comes, and from in you, you're the screen)
+  const cd = vlen(vsub(B.p, VCAM.C)), alpha = smooth01(r * (BALL_POV_AT + 0.15), r * (BALL_POV_AT + 0.9), cd);
   if (B.hole > 0) bp = vxHole(B.p, r * BALL_HORIZON, B.hole, over);
-  else if (!(B.fin && B.fin.gone)) bp = vxBall(B.p, r * (B.scale ?? 1), Lt.L, Math.max(B.heat, B.fin ? 1 : 0), B.spin, Lt.Lpos, over);
+  else if (!(B.fin && B.fin.gone) && alpha > 0) bp = vxBall(B.p, r * (B.scale ?? 1), Lt.L, Math.max(B.heat, B.fin ? 1 : 0), B.spin, Lt.Lpos, over, alpha);
+  ballDrawChunks(Wd);
   vxDrawParticles(B.p, over);
   vxDust(B.v, r, B.intro ? 0 : 1);
   if (Wd.drawPost) Wd.drawPost();
+  if (alpha < 1 && B.hole <= 0) ballPovGlow(1 - alpha);
   vxPresent();
+  if (!bp && alpha < 1) bp = vproj(vadd(B.p, VCAM.F, r * 4)) || [VW / 2, VH / 2];
   B.bs = bp;
   if (bp) setPlayerScreen(bp[0], bp[1]);
   if (B.fin) ballShards();
@@ -532,5 +700,22 @@ function ballShards() {
     ctx.drawImage(s.cv, -s.w / 2, -s.h / 2);
     ctx.restore();
     if (Math.random() < 0.3) { ctx.fillStyle = rpick(['#ff8a2a', '#ffc85a', '#e8501a']); ctx.fillRect(Math.round(s.x + (Math.random() - 0.5) * s.w * s.k), Math.round(s.y + (Math.random() - 0.5) * s.h * s.k), 1, 1); }
+  }
+}
+
+// From in you: the inside of the ball round the edge of the view, glowing with your heat (k: how
+// far the camera is into you).
+function ballPovGlow(k) {
+  const buf = VX.buf, w = VX.w, h = VX.h, a = k * (0.35 + 0.65 * BALL.heat), cx = w / 2, cy = h / 2;
+  if (a < 0.03) return;
+  for (let j = 0; j < h; j++) {
+    const y = (j + 0.5 - cy) / cy;
+    for (let i = 0; i < w; i++) {
+      const x = (i + 0.5 - cx) / cy * 0.58, g = (Math.sqrt(x * x + y * y) - 1.34 + 0.2 * a) / 0.22;
+      if (g <= 0) continue;
+      const q = g * a + (bayer(i, j) - 0.5) * 0.45;
+      if (q < 0.18) continue;
+      buf[j * w + i] = q > 0.95 ? BALL_IRON[1] : BALL_HOT[clamp(Math.floor((1 - q) * 6 * BALL.heat + 0.5), 0, 6)];
+    }
   }
 }
