@@ -129,8 +129,9 @@ function witnessAte(T, g, aware, x, y) {
   let said = 0;
   if (talk) {
     const [ctx, p, n] = talk;
-    if (ctx === 'bottle') { witnessSay({ user: 'A NOTE', col: WIT_NOTE, text: pick(Math.random, NOTES), gk: g.key, note: true }, at); said = 1; }
-    else if (Math.random() < p) for (let i = 0; i < n; i++, said++) witnessSay(witnessLine(T, g, aware, ctx), at);
+    const keep = L => { if (g.lines && g.lines.length < 4) g.lines.push([L.user, L.text]); return L; }; // (a few kept for the Archive's tablets)
+    if (ctx === 'bottle') { witnessSay(keep({ user: 'A NOTE', col: WIT_NOTE, text: pick(Math.random, NOTES), gk: g.key, note: true }), at); said = 1; }
+    else if (Math.random() < p) for (let i = 0; i < n; i++, said++) witnessSay(i < 2 ? keep(witnessLine(T, g, aware, ctx)) : witnessLine(T, g, aware, ctx), at);
     if (n >= 6) for (let i = 0; i < n; i++) witnessSay(witnessLine(T, g, aware, 'spam'), at); // (a crowd)
   }
   // the rest of the souls that went, unsaid, roll up

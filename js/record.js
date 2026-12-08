@@ -29,7 +29,7 @@ function recordSave() {
   try {
     localStorage.setItem(REC_KEY, JSON.stringify({
       v: 1, seed: REC.seed, name: REC.name, t: Math.round(REC.t), souls: REC.souls, things: REC.things, spoke: REC.spoke,
-      groups: [...REC.groups.values()].map(g => [g.key, g.kind, g.name, g.ck, g.form, Math.round(g.t), g.n, g.souls, g.aware, g.samples]),
+      groups: [...REC.groups.values()].map(g => [g.key, g.kind, g.name, g.ck, g.form, Math.round(g.t), g.n, g.souls, g.aware, g.samples, g.lines]),
     }));
   } catch (e) { /* (full or blocked: the run goes unrecorded) */ }
 }
@@ -173,11 +173,11 @@ function ate(kind, x, y, o = {}) {
   let g = REC.groups.get(key);
   const aware = awarenessAt(x, y); // (what it had heard before this news)
   if (!g) {
-    g = { key, kind: gk, name: gname, ck: C.key, form: boat.stage, t: REC.t, n: 0, souls: 0, aware, samples: [] };
+    g = { key, kind: gk, name: gname, ck: C.key, form: boat.stage, t: REC.t, n: 0, souls: 0, aware, samples: [], lines: [] };
     REC.groups.set(key, g);
   }
   g.n++; g.souls += T.souls;
-  if (T.name && g.samples.length < 6 && !g.samples.includes(T.name)) g.samples.push(T.name);
+  if (T.name && !g.samples.includes(T.name) && (g.samples.length < 8 || T.name === 'MESSAGE BOTTLE')) g.samples.push(T.name); // (a few named; a bottle always)
   REC.things++; REC.souls += T.souls;
   spreadNews(x, y, T.w);
   witnessAte(T, g, aware, x, y);

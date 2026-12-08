@@ -25,7 +25,7 @@
 // Full grown (or after WEB_T s, whatever you do: it all pours into you), the
 // camera takes in the whole universe one last time; then it all implodes into
 // you and leaves a single point of light. The camera falls into the point
-// until all is white, and then: a beach, and a new world (main.js, BEACH).
+// until all is white, and then: the Archive (archive.js).
 // ---------------------------------------------------------------------------
 
 const WEB = {
@@ -370,10 +370,10 @@ function webEat(a, b) {
   }
 }
 
-// The run is over: a new world, opening on a beach (the page loads again, white).
+// The run is over: into the Archive (archive.js), out of the white, with this run's record and seed.
 function newWorld() {
-  const seed = (Math.random() * 1e9) | 0;
-  location.href = location.pathname + '?seed=' + seed + '&beach=1';
+  recordSave();
+  location.href = location.pathname + '?seed=' + WORLD_SEED + '&archive=1';
 }
 
 // ---- the camera -----------------------------------------------------------------------------------

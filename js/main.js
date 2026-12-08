@@ -464,6 +464,7 @@ function frame(now) {
   const rdt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   if (PAUSE.on) { drawPause(); requestAnimationFrame(frame); return; } // (nothing moves; T stands still)
+  if (ARCH.on) { archFrame(rdt, now); requestAnimationFrame(frame); return; } // after the end: the Archive (archive.js)
   // choosing a level-up: the world slows to a stop, then holds still under the cards (levelup.js)
   const dt = rdt * levelUpTick(rdt);
   if (drawFrozen(now)) { requestAnimationFrame(frame); return; }
@@ -555,6 +556,7 @@ function boot() {
   const m = /[?&]boat=(\w+)/.exec(location.search);
   const st = m ? STAGES.findIndex(S => S.def === m[1]) : -1;
   setStage(Math.max(0, st));
+  if (ARCH.on) { archInit(); requestAnimationFrame(t => { last = t; frame(t); }); return; } // (the record stays as the run left it)
   recordStart();
   zoomTo(zoomFor(boat.len), true);
   if (!boat.cls.space) { placeBoatAtStart(); cam.x = boat.x; cam.y = boat.y + Math.min(-20 / ZOOM, titleCamShift(0)); }
