@@ -1,6 +1,6 @@
 # The Biggest of Boats gameplan
 
-Status: draft, updated 2026-12-08. From the planet on the game is 3D, on rails, all the way to the end, which since 2026-12-07 is the whole cosmic web in 3D (see Realm 6). Survivor-style level-ups and skills are built (2026-12-05, see Level-ups and skills). A full playtest round (2026-12-01, see the decisions log) added a pause, combos and jackpots, progress cues on every form, island chains, reworked storms, a rolled-up planet with the moon falling onto it, the star system in 3D, and black holes that drive themselves on jets. The whole loop is built (2026-12-01), from the raft to the end and back to a new world's beach: the gas giant swells and collapses into a black hole, which eats its way out through the galaxy, and the run ends with the black hole drawing in the whole cosmic web, imploding to a point of light, and the game beginning again on a beach. Milestone 1 (continents with sprawling port cities and mountain ranges) is built and live. The sky ship (form 5) is built, and so is the floating island (form 6, built as "milestone 6"), which eats whole cities and mountain ranges and first shows the curve of the planet. The sky fortress was dropped: the sky ship grows straight into the floating island. The floating continent was dropped too: the island hands over to the planetoid (form 7) in orbit, which eats the continents, ice caps and moon and finally the whole planet (taking over the ringed world's role). The gas giant (form 8) is built: it eats its way through the star system with the Sun as its teaser, and ends by swallowing the Sun, which is what ignites the star (form 9). The run's target is now 70 minutes.
+Status: draft, updated 2026-12-08. Next up (decided 2026-12-08, not built yet): the Witnesses, the things you eat chatting about you as you go, and the Archive, ten broken halls where the run ends instead of looping (see The Witnesses and the Archive). From the planet on the game is 3D, on rails, all the way to the end, which since 2026-12-07 is the whole cosmic web in 3D (see Realm 6). Survivor-style level-ups and skills are built (2026-12-05, see Level-ups and skills). A full playtest round (2026-12-01, see the decisions log) added a pause, combos and jackpots, progress cues on every form, island chains, reworked storms, a rolled-up planet with the moon falling onto it, the star system in 3D, and black holes that drive themselves on jets. The whole loop is built (2026-12-01), from the raft to the end and back to a new world's beach: the gas giant swells and collapses into a black hole, which eats its way out through the galaxy, and the run ends with the black hole drawing in the whole cosmic web, imploding to a point of light, and the game beginning again on a beach. Milestone 1 (continents with sprawling port cities and mountain ranges) is built and live. The sky ship (form 5) is built, and so is the floating island (form 6, built as "milestone 6"), which eats whole cities and mountain ranges and first shows the curve of the planet. The sky fortress was dropped: the sky ship grows straight into the floating island. The floating continent was dropped too: the island hands over to the planetoid (form 7) in orbit, which eats the continents, ice caps and moon and finally the whole planet (taking over the ringed world's role). The gas giant (form 8) is built: it eats its way through the star system with the Sun as its teaser, and ends by swallowing the Sun, which is what ignites the star (form 9). The run's target is now 70 minutes.
 
 ## Vision
 
@@ -39,7 +39,7 @@ Katamari meets a survivor game: eating is the XP, and level-ups hand out skills 
 | 5. The Star System, in 3D | The wrecking ball, to the Sun and the collapse | 6 min | 49 min |
 | 6. The Galaxy, in 3D | The black hole, to the merger at the core | 5 min | 54 min |
 | 7. The Cosmic Web | The black hole at the centre: no steering, a crescendo | 3 min | 57 min |
-| The ending | The point of light, white, the beach, a boat drifts in | 2–3 min | about 60 min |
+| The Archive | The point of light, then the ten halls, for as long as you like; the climb into the singularity, and a new seed (it replaces the beach, see The Witnesses and the Archive) | open-ended | about 60 min to reach it |
 
 The 3D forms (2026-12-06) replaced the gas giant, the red giant and the two flat black holes, so the run is back to about an hour; their times above are guesses for a person (the bots take about 1, 3 and 2 minutes).
 
@@ -173,6 +173,8 @@ Beside the line, the combo's multiplier rides its tip, and the line runs hotter 
 
 ## Ending (decided 2026-12-01)
 
+Built, and to be replaced by the Archive (2026-12-08, below).
+
 The crescendo of the last stage implodes and leaves a single point of light in the dark. Then:
 
 1. The camera zooms into the point until the whole screen is white.
@@ -180,6 +182,83 @@ The crescendo of the last stage implodes and leaves a single point of light in t
 3. A boat drifts up to the shore: the raft of a new run, on a new world (a new seed), and the game starts again.
 
 The cosmic web is drawn in the sea's colours so the loop lands: the last thing you see before the implosion already looks like the water you're about to wake up beside. (Since it went 3D the filaments keep the sea's blues, with gold superclusters and violet sheets.)
+
+## The Witnesses and the Archive (decided 2026-12-08)
+
+This replaces the ending above (the beach and the new raft). It has two halves. During the run, the things you eat talk: the Witnesses. After it, you walk through everything you ate, in silence: the Archive. The noise of the run against the silence at the end is the point.
+
+### Everything is real
+
+Every civilisation you eat was really there: it had a name, a language and a history, and it saw you coming. That's affordable because the world is already deterministic: every barrel, house, city, world and cloud of stars is built from the run's seed and a hash of where it is. A culture's names, people and history come from that same hash the moment anything asks for them, so they're consistent without being simulated in advance. Only two things are simulated as the run goes: what you've eaten (the record, below) and how far news of you has spread (the rumour).
+
+- **Cultures** are seeded per archipelago chain, per continent (one per metro region on the big ones), per world in the star system, per cloud of stars and per cloud of galaxies. Each has a sound (a small set of syllables, so its usernames and place names read as one language), a temperament (mercantile, pious, scholarly, sporting, martial, festive), a few running jokes, and a history: a founding, a golden age, a grudge with a neighbour.
+- **The rumour:** news of you spreads outward from everything you've eaten, along coasts and shipping lanes in the archipelago, along roads and rail on the continents, and at the speed of light in space. So in the galaxy and the web most of what you eat never saw you coming: the light of your earlier feasts is still on its way to them. Each culture's awareness steps up as the news arrives: unaware (daily life, interrupted), rumours (jokes, denial, the first memes), preparing (cults, temples, evacuations, defences, tickets to watch), then resigned or welcoming. What a place says when you eat it depends on how far its awareness had got.
+- **Memes travel with the rumour:** a chant that starts in the first town you eat ("BIGGEST OF BOATS") turns up in cities you reach an hour later, changed by each culture's language on the way.
+
+### The Witnesses (during the run)
+
+As you eat, the eaten speak: lines in the 1px pixel font, with usernames in their culture's colours and little pixel emotes. It starts as a whisper and ends as a hyperactive Twitch chat.
+
+| Forms | Who speaks | How it looks |
+|---|---|---|
+| Raft, tug | Hardly anyone: a gull, the fisherman whose crate it was, a kayaker. The message bottles are the exception: each holds a fragment of a note (who wrote it, and to whom, is the last thing in the Archive) | A line rises from the thing you ate and fades, like the Lucky Catch "x2" |
+| Small ship, carrier | Crews and passengers, harbours, island towns | Lines rise and drift into a column at the right edge of the screen |
+| Sky ship | Neighbourhoods, farms, drone pilots, airliner passengers | The column fills, a few lines a second |
+| Floating island | Whole towns and metros at once: spam, emotes, a hype train as a metro goes, downtowns arguing, a city's last broadcast | A torrent, faster than you can read; the overflow rolls up ("+3,412 more from Westbank") |
+| Planetoid, wrecking ball | Nations and continents, satellites, the planet's last broadcasts | Each line is a whole country; the planet's chat falls quiet as it breaks |
+| Star system | The worlds, each inhabited, or long dead with its ruins speaking through old records | One line a world, in its own language; the Sun says nothing |
+| Galaxy, the end | Civilisations by the cloud: "KESSA (4.1 bn): we built a temple to the boat" | A waterfall of whole civilisations, then thinner and thinner, then silence and one last line before the implosion |
+
+- The chat is a deliberate exception to "no UI", like the skill picker: drawn in the world's pixels, at the right edge of the screen (the progress bar and the skills keep the bottom and bottom left).
+- It never runs faster than about 12 lines a second. The rest roll up by group, and the group climbs with scale: a person, a crew, a street, a town, a nation, a world, a system, a galaxy, a supercluster.
+- Tone: storybook, like Katamari: funny, frantic, oddly cheerful, turning melancholy in space. Nobody suffers on screen: things are carried off, not killed.
+
+### The record
+
+Everything you eat is written into the run's record as you eat it: one entry per group (a city, an island, a fleet, a world, a cloud of stars) with when you ate it, in which form, and the culture's awareness at the time. Single items are kept as counts plus a few named samples. The hooks: `absorb()` in `js/growth.js` for pickups, the city cells (`EATEN`), the floating island's cities and massifs, the globe's continents and ice, the planet's surface features, the star system's worlds, and the galaxy's and the web's eaten clouds. With the seed, that's enough to rebuild every exhibit and every line exactly, and it's small enough (tens of KB) to keep in local storage, so the Archive survives a reload.
+
+### The Archive (after the run)
+
+The implosion leaves its point of light. You fall into it until all is white; then silence, and you're standing in a hall.
+
+- **The hall:** vast, Greco-Roman and broken. Colonnades run off into haze, column drums lie where they fell, the marble floor is cracked, the coffered ceilings have fallen in and the pediments are split. No music, only wind and, far off, a crackle. It's 3D, ray-marched (signed distance fields for the columns, arches and rubble, as the voxel worlds are) in the game's posterised pixels.
+- **The pyramid:** through every gap in the roof and between the columns, a dark pyramid stands on the horizon, smooth and black, its edges catching a faint violet light. At its apex a singularity crackles with arcs and flickers in the colours of your old accretion disk: it's the point of light you fell into. It's in the skybox, at infinity, so it never gets closer, from any hall.
+- **Ten halls at ten scales:** each of your ten evolutions folded you up a dimension, and the Archive has a hall for each, in order of scale. Each is built at the scale of what it holds, and crossing a threshold zooms you to it, as the run's evolutions did. So every hall feels the same size to you, while what stands on the plinths grows by orders of magnitude:
+
+| Hall | Holds | From |
+|---|---|---|
+| I. Flotsam | Planks, barrels, crates, bottles, fish | Raft |
+| II. Craft | Canoes, kayaks, rafts, sailboats, motorboats, buoys, piers | Tug, small ship |
+| III. Islands | Island towns, harbours, lighthouses, gulls | Carrier |
+| IV. The country | Suburbs, farms, forests, drones, airliners, balloons, clouds | Sky ship |
+| V. Cities | Towns and metros (arcologies and all), mountain massifs, storms | Floating island |
+| VI. The world | Continents, ice caps, volcanoes, hurricanes, satellites, the moon | Planetoid |
+| VII. The deep | The home planet's insides: its strata and its cores | Wrecking ball |
+| VIII. Worlds | The nine worlds and the Sun | Star system |
+| IX. Stars | Clouds of stars, nebulae, globular clusters, the galaxy's core | Black hole |
+| X. Galaxies | Superclusters, quasars, pulsars, the web | The end |
+
+- **Exhibits:** each group in the record stands on a plinth, rebuilt from its seed: the barrel at the size of a person, a sailboat, a whole town as a model under glass, a metro's arcology, the planet's map as a globe, worlds as voxel spheres, a galaxy in an orb. Beside each is a tablet with its name, its people, its history, the moment you took it, and the lines it said, carved in stone. The chat that was too fast to read during the run can be read at last, slowly and in silence.
+- **Ephemera:** vitrines of what each culture left behind about you, made by the rumour: a newspaper's front page, a ticket to watch you arrive, a hymn, a warning poster, a child's drawing of a raft. The message bottles are here too.
+- **Moving:** walking slowly, first person (`W` `A` `S` `D` or the pointer). Walk up to a plinth and it lights; stay, and its tablet reads out. There's nothing to collect, no score and no chat.
+
+### Leaving
+
+A doorway at the end of each hall leads to the next, and the great doors at the end of Hall X lead out. Step through and the set piece plays. The camera draws back and you're a small figure on the plain, and this time the pyramid comes to you: you climb its steps, the singularity crackling louder overhead and the halls crumbling behind you, and step into it. White. In the white the next seed spins, its digits rolling like an odometer in the pixel font and settling one by one, and the new world opens on its sea, with a raft. The Archive of the run you left is gone (but see the open questions).
+
+### Building it
+
+1. **The record:** log every group you eat (the hooks above), keep it in local storage with the seed, and show it in the dev panel.
+2. **The Witnesses:** cultures from the seed, the rumour, a grammar for the lines, and the feed (rising lines, the right-edge column, roll-ups), form by form from the raft up.
+3. **One hall:** the hall in 3D (columns, rubble, the broken roof), walking, and the pyramid and its singularity in the sky; Hall I's exhibits and tablets.
+4. **All ten halls:** the thresholds between scales, and exhibits for each realm (sprites, models of towns and cities, voxel worlds, splatted galaxies), plus ephemera.
+5. **Leaving:** the climb, the singularity and the seed spinning; the beach and the old loop retired.
+
+Open questions:
+
+- Who are you in the Archive? Drafted: first person in the halls, and a small figure seen from outside for the climb.
+- Does the Archive keep every run? It could: older runs' halls standing behind this one's, more broken the older they are, which would be why the hall is in ruins.
+- Does the beach minute survive between the seed spinning and the raft?
 
 ## Milestones
 
@@ -287,3 +366,4 @@ Each milestone is playable and deployed before the next begins.
 | 2026-12-07 | The star system felt weird: you were flung from world to world in empty space with the Sun as a backdrop. Reworked, combining three ideas. The worlds go round the Sun on their own orbits, close in, and you're a comet (two tails, a broad dusty one and a straight blue ion one, longer and brighter near the Sun). To get to the next world you're slung round the Sun along a way laid out ahead: down at it, skimming its surface fast, swung round and out, then hooking onto the world from outside so it's often a black disc against the Sun, growing from a dot to a wall as the gap closes by the same share each second. Speeding up runs the dash faster and the slam harder; aiming moves where you hit. Each world is a little stage 8 that takes slams its own way: the ice moon cracks, spouts geysers and freezes a ring round itself; the lava world fountains magma; the ocean world throws up a crown splash, steam and a tidal wave; the giants flash lightning and scar dark. A world breaks up after three slams from the usual height, and slams from higher up count for more (up to two), so speeding up, which flings you higher and brings you round less often, doesn't slow the stage down: about 19 s a world either way, 2 minutes to the black hole with no input. The Sun opens once the worlds are gone (or at 97% grown), not at 86%, so you meet all six |
 | 2026-12-07 | Stage 9 redone again, on a new idea: when the earth dies, the view zooms out to the edge of the star system and stays there, with the galaxy's arms faint and vast behind it, and you're a tiny comet zipping round on rails, using gravity assists to punch holes through big and small worlds, gaining speed and size until the Sun is the target. The rails are laid out ahead and tied to the moving worlds, so you always meet a world where you meant to; the next world is picked for its worth against the time to get there, and worlds just punched are passed over for a while (the first try circled the ice dwarf for 30 s). Headed out past everything, the comet turns back like a comet at the far end of its orbit. The zoom out is a lens zoom from the fixed place (a dolly back swept past the Sun). The small worlds were made about 1.4 times bigger so the punches read. About 1.5 minutes with no input, about a minute holding `W` |
 | 2026-12-08 | The progress bar is three pixels tall (four on a hot streak) and alive: food pours in at its front, sparks fly off its pulsing tip, light flows and glints along it, and evolving bursts it white. Jackpots and the 2D forms' guide arrows (the jackpot chevron, the sky ship's landfall chevron) are deprecated, off by default (`?jackpots=1`, `?guides=1`); the cargo drones still head for the nearest coast. The galaxy has no aiming any more (it didn't make sense while sweeping up the disk): only speeding up and slowing down |
+| 2026-12-08 | The Witnesses and the Archive: everything you eat was a real civilisation (seeded cultures, and a rumour of you that spreads as you go) and talks as you eat it, from a few lines on the water to a Twitch-like torrent of whole cities and civilisations. The run no longer loops straight to the beach: it ends in the Archive, ten broken Greco-Roman halls at ten scales where you walk among everything you ate, in silence, under a dark pyramid with a crackling singularity at its top that you can never reach. Leaving, you climb it, enter the singularity, a new seed spins, and the next run begins |
