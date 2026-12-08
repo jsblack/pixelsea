@@ -11,6 +11,7 @@
 //   Shift+C  jump to the nearest port city on a continent
 //   T        title card: show the next title layout (js/title.js)
 //   J        a jackpot, now, even with jackpots off (js/jackpot.js)
+//   V        the witnesses' chat on/off (js/witness.js)
 //   L        level up now (opens the skill picker; js/levelup.js), switching
 //            powerups on if they were off
 //   K        powerups (level-ups and skills) on/off; off by default (js/skills.js)
@@ -46,6 +47,9 @@ addEventListener('keydown', e => {
     devPanel();
   } else if (e.code === 'KeyT' && !e.shiftKey) {
     cycleTitle();
+  } else if (e.code === 'KeyV' && !e.shiftKey) {
+    WIT.on = !WIT.on; // the chat (the record keeps going either way)
+    devPanel();
   } else if (e.code === 'KeyJ' && !e.shiftKey) {
     JACK.it = null; const k = jackKind(); if (k) jackSpawn(k); // a jackpot, now
     devPanel();
@@ -95,6 +99,7 @@ function devPanel() {
     next ? `evolve   ${pct}% → ${next.def}` : `evolve   ${pct}% → max size (next form not built)`,
     `time     ${fmtTime(T)}   this stage ${fmtTime(T - DEV.stageT0)}`,
     `fps      ${Math.round(DEV.fps)}   worst frame ${Math.round(DEV.worst)} ms`,
+    devRecordLine(),
     POWERUPS.on ? `level    ${LV.level}   level-ups this form ${LV.passed}/${LEVEL_AT.length}${LV.queue ? '   ' + LV.queue + ' waiting' : ''}   [L: level up now]   [K: powerups off]`
       : `level    powerups off (level-ups and skills)   [K: on]   [L: on, and level up now]`,
     `skills   ${skillOrder.length ? skillOrder.map(id => id + ' ' + (skillLv[id] || 0) + (!POWERUPS.on ? ' (powerups off)' : skillOn(id) ? '' : ' (off here)')).join(', ') : 'none'}`,
@@ -352,4 +357,12 @@ function drawHitboxes() {
     ctx.fillRect(Math.round(sx) - 1, Math.round(sy), 3, 1);
     ctx.fillRect(Math.round(sx), Math.round(sy) - 1, 1, 3);
   }
+}
+
+// The record and the witnesses (record.js, witness.js): what's been eaten, who's spoken, and
+// what the people here have heard of you.
+function devRecordLine() {
+  const C = boat.cls.space ? null : cultureAt(boat.x, boat.y), H = C && heardAt(boat.x, boat.y);
+  const here = C ? `   here: ${C.people} (${C.temper.toLowerCase()}, ${C.obs.toLowerCase()}), ${AWARE_WORDS[awarenessAt(boat.x, boat.y)]}, heard ${H.h.toFixed(1)} for ${Math.round(H.since)} s` : '';
+  return `record   ${REC.groups.size} groups, ${fmtN(REC.things)} things, ${fmtN(REC.souls)} souls, ${fmtN(REC.spoke)} lines   chat ${WIT.on ? 'on' : 'off'} [V]${here}`;
 }

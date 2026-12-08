@@ -471,6 +471,7 @@ function frame(now) {
   FRAME++;
   SPRITE_BUDGET = ZOOM > 3 ? 1 : 2;
   updateCombo(dt);
+  witnessUpdate(dt); // (the record, the rumour and the chat: record.js, witness.js)
   if (!boat.cls.space || boat.cls.space === 'orbit') setPlayerScreen(VW / 2 + (boat.x - cam.x) * ZOOM, VH / 2 + (boat.y - boat.alt - cam.y) * ZOOM); // (the other realms set it as they draw you)
   if (boat.cls.space) { // in space: its own update and drawing (orbit: space.js, the planet in 3D: wreck.js, the star system: sol.js, the galaxy: hole.js, the end: web.js)
     ({ orbit: spaceFrame, core: wreckFrame, sol: solFrame, galaxy: holeFrame, web: webFrame })[boat.cls.space](dt);
@@ -554,6 +555,7 @@ function boot() {
   const m = /[?&]boat=(\w+)/.exec(location.search);
   const st = m ? STAGES.findIndex(S => S.def === m[1]) : -1;
   setStage(Math.max(0, st));
+  recordStart();
   zoomTo(zoomFor(boat.len), true);
   if (!boat.cls.space) { placeBoatAtStart(); cam.x = boat.x; cam.y = boat.y + Math.min(-20 / ZOOM, titleCamShift(0)); }
   if (BEACH.on) { if (boat.cls.def === 'raft') beachStart(); else BEACH.on = false; }

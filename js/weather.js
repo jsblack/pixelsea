@@ -244,6 +244,7 @@ function captureWeather(near, x0, y0, x1, y1) {
     if (!near(d.x, d.y, d.S * 0.35) || !canEat('drone', d.S)) continue;
     const s = droneSprite(d, R);
     absorb(null, d.x, d.y - boat.alt, 110 * (d.S / 80) ** 2, relSpr(s.cv, s.x, s.y));
+    ate('drone', d.x, d.y);
     drones.splice(i, 1);
   }
   for (let i = airships.length - 1; i >= 0; i--) {
@@ -251,6 +252,7 @@ function captureWeather(near, x0, y0, x1, y1) {
     if (!near(a.x, a.y, a.L * 0.2) || !canEat('airship', a.L)) continue;
     const s = airshipSprite(a, dirIndexN(a.a, 16), R);
     absorb(null, a.x, a.y - boat.alt * 0.9, 650 * (a.L / 300) ** 2, relSpr(s.cv, s.x, s.y));
+    ate('airship', a.x, a.y);
     airships.splice(i, 1);
   }
   if (growthProgress() < CLOUD_EAT_AT || smallFade(CLOUD_FIT) <= 0) return;
@@ -260,6 +262,7 @@ function captureWeather(near, x0, y0, x1, y1) {
     if (!near(gx, gy, cl.W * 0.35) || !canEat('cloud', cl.W)) return;
     const s = cloudSprite(cl, R);
     absorb(id, wx - 34 + cl.W / 2, wy - 86 + cl.H / 2, 30, relSpr(s.cv, -Math.round(cl.W * R / 2), -Math.round(cl.H * R / 2)));
+    ate('cloud', gx, gy, { id });
   });
 }
 

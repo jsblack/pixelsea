@@ -363,6 +363,7 @@ function tryCaptures(dt = 1 / 60) {
   if (smallFade(1.7) > 0) for (const p of partsInRect(x0 - 3, y0 - 3, x1 + 3, y1 + 3)) {
     if (!near(p.x, p.y, p.fit * 0.45) || !canEat('part', p.fit)) continue;
     absorb(p.id, p.x, p.y, p.mass, partSprite(p.t, p.ang, RZ));
+    ate('part', p.x, p.y, { id: p.id, sub: p.t });
   }
   // island things
   for (const Ct of visContents) {
@@ -371,10 +372,12 @@ function tryCaptures(dt = 1 / 60) {
       // beach rocks sit a little way up the sand: give them some extra pull
       if (!c || GONE.has(c.id) || !near(c.x, c.y, c.r + (c.sea ? 0 : 2.5)) || !canEat(c.kind, c.fit)) continue;
       absorb(c.id, c.x, c.y, c.mass, objRel(objSprite(Ct, o, RZ), c.x, c.y));
+      ate(c.kind, c.x, c.y, { id: c.id, sea: c.sea });
     }
     for (const b of Ct.dyn.buoys) {
       if (GONE.has(b.id) || !near(b.x, b.y - 0.3, 0.6) || !canEat('buoy', 3)) continue;
       absorb(b.id, b.x, b.y, 6, relSpr(buoySprite(RZ, b.red).cv, buoySprite(RZ, b.red).x, buoySprite(RZ, b.red).y));
+      ate('buoy', b.x, b.y, { id: b.id });
     }
     for (const b of Ct.dyn.boats) {
       if (GONE.has(b.id) || !canEat('moored', 12) || !near(b.x, b.y, 6.5)) continue;
@@ -382,6 +385,7 @@ function tryCaptures(dt = 1 / 60) {
       if (!touches(b.x - ca * 3.8, b.y - sa * 3.8, b.x + ca * 3.8, b.y + sa * 3.8, 2.7)) continue;
       const def = BOAT_DEFS[(b.kind === 'sail' ? 'sail' : 'motor') + b.v];
       absorb(b.id, b.x, b.y, 60, boatRel(boatSprite(def, RZ, dirIndex(b.a))));
+      ate('moored', b.x, b.y, { id: b.id, sub: b.kind === 'sail' ? 'sail' : 'motor' });
     }
     for (const pi of Ct.pierInfo) {
       if (GONE.has(pi.id) || !canEat(pi.kind, pi.fit)) continue;
@@ -407,6 +411,7 @@ function tryCaptures(dt = 1 / 60) {
         invalidateChunks(r.x - 2, r.y - 2, r.x + r.w + 2, r.y + r.h + 3);
       }
       absorb(pi.id, pi.rects[0].x, pi.rects[0].y, pi.mass, null);
+      ate(pi.kind === 'dock' ? 'dock' : 'pier', pi.rects[0].x, pi.rects[0].y, { id: pi.id });
     }
   }
   captureFish(near, touches);
@@ -417,6 +422,7 @@ function tryCaptures(dt = 1 / 60) {
       if (!near(g.x, g.y, 1)) continue;
       const span = clamp(Math.round(RZ * 1.4), 7, 15), s = gullSprites(span)[1];
       absorb(null, g.x, g.y, 2, relSpr(s.cv, s.x - (span >> 1), s.y - g.z * GH));
+      ate('bird', g.x, g.y);
       gulls.splice(i, 1);
     }
   }
@@ -443,6 +449,7 @@ function tryCaptures(dt = 1 / 60) {
     if (!touches(cx, cy, dx, dy, n.beam * 0.48)) continue;
     npcs.splice(i, 1);
     absorb(null, n.x, n.y, n.mass, boatRel(boatSprite(n.def, RZ, dirIndex(n.a))));
+    ate(n.kind, n.x, n.y);
   }
 }
 
@@ -478,6 +485,7 @@ function captureCells(m, budget = Infinity, rin = 0) {
       patchEatenCell(bi, bj, g);
       mass += E.mass;
       ripCell(z, cx, cy);
+      ate('cell', cx, cy, { id: k, zone: E.kind });
       if (++n >= budget) break;
     }
   }
@@ -499,6 +507,7 @@ function captureIslands(mouths) {
     I.content = null;
     invalidateChunks(I.cx - I.Rinf, I.cy - I.Rinf, I.cx + I.Rinf, I.cy + I.Rinf);
     absorb(null, I.cx, I.cy, I.Rmax * I.Rmax * (boat.cls.fly ? 0.24 : 0.35), spr); // the sky ship sweeps up so many: worth less each
+    ate('island', I.cx, I.cy, { id: I.id, city: !!I.city, r: I.r });
     sparkle(I.cx, I.cy, 30, I.Rmax, I.Rmax * 1.5);
     splash(I.cx, I.cy, 16, I.Rmax);
     if (boat.cls.fly) ripIsland(I);

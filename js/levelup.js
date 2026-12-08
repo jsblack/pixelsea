@@ -167,6 +167,7 @@ function drawOverlay(now) {
 
 // The progress bar's level-up ticks, the skills you have, and the picker.
 function drawHud() {
+  drawWitness(); // (the chat, under the bar and the picker)
   drawGrowthBar();
   if (!POWERUPS.on) return; // (just the progress bar)
   const [vw, vh] = visSize();
