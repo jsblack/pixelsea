@@ -12,8 +12,8 @@
 // orbit round the galaxy's middle, in its plane, on a long loop that dives in
 // toward the core and swings back out through the arms, turning a little each
 // time round (a rosette). Speed up or slow down to swing out wider or dive in
-// deeper; aim left and right to bend your way across the disk. A dotted line
-// shows where you'll go. Everything within your reach is torn in, and you
+// deeper (there's no aiming: since 2026-12-08 the rosette alone carries you
+// across the disk). A dotted line shows where you'll go. Everything within your reach is torn in, and you
 // leave a dark trail through the glow of the arms.
 // What you catch goes into your accretion disk, and you swallow it from there
 // only so fast (a share of yourself a second: the more you are, the faster you
@@ -194,7 +194,7 @@ function holeUpdate(dt) {
       B.v = vadd(t2, n, vr2);
     }
   }
-  ballFly(dt, G.world, ballInput(lock));
+  ballFly(dt, G.world, ballInput(lock, false)); // (no aiming here: you sweep round the disk, faster or slower)
   // the core: it flings you back out until it'll have you (ball.js); then dive in and merge
   if (G.open && Math.hypot(B.p[0], B.p[2]) < CORE_R + r * 0.5) { G.merge = { t: 0, L0: boat.lenTarget, a: Math.atan2(B.p[2], B.p[0]), v: B.v.slice() }; VX.flash = 0.5; B.path = null; return; }
   holeEat(G.last, B.p);

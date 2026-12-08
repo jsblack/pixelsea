@@ -14,7 +14,7 @@
 
 // Level-ups and skills are switched off by default (2026-12-06: too early, before the core of the
 // game is done). ?powerups=1 turns them on for a run (so does ?skills=...), and in dev mode K
-// toggles them. Off, nothing levels up, no picker opens, the HUD shows only the progress line, and
+// toggles them. Off, nothing levels up, no picker opens, the HUD shows only the progress bar, and
 // skills already taken stop working (lv() reads 0) until they're switched back on.
 const POWERUPS = { on: /[?&](powerups=1|skills=)/.test(location.search) };
 function setPowerups(on) {

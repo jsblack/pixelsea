@@ -1,7 +1,7 @@
 'use strict';
 // ---------------------------------------------------------------------------
 // Level-ups. Growth is XP: every form has a level-up at each LEVEL_AT share of
-// the way to its next evolution (ticks on the progress line). Reaching one
+// the way to its next evolution (ticks on the progress bar). Reaching one
 // slows time to a stop and offers three skills (skills.js) to pick from. One
 // big meal can pass several: they queue up, one picker after another. They wait
 // out set pieces (and the end has none). While a picker is up, the world is
@@ -165,14 +165,15 @@ function drawOverlay(now) {
   drawPicker();
 }
 
-// The progress line's level-up ticks, the skills you have, and the picker.
+// The progress bar's level-up ticks, the skills you have, and the picker.
 function drawHud() {
   drawGrowthBar();
-  if (!POWERUPS.on) return; // (just the progress line)
+  if (!POWERUPS.on) return; // (just the progress bar)
   const [vw, vh] = visSize();
+  const t0 = growthBarTop() - 2; // (the ticks stand a couple of px proud of the bar)
   LEVEL_AT.forEach((f, i) => {
     ctx.fillStyle = i < LV.passed ? '#b8862e' : 'rgba(242,253,255,0.8)';
-    ctx.fillRect(Math.round(vw * f), vh - 3, 1, 3);
+    ctx.fillRect(Math.round(vw * f), t0, 1, vh - t0);
   });
   drawBuild(vh);
 }

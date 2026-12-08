@@ -109,17 +109,19 @@ function orbitStep(st, W, hards, h, flat) {
 }
 
 // The controls: thr (+1 speed up, -1 slow down) and aim (-1 left .. +1 right). None while locked
-// (set pieces).
-function ballInput(lock) {
+// (set pieces). canAim false: speed only (the galaxy, where you just sweep round the disk).
+function ballInput(lock, canAim = true) {
   let thr = 0, aim = 0;
   if (!lock) {
     if (keys.KeyW || keys.ArrowUp || keys.Space || keys.ShiftLeft || keys.ShiftRight) thr += 1;
     if (keys.KeyS || keys.ArrowDown) thr -= 1;
-    if (keys.KeyA || keys.ArrowLeft) aim -= 1;
-    if (keys.KeyD || keys.ArrowRight) aim += 1;
+    if (canAim && (keys.KeyA || keys.ArrowLeft)) aim -= 1;
+    if (canAim && (keys.KeyD || keys.ArrowRight)) aim += 1;
     thr = clamp(thr, -1, 1);
     if (!thr && !aim && touch.active) { // (the pointer: above you speeds you up, below slows you, to the side aims)
-      const [dx, dy] = pointerFromPlayer(), l = Math.hypot(dx, dy);
+      let [dx, dy] = pointerFromPlayer();
+      if (!canAim) dx = 0;
+      const l = Math.hypot(dx, dy);
       if (l > 12) { const k = clamp(l / (innerHeight * 0.25), 0, 1) / l; aim = dx * k; thr = -dy * k; }
     }
   }
