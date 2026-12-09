@@ -52,10 +52,10 @@ function arEndUpdate(dt) {
     const want = H.Z1 + CL.stop, d = want - F.z;
     F.a += angDiff(0, F.a) * (1 - Math.exp(-dt * 2));
     F.x += (0 - F.x) * (1 - Math.exp(-dt * 0.8));
-    F.v += ((d > 0.05 ? Math.min(AR_WALK * 0.85, d * 0.8) : 0) - F.v) * (1 - Math.exp(-dt * 3));
+    F.v += ((d > 0.05 ? Math.min(AR_WALK * 0.75, d * 0.8) : 0) - F.v) * (1 - Math.exp(-dt * 3));
     const st0 = Math.floor(F.phase / Math.PI), oz = F.z;
     F.z = Math.min(want, F.z + F.v * dt);
-    F.phase += (F.z - oz) / 0.75 * Math.PI;
+    F.phase += (F.z - oz) / AR_STRIDE * Math.PI;
     if (Math.floor(F.phase / Math.PI) !== st0) arStep(F, Math.floor(F.phase / Math.PI) & 1 ? 1 : -1);
     F.still = F.v < 0.15 ? F.still + dt : 0;
     F.g += (0.3 - F.g) * (1 - Math.exp(-dt));

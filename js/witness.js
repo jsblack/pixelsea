@@ -19,10 +19,11 @@
 // ?witness=0 turns it off; in dev mode V toggles it.
 // ---------------------------------------------------------------------------
 
-const WIT = { on: !/[?&]witness=0/.test(location.search), floats: [], labels: [], col: [], queue: [], rolls: new Map(), tokens: 4, scroll: 0, t: 0, said: [] };
+const WIT = { on: !/[?&]witness=0/.test(location.search), floats: [], labels: [], col: [], queue: [], rolls: new Map(), tokens: 4, scroll: 0, t: 0, said: [], gone: 0 };
 const WIT_RATE = 12;          // lines a second, at most
 const WIT_FLOAT_LIFE = 3.2;   // s a line floats over the thing on the raft and the tug
 const WIT_COL_LIFE = 11;      // s a line stays in the column
+const WIT_GONE_T = 1.5;       // s the chat takes to fade away once you're in space
 const WIT_TEXT = '#e8eeff', WIT_LABEL = '#fff4c0', WIT_NOTE = '#e8d8a8';
 
 // ---- what they say --------------------------------------------------------------------------
@@ -176,6 +177,13 @@ function witnessUpdate(dt) {
   rumourTick(dt);
   recordTick(dt);
   WIT.t += dt;
+  // out in space nobody's left to talk: what was still to be said goes unsaid, and the chat fades away
+  if (boat.cls.space) {
+    WIT.queue.length = 0; WIT.rolls.clear(); WIT.floats.length = 0; WIT.labels.length = 0;
+    if ((WIT.gone = Math.min(1, WIT.gone + dt / WIT_GONE_T)) >= 1) WIT.col.length = 0;
+    return;
+  }
+  WIT.gone = 0;
   for (let i = WIT.labels.length - 1; i >= 0; i--) if ((WIT.labels[i].t += dt) > 1.6) WIT.labels.splice(i, 1);
   for (let i = WIT.floats.length - 1; i >= 0; i--) if ((WIT.floats[i].t += dt) > WIT_FLOAT_LIFE) WIT.floats.splice(i, 1);
   for (const e of WIT.col) e.t += dt;
@@ -222,8 +230,8 @@ function witColW(vw) { return clamp(Math.round(vw * 0.34), 96, 168); }
 
 // ---- drawing (over the world, under the HUD) --------------------------------------------------
 function drawWitness() {
-  if (!WIT.on || boat.cls.space && !WIT.col.length) return;
-  const [vw, vh] = visSize(), space = !!boat.cls.space;
+  if (!WIT.on || !WIT.col.length && !WIT.floats.length && !WIT.labels.length) return;
+  const [vw, vh] = visSize(), space = !!boat.cls.space, fade = 1 - WIT.gone;
   // labels and floating lines, over the things they came from
   if (!space) {
     for (const l of WIT.labels) {
@@ -253,7 +261,7 @@ function drawWitness() {
       const k = clamp((e.t - 0.4) / 0.45, 0, 1), q = k * k * (3 - 2 * k);
       ex = e.from[0] + (x0 - e.from[0]) * q; ey = e.from[1] - 14 - Math.min(e.t, 0.4) * 10 + (y - (e.from[1] - 18)) * q;
     } else if (e.t < 0.15) ex += (1 - e.t / 0.15) * 12; // (slid in from the edge)
-    const a = fadeTop * age;
+    const a = fadeTop * age * fade;
     if (a <= 0.01) continue;
     ctx.globalAlpha = a * 0.45;
     ctx.fillStyle = '#0a1238';
