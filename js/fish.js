@@ -209,6 +209,7 @@ function captureFish(near, touches) {
       if (!near(x, y, F.len * 0.4)) continue;
       const fr = Math.floor(T * 6 + s.members[j].ph) & 1;
       absorb(null, x, y, F.mass, fishSprite('minnow', s.ci, dirIndexN(s.a, FISH_DIRS), fr, RZ));
+      ate('fish', x, y);
       s.members.splice(j, 1);
     }
   }
@@ -218,6 +219,7 @@ function captureFish(near, touches) {
     const ca = Math.cos(f.a), sa = Math.sin(f.a), hl = Math.max(0, f.len / 2 - f.wid / 2);
     if (!touches(f.x - ca * hl, f.y - sa * hl, f.x + ca * hl, f.y + sa * hl, f.wid * 0.45)) continue;
     absorb(null, f.x, f.y, f.mass, fishSprite(f.type, 0, dirIndexN(f.a, FISH_DIRS), 0, RZ));
+    ate('bigfish', f.x, f.y, { sub: f.type });
     bigFish.splice(i, 1);
   }
 }

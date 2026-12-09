@@ -459,11 +459,16 @@ function beachStep(dt) {
   if (BEACH.t >= BEACH_T) { BEACH.on = false; history.replaceState(null, '', location.pathname + location.search.replace(/[?&]beach=1/, '')); }
 }
 
+// A new run, straight out of the singularity (climb.js): it opens out of white.
+const WHITE = { t: -1 };
+try { if (!ARCH.on && sessionStorage.getItem('bob.white')) { sessionStorage.removeItem('bob.white'); WHITE.t = 0; } } catch (e) { /* (no storage) */ }
+
 let last = performance.now();
 function frame(now) {
   const rdt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   if (PAUSE.on) { drawPause(); requestAnimationFrame(frame); return; } // (nothing moves; T stands still)
+  if (ARCH.on) { archFrame(rdt, now); requestAnimationFrame(frame); return; } // after the end: the Archive (archive.js)
   // choosing a level-up: the world slows to a stop, then holds still under the cards (levelup.js)
   const dt = rdt * levelUpTick(rdt);
   if (drawFrozen(now)) { requestAnimationFrame(frame); return; }
@@ -471,6 +476,7 @@ function frame(now) {
   FRAME++;
   SPRITE_BUDGET = ZOOM > 3 ? 1 : 2;
   updateCombo(dt);
+  witnessUpdate(dt); // (the record, the rumour and the chat: record.js, witness.js)
   if (!boat.cls.space || boat.cls.space === 'orbit') setPlayerScreen(VW / 2 + (boat.x - cam.x) * ZOOM, VH / 2 + (boat.y - boat.alt - cam.y) * ZOOM); // (the other realms set it as they draw you)
   if (boat.cls.space) { // in space: its own update and drawing (orbit: space.js, the planet in 3D: wreck.js, the star system: sol.js, the galaxy: hole.js, the end: web.js)
     ({ orbit: spaceFrame, core: wreckFrame, sol: solFrame, galaxy: holeFrame, web: webFrame })[boat.cls.space](dt);
@@ -527,6 +533,7 @@ function frame(now) {
   drawJackEdge();
   drawLandfall();
   drawTitle();
+  if (WHITE.t >= 0) { const a = 1 - smooth01(0.2, 4, (WHITE.t += rdt)); if (a > 0) { ctx.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`; ctx.fillRect(0, 0, VW, VH); } else WHITE.t = -1; } // (out of the white you climbed into: climb.js)
   drawOverlay(now);
   if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); evictTiles(cam.x, cam.y, Math.max(1200, 600 / ZOOM + 600)); dropFarContent(); pruneBoatCaches(); }
   requestAnimationFrame(frame);
@@ -554,6 +561,8 @@ function boot() {
   const m = /[?&]boat=(\w+)/.exec(location.search);
   const st = m ? STAGES.findIndex(S => S.def === m[1]) : -1;
   setStage(Math.max(0, st));
+  if (ARCH.on) { archInit(); requestAnimationFrame(t => { last = t; frame(t); }); return; } // (the record stays as the run left it)
+  recordStart();
   zoomTo(zoomFor(boat.len), true);
   if (!boat.cls.space) { placeBoatAtStart(); cam.x = boat.x; cam.y = boat.y + Math.min(-20 / ZOOM, titleCamShift(0)); }
   if (BEACH.on) { if (boat.cls.def === 'raft') beachStart(); else BEACH.on = false; }

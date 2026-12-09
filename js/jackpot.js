@@ -14,7 +14,16 @@
 //
 // Also here: landfall. Out over open sea in the sky ship, a green chevron at the
 // edge of the screen points the way to the nearest continent.
+//
+// Deprecated (2026-12-08): jackpots and the 2D forms' guide arrows (the jackpot's
+// chevron and landfall's) are off by default. ?jackpots=1 brings jackpots back for a
+// run and ?guides=1 the arrows; in dev mode J still sends one out either way. The
+// landfall scan still runs (the sky ship's cargo drones head for the coast it finds),
+// and the 3D forms' markers (ball.js, sol.js) are untouched.
 // ---------------------------------------------------------------------------
+
+const JACKPOTS = { on: /[?&]jackpots=1/.test(location.search) };
+const GUIDES = { on: /[?&]guides=1/.test(location.search) };  // (the edge arrows in the 2D forms)
 
 const JACK = { it: null, next: 50, fx: [], banner: 0, caught: 0 };
 const JACK_LIFE = 34, JACK_WORTH = 0.12;
@@ -84,7 +93,7 @@ function jackUpdate(dt) {
   let J = JACK.it;
   if (J && (J.kind !== kind || J.stage !== boat.stage)) { JACK.it = J = null; JACK.next = Math.max(JACK.next, 30); } // a new form: it was sized for the old one
   if (!J) {
-    if (!kind || jackBusy()) return;
+    if (!JACKPOTS.on || !kind || jackBusy()) return; // (off by default: only dev mode's J sends one out)
     if ((JACK.next -= dt) <= 0) { jackSpawn(kind); JACK.next = jackGap(); }
     return;
   }
@@ -263,7 +272,7 @@ function jackSeen(J, x, y) {
 // when it's caught, and a word to say so.
 function drawJackEdge() {
   const J = JACK.it;
-  if (J && !J.gone && J.t > 0.3 && (!J.vis || J.hid || J.drawn !== FRAME)) {
+  if (GUIDES.on && J && !J.gone && J.t > 0.3 && (!J.vis || J.hid || J.drawn !== FRAME)) {
     let a;
     if (J.kind === 'seam') a = J.dir ?? 0;
     else if (J.drawn === FRAME) a = Math.atan2(J.sy - VH / 2, J.sx - VW / 2);
@@ -331,7 +340,7 @@ function updateLandfall(dt) {
 }
 function drawLandfall() {
   const L = LANDFALL;
-  if (L.show < 0.05 || !L.best) return;
+  if (!GUIDES.on || L.show < 0.05 || !L.best) return; // (the arrow is off by default; the scan still steers the drones)
   const x = boat.x + Math.cos(L.best.a) * L.best.r - boat.x, y = boat.y + Math.sin(L.best.a) * L.best.r - boat.y;
   ctx.globalAlpha = L.show;
   edgeChevron(Math.atan2(y, x), '#7cd65a', '#e8ffd0', (L.best.r * UNIT_KM).toFixed(0) + ' km to land');

@@ -739,6 +739,7 @@ function eatCity(c, fit, near) {
   const mass = RHO.city * Math.PI * (fit / 2) ** 2 * 0.75;
   ISLE_STATS.city += mass;
   absorb(null, c.x, c.y, mass, spr);
+  ate('city', c.x, c.y, { id: c.id, metro });
   // it goes up in pieces: roofs, walls, glass and earth
   const cols = [...SUCK_COLS[metro ? Z_MID : Z_SUB], ...(metro ? ['#5f8fd0', '#9fc1ec', '#d0ccd8'] : [])];
   for (let k = 0, tries = 0; k < 70 && tries < 400; tries++) {
@@ -758,6 +759,7 @@ function eatMassif(m) {
   addCut(cut);
   ISLE_STATS.mtn += m.mass;
   absorb(null, m.x, m.y, m.mass, spr);
+  ate('massif', m.x, m.y, { id: m.id });
   const cols = ['#77706f', '#9b938c', '#c0b7aa', '#e6edf8', '#ffffff', '#4b8c4a'];
   for (let k = 0, tries = 0; k < 50 && tries < 300; tries++) {
     const x = m.x0 + Math.random() * (m.x1 - m.x0), y = m.y0 + Math.random() * (m.y1 - m.y0), [mi, mj] = massifCellOf(x, y);
@@ -801,6 +803,7 @@ function captureStorms(near) {
     const spr = s.kind === 'storm' ? stormSprite(s, RZ) : supercellSprite(s, RZ, 0);
     ISLE_STATS.storm += 0.006 * fit * fit;
     absorb(null, s.x, s.y - stormBase(s), 0.006 * fit * fit, relSpr(spr.cv, spr.x, spr.y));
+    ate('storm', s.x, s.y);
     storms.splice(i, 1);
   }
 }

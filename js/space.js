@@ -340,6 +340,7 @@ function moonImpact(m) {
   const S = SPACE, u = m.ix / PLANET_KM, v = m.iy / PLANET_KM, z = Math.sqrt(Math.max(0, 1 - u * u - v * v));
   m.state = 2; S.flash = 0.9; S.zoomK = 1;
   S.impact = { x: m.ix, y: m.iy, t: 0 };
+  ateSpace(spaceThing('moon', 0)); // (the record: record.js)
   // its rock sprays out over the planet and streams into you
   for (let i = 0; i < 70; i++) spaceBit(m.ix + (Math.random() - 0.5) * MOON_KM, m.iy + (Math.random() - 0.5) * MOON_KM, rpick(['#bfc2cf', '#9a9daf', '#dfe1e9', '#ffb040', '#ff6a1c']), Math.random() < 0.4);
   for (let i = 0; i < 90; i++) {
@@ -486,7 +487,7 @@ function planetBoom() {
     const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 260;
     S.sparks.push({ x: p.x + Math.cos(a) * PLANET_KM * 0.8 * Math.random(), y: p.y + Math.sin(a) * PLANET_KM * 0.8 * Math.random(), vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.6 + Math.random() * 0.9, col: rpick(['#ffe8a0', '#ffb040', '#ff6a1c', '#e8501a']) });
   }
-  for (const s of SURF.sats) if (!s.eaten) { s.eaten = true; const v = globeView(S.rot, s.b); spaceFly(stationSprite(Math.max(2, Math.round(s.s * Z / 2))).cv, p.x + v[0] * PLANET_KM, p.y + v[1] * PLANET_KM); }
+  for (const s of SURF.sats) if (!s.eaten) { s.eaten = true; recordSat(s, SURF.sats.indexOf(s)); const v = globeView(S.rot, s.b); spaceFly(stationSprite(Math.max(2, Math.round(s.s * Z / 2))).cv, p.x + v[0] * PLANET_KM, p.y + v[1] * PLANET_KM); }
   GLOBE.burn = 0;
 }
 

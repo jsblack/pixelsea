@@ -363,6 +363,7 @@ function tryCaptures(dt = 1 / 60) {
   if (smallFade(1.7) > 0) for (const p of partsInRect(x0 - 3, y0 - 3, x1 + 3, y1 + 3)) {
     if (!near(p.x, p.y, p.fit * 0.45) || !canEat('part', p.fit)) continue;
     absorb(p.id, p.x, p.y, p.mass, partSprite(p.t, p.ang, RZ));
+    ate('part', p.x, p.y, { id: p.id, sub: p.t });
   }
   // island things
   for (const Ct of visContents) {
@@ -371,10 +372,12 @@ function tryCaptures(dt = 1 / 60) {
       // beach rocks sit a little way up the sand: give them some extra pull
       if (!c || GONE.has(c.id) || !near(c.x, c.y, c.r + (c.sea ? 0 : 2.5)) || !canEat(c.kind, c.fit)) continue;
       absorb(c.id, c.x, c.y, c.mass, objRel(objSprite(Ct, o, RZ), c.x, c.y));
+      ate(c.kind, c.x, c.y, { id: c.id, sea: c.sea });
     }
     for (const b of Ct.dyn.buoys) {
       if (GONE.has(b.id) || !near(b.x, b.y - 0.3, 0.6) || !canEat('buoy', 3)) continue;
       absorb(b.id, b.x, b.y, 6, relSpr(buoySprite(RZ, b.red).cv, buoySprite(RZ, b.red).x, buoySprite(RZ, b.red).y));
+      ate('buoy', b.x, b.y, { id: b.id });
     }
     for (const b of Ct.dyn.boats) {
       if (GONE.has(b.id) || !canEat('moored', 12) || !near(b.x, b.y, 6.5)) continue;
@@ -382,6 +385,7 @@ function tryCaptures(dt = 1 / 60) {
       if (!touches(b.x - ca * 3.8, b.y - sa * 3.8, b.x + ca * 3.8, b.y + sa * 3.8, 2.7)) continue;
       const def = BOAT_DEFS[(b.kind === 'sail' ? 'sail' : 'motor') + b.v];
       absorb(b.id, b.x, b.y, 60, boatRel(boatSprite(def, RZ, dirIndex(b.a))));
+      ate('moored', b.x, b.y, { id: b.id, sub: b.kind === 'sail' ? 'sail' : 'motor' });
     }
     for (const pi of Ct.pierInfo) {
       if (GONE.has(pi.id) || !canEat(pi.kind, pi.fit)) continue;
@@ -407,6 +411,7 @@ function tryCaptures(dt = 1 / 60) {
         invalidateChunks(r.x - 2, r.y - 2, r.x + r.w + 2, r.y + r.h + 3);
       }
       absorb(pi.id, pi.rects[0].x, pi.rects[0].y, pi.mass, null);
+      ate(pi.kind === 'dock' ? 'dock' : 'pier', pi.rects[0].x, pi.rects[0].y, { id: pi.id });
     }
   }
   captureFish(near, touches);
@@ -417,6 +422,7 @@ function tryCaptures(dt = 1 / 60) {
       if (!near(g.x, g.y, 1)) continue;
       const span = clamp(Math.round(RZ * 1.4), 7, 15), s = gullSprites(span)[1];
       absorb(null, g.x, g.y, 2, relSpr(s.cv, s.x - (span >> 1), s.y - g.z * GH));
+      ate('bird', g.x, g.y);
       gulls.splice(i, 1);
     }
   }
@@ -443,6 +449,7 @@ function tryCaptures(dt = 1 / 60) {
     if (!touches(cx, cy, dx, dy, n.beam * 0.48)) continue;
     npcs.splice(i, 1);
     absorb(null, n.x, n.y, n.mass, boatRel(boatSprite(n.def, RZ, dirIndex(n.a))));
+    ate(n.kind, n.x, n.y);
   }
 }
 
@@ -478,6 +485,7 @@ function captureCells(m, budget = Infinity, rin = 0) {
       patchEatenCell(bi, bj, g);
       mass += E.mass;
       ripCell(z, cx, cy);
+      ate('cell', cx, cy, { id: k, zone: E.kind });
       if (++n >= budget) break;
     }
   }
@@ -499,6 +507,7 @@ function captureIslands(mouths) {
     I.content = null;
     invalidateChunks(I.cx - I.Rinf, I.cy - I.Rinf, I.cx + I.Rinf, I.cy + I.Rinf);
     absorb(null, I.cx, I.cy, I.Rmax * I.Rmax * (boat.cls.fly ? 0.24 : 0.35), spr); // the sky ship sweeps up so many: worth less each
+    ate('island', I.cx, I.cy, { id: I.id, city: !!I.city, r: I.r });
     sparkle(I.cx, I.cy, 30, I.Rmax, I.Rmax * 1.5);
     splash(I.cx, I.cy, 16, I.Rmax);
     if (boat.cls.fly) ripIsland(I);
@@ -597,25 +606,110 @@ function drawAbsorbing(ox, oy, R) {
   G.globalAlpha = 1;
 }
 
-// One pixel tall along the bottom edge: how close you are to evolving. It runs hotter
-// with the combo (gold, orange, pink, white), and the combo's multiplier rides its tip.
+// The progress bar along the bottom edge: how close you are to evolving. A slim bevelled
+// bar (BAR_H art px, a row more on a hot streak) that runs hotter with the combo (gold,
+// orange, pink, white), with the combo's multiplier riding its tip. It's alive: what you eat
+// pours in at its front as a bright segment the colour then catches up with, a current flows
+// along it toward the tip, a glint sweeps along it (more often on a streak), its tip pulses and
+// throws sparks as you eat, and evolving bursts the whole bar white before the next form's
+// starts afresh. Animated on the real clock, so it keeps moving under the skill picker.
 const COMBO_COLS = ['#ffd86a', '#ffb347', '#ff8a5a', '#ff6aa0', '#ffc8f0'];
+const BAR_H = 3;
+const BAR = { last: 0, stage: -1, shown: 0, prev: 0, ct: 99, emit: 0, burst: 0, sparks: [], t: 0 };
+function growthBarTop() { return Math.floor((innerHeight * (window.devicePixelRatio || 1)) / SCALE) - BAR_H; } // (top row of the bar, for the level-up ticks)
 function drawGrowthBar() {
-  const dpr = window.devicePixelRatio || 1;
-  const visW = (innerWidth * dpr) / SCALE, row = Math.floor((innerHeight * dpr) / SCALE) - 1;
-  const w = Math.round(visW * growthProgress());
-  const heat = clamp(Math.floor((COMBO.mult - 1) / (COMBO_MAX - 1) * (COMBO_COLS.length - 1) + 0.5), 0, COMBO_COLS.length - 1);
-  if (w > 0) {
-    ctx.fillStyle = boat.flash > 0 ? '#ffffff' : COMBO_COLS[heat];
-    ctx.fillRect(0, row, w, 1);
-    if (COMBO.mult > 1.25) { ctx.globalAlpha = 0.45; ctx.fillRect(0, row - 1, w, 1); ctx.globalAlpha = 1; } // (a hot streak: it thickens)
+  const dpr = window.devicePixelRatio || 1, now = performance.now() / 1000;
+  const dt = BAR.last ? clamp(now - BAR.last, 0, 0.05) : 0;
+  BAR.last = now;
+  const run = PAUSE.on ? 0 : dt; // (paused: nothing moves)
+  BAR.t += run;
+  const visW = (innerWidth * dpr) / SCALE, bottom = Math.floor((innerHeight * dpr) / SCALE) - 1;
+  const p = growthProgress(), heat = clamp(Math.floor((COMBO.mult - 1) / (COMBO_MAX - 1) * (COMBO_COLS.length - 1) + 0.5), 0, COMBO_COLS.length - 1);
+  // a new form: the old bar bursts white (only going up; stepping back down just resets)
+  if (boat.stage !== BAR.stage) {
+    if (BAR.stage >= 0 && boat.stage > BAR.stage) { BAR.burst = 1; barSparks(0, visW, 40, '#ffffff', bottom - BAR_H); }
+    BAR.stage = boat.stage; BAR.shown = BAR.prev = p;
   }
+  // what you ate: sparks off the tip, a few for a pickup, a trickle while you eat continuously
+  const gain = Math.max(0, p - BAR.prev), pick = COMBO.t < BAR.ct;
+  BAR.prev = p; BAR.ct = COMBO.t;
+  BAR.emit = Math.min(12, BAR.emit + Math.min(8, gain * 500) + (pick ? 3 : 0));
+  // the solid colour catches up with the front
+  if (p < BAR.shown) BAR.shown = p;
+  else BAR.shown += (p - BAR.shown) * (1 - Math.exp(-run * 4));
+  const col = COMBO_COLS[heat], hot = COMBO.mult > 1.25, H = BAR_H + (hot ? 1 : 0), top = bottom - H + 1;
+  const front = Math.round(visW * p), solid = Math.min(front, Math.round(visW * BAR.shown));
+  const fl = clamp(boat.flash * 3, 0, 1) * 0.35, base = mix(col, '#ffffff', fl);
+  if (BAR.emit >= 1) { const n = Math.floor(BAR.emit); BAR.emit -= n; barSparks(front, front, n, col, top); }
+  // a faint track the length of the screen, so you can see how far there is to go
+  ctx.fillStyle = 'rgba(8,14,46,0.28)';
+  ctx.fillRect(0, top, Math.ceil(visW), H);
+  if (solid > 0) {
+    ctx.fillStyle = dark(base, 0.35); ctx.fillRect(0, bottom, solid, 1);           // (bevel: dark under,
+    ctx.fillStyle = base; ctx.fillRect(0, top + 1, solid, H - 2);                  //  the colour,
+    ctx.fillStyle = light(base, 0.55); ctx.fillRect(0, top, solid, 1);             //  light over)
+    // the current: brighter flecks drifting toward the tip
+    ctx.fillStyle = light(base, 0.75);
+    ctx.globalAlpha = 0.55;
+    const gap = 7, run0 = BAR.t * (14 + heat * 6), off = run0 % gap, id0 = Math.floor(run0 / gap);
+    for (let x = Math.floor(off), k = 0; x < solid - 1; x += gap, k++) ctx.fillRect(x, top + 1 + ((k - id0) & 1) * (H - 3), 2, 1); // (on a streak, flecks alternate rows)
+    // the glint: a slanted band of light sweeping along it
+    const per = 2.6 / (1 + heat * 0.4), ph = (BAR.t % per) / per, gx = ph * (solid + 30) * 1.6 - 10;
+    if (gx < solid + 6) for (let r = 0; r < H; r++) {
+      const x0 = Math.round(gx - r);
+      ctx.globalAlpha = 0.7; ctx.fillStyle = '#ffffff';
+      ctx.fillRect(clamp(x0, 0, solid), top + r, clamp(x0 + 2, 0, solid) - clamp(x0, 0, solid), 1);
+      ctx.globalAlpha = 0.3;
+      ctx.fillRect(clamp(x0 - 2, 0, solid), top + r, clamp(x0, 0, solid) - clamp(x0 - 2, 0, solid), 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // what's just poured in, bright, ahead of the colour
+  if (front > solid) {
+    ctx.fillStyle = light(col, 0.75); ctx.fillRect(solid, top, front - solid, H);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(solid, top, front - solid, 1);
+  }
+  // the tip: a pulsing spark, a pixel proud of the bar (two wide on a streak)
+  const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(BAR.t * (8 + heat * 2)));
+  const tx = clamp(front - 1, 0, Math.floor(visW) - 1), tw = hot ? 2 : 1;
+  ctx.globalAlpha = pulse;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(tx - (tw - 1), top - 1, tw, H + 1);
+  ctx.globalAlpha = pulse * 0.45;
+  ctx.fillRect(tx - tw, top, 1, H); ctx.fillRect(tx + 1, top, 1, H); ctx.fillRect(tx - (tw - 1), top - 2, tw, 1);
+  ctx.globalAlpha = 1;
+  // the burst on evolving: the full bar, white, swelling up and fading
+  if (BAR.burst > 0) {
+    BAR.burst = Math.max(0, BAR.burst - run / 0.7);
+    const b = BAR.burst, up = Math.round((1 - b) * 4);
+    ctx.globalAlpha = b; ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, top - up, Math.ceil(visW), H + up);
+    ctx.globalAlpha = 1;
+  }
+  // sparks
+  for (let i = BAR.sparks.length - 1; i >= 0; i--) {
+    const q = BAR.sparks[i];
+    q.x += q.vx * run; q.y += q.vy * run; q.vy += 160 * run;
+    if ((q.life -= run) <= 0 || q.y > bottom) { BAR.sparks.splice(i, 1); continue; }
+    ctx.globalAlpha = clamp(q.life / q.max * 1.5, 0, 1);
+    ctx.fillStyle = q.c;
+    ctx.fillRect(Math.round(q.x), Math.round(q.y), 1, 1);
+  }
+  ctx.globalAlpha = 1;
+  // the combo's multiplier, riding the tip
   if (COMBO.n >= 2 && !PAUSE.on) {
-    const s = pixText('x' + COMBO.mult.toFixed(1), COMBO_COLS[heat]), lapse = clamp(1 - (COMBO.t - comboWin() * 0.6) / (comboWin() * 0.4), 0, 1);
-    const x = clamp(w - (s.W >> 1), 1, Math.floor(visW) - s.W - 1), y = row - s.H - 2 - (COMBO.pop > 0.35 ? 2 : COMBO.pop > 0 ? 1 : 0);
+    const s = pixText('x' + COMBO.mult.toFixed(1), col), lapse = clamp(1 - (COMBO.t - comboWin() * 0.6) / (comboWin() * 0.4), 0, 1);
+    const x = clamp(front - (s.W >> 1), 1, Math.floor(visW) - s.W - 1), y = top - s.H - 2 - (COMBO.pop > 0.35 ? 2 : COMBO.pop > 0 ? 1 : 0);
     ctx.globalAlpha = lapse;
     ctx.drawImage(s.cv, x, y);
     ctx.globalAlpha = 1;
+  }
+}
+// n sparks from somewhere between x0 and x1 along the bar's top, flung up and falling back.
+function barSparks(x0, x1, n, col, y) {
+  for (let i = 0; i < n && BAR.sparks.length < 80; i++) {
+    const life = 0.3 + Math.random() * 0.45;
+    BAR.sparks.push({ x: x0 + (x1 - x0) * Math.random(), y: y - Math.random(), vx: (Math.random() - 0.35) * 40, vy: -(25 + Math.random() * 45), life, max: life, c: Math.random() < 0.4 ? '#ffffff' : Math.random() < 0.5 ? light(col, 0.5) : col });
   }
 }
 

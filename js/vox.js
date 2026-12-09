@@ -143,11 +143,11 @@ function voxBody(o) {
     if (cx * cx + cy * cy + cz * cz < rin) { sdf[i] = 127; vol++; }
     else { sdf[i] = -127; bEmpty[((z >> 3) * NB + (y >> 3)) * NB + (x >> 3)]++; }
   }
-  const layers = o.layers.map(L => ({ ...L, pal: L.pal.map(c => typeof c === 'string' ? pk(c) : c) }));
+  const layers = o.layers.map((L, i) => ({ ...L, i, pal: L.pal.map(c => typeof c === 'string' ? pk(c) : c) }));
   return Object.assign({
     x: 0, y: 0, z: 0, rot: m3id(), atmo: null, hard: 0, gone: false, glow: 0,
     surf: null, id: 'b', mass0: 0, eaten: 0,
-  }, o, { N, R, E, h, NB, sdf, bEmpty, vol0: vol, vol, layers });
+  }, o, { N, R, E, h, NB, sdf, bEmpty, vol0: vol, vol, layers, lAte: new Float64Array(layers.length) }); // (lAte: volume carved out of each layer, for the record)
 }
 
 // The layer at radius fraction rf.
@@ -190,7 +190,8 @@ function voxCarve(B, a, b, r) {
       if (hard2 > 0) { const cx = x + 0.5 - half0, cy = y + 0.5 - half0, cz = z + 0.5 - half0; if (cx * cx + cy * cy + cz * cz < hard2) continue; }
       if (s > 0 && v <= 0) {
         const cx = x + 0.5 - half0, cy = y + 0.5 - half0, cz = z + 0.5 - half0, rf = Math.sqrt(cx * cx + cy * cy + cz * cz) * h / B.R;
-        mass += voxLayer(B, rf).dens * h3;
+        const Ly = voxLayer(B, rf);
+        mass += Ly.dens * h3; B.lAte[Ly.i] += h3;
         bE[((z >> 3) * NB + (y >> 3)) * NB + (x >> 3)]++;
         n++;
       }

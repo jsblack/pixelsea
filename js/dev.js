@@ -10,7 +10,8 @@
 //            can (cyan) or can't (red) be eaten right now
 //   Shift+C  jump to the nearest port city on a continent
 //   T        title card: show the next title layout (js/title.js)
-//   J        a jackpot, now (js/jackpot.js)
+//   J        a jackpot, now, even with jackpots off (js/jackpot.js)
+//   V        the witnesses' chat on/off (js/witness.js)
 //   L        level up now (opens the skill picker; js/levelup.js), switching
 //            powerups on if they were off
 //   K        powerups (level-ups and skills) on/off; off by default (js/skills.js)
@@ -46,6 +47,9 @@ addEventListener('keydown', e => {
     devPanel();
   } else if (e.code === 'KeyT' && !e.shiftKey) {
     cycleTitle();
+  } else if (e.code === 'KeyV' && !e.shiftKey) {
+    WIT.on = !WIT.on; // the chat (the record keeps going either way)
+    devPanel();
   } else if (e.code === 'KeyJ' && !e.shiftKey) {
     JACK.it = null; const k = jackKind(); if (k) jackSpawn(k); // a jackpot, now
     devPanel();
@@ -53,12 +57,13 @@ addEventListener('keydown', e => {
     devJumpToCity();
     DEV.coastT = -9;
   } else if (e.code === 'BracketRight') {
-    if (boat.cls.space === 'web' && growthProgress() >= 0.5) boat.lenTarget = STAGES[boat.stage].maxLen; // the last form: full grown, and the ending
+    if (ARCH.on) archDevNext(); // the Archive: on to the next hall, or out, or on up the pyramid
+    else if (boat.cls.space === 'web' && growthProgress() >= 0.5) boat.lenTarget = STAGES[boat.stage].maxLen; // the last form: full grown, and the ending
     else if (growthProgress() < 0.5) devGrowTo(0.99); // early in a form (it may already be eating) → 99% of it
     else devShiftStage(1);                       // late in it → the next form at 0%
     devPanel();
   } else if (e.code === 'BracketLeft') {
-    devShiftStage(-1);
+    if (!ARCH.on) devShiftStage(-1);
     devPanel();
   } else if (e.code === 'KeyL' && !e.shiftKey) {
     setPowerups(true);
@@ -95,13 +100,15 @@ function devPanel() {
     next ? `evolve   ${pct}% → ${next.def}` : `evolve   ${pct}% → max size (next form not built)`,
     `time     ${fmtTime(T)}   this stage ${fmtTime(T - DEV.stageT0)}`,
     `fps      ${Math.round(DEV.fps)}   worst frame ${Math.round(DEV.worst)} ms`,
+    devRecordLine(),
     POWERUPS.on ? `level    ${LV.level}   level-ups this form ${LV.passed}/${LEVEL_AT.length}${LV.queue ? '   ' + LV.queue + ' waiting' : ''}   [L: level up now]   [K: powerups off]`
       : `level    powerups off (level-ups and skills)   [K: on]   [L: on, and level up now]`,
     `skills   ${skillOrder.length ? skillOrder.map(id => id + ' ' + (skillLv[id] || 0) + (!POWERUPS.on ? ' (powerups off)' : skillOn(id) ? '' : ' (off here)')).join(', ') : 'none'}`,
     `hitboxes ${DEV.hit ? 'on' : 'off'}   [H]     step ] 99% / next form   [ back`,
     `coast    ${DEV.coast ? (DEV.coast.r / 1000 * 1.4).toFixed(1) + ' km ' + compass(DEV.coast.a) : 'none within 170 km'}   [Shift+C: jump to a port city]`,
   ];
-  lines.splice(5, 0, `combo    x${COMBO.mult.toFixed(1)} (${COMBO.n} in a row, best x${COMBO.best.toFixed(1)})   jackpot ${JACK.it ? JACK.it.kind + ' out there, ' + Math.max(0, JACK_LIFE - JACK.it.t).toFixed(0) + ' s left' : jackKind() ? 'in ' + Math.max(0, JACK.next).toFixed(0) + ' s' : 'none here'} (${JACK.caught} caught)   [J: one now]`);
+  lines.splice(5, 0, `combo    x${COMBO.mult.toFixed(1)} (${COMBO.n} in a row, best x${COMBO.best.toFixed(1)})   jackpot ${JACK.it ? JACK.it.kind + ' out there, ' + Math.max(0, JACK_LIFE - JACK.it.t).toFixed(0) + ' s left' : !JACKPOTS.on ? 'off' : jackKind() ? 'in ' + Math.max(0, JACK.next).toFixed(0) + ' s' : 'none here'} (${JACK.caught} caught)   [J: one now]`);
+  if (ARCH.on) { DEV.el.textContent = [lines[0], lines[4], ...archDevLines()].join('\n'); return; } // (in the Archive: only that)
   if (boat.cls.space === 'orbit') { // in orbit: what is left of the planet
     lines.pop();
     const labs = GLOBE.labels.slice(1).filter(L => L.km2 > 400), left = k => labs.filter(L => L.kind === k && !L.eaten).length; // (not counting islets)
@@ -352,4 +359,12 @@ function drawHitboxes() {
     ctx.fillRect(Math.round(sx) - 1, Math.round(sy), 3, 1);
     ctx.fillRect(Math.round(sx), Math.round(sy) - 1, 1, 3);
   }
+}
+
+// The record and the witnesses (record.js, witness.js): what's been eaten, who's spoken, and
+// what the people here have heard of you.
+function devRecordLine() {
+  const C = boat.cls.space ? null : cultureAt(boat.x, boat.y), H = C && heardAt(boat.x, boat.y);
+  const here = C ? `   here: ${C.people} (${C.temper.toLowerCase()}, ${C.obs.toLowerCase()}), ${AWARE_WORDS[awarenessAt(boat.x, boat.y)]}, heard ${H.h.toFixed(1)} for ${Math.round(H.since)} s` : '';
+  return `record   ${REC.groups.size} groups, ${fmtN(REC.things)} things, ${fmtN(REC.souls)} souls, ${fmtN(REC.spoke)} lines   chat ${WIT.on ? 'on' : 'off'} [V]${here}`;
 }

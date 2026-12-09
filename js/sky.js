@@ -148,6 +148,7 @@ function captureSky(near) {
     if (!near(p.x, p.y, 8 * FLY_PLANE) || !canEat('plane', 34 * FLY_PLANE)) continue;
     const s = planeSprite(dirIndexN(p.a, SKY_DIRS), false, R * FLY_PLANE);
     absorb(null, p.x, p.y - boat.alt, 160, relSpr(s.cv, s.x, s.y));
+    ate('plane', p.x, p.y);
     planes.splice(i, 1);
   }
   for (let i = balloons.length - 1; i >= 0; i--) {
@@ -155,6 +156,7 @@ function captureSky(near) {
     if (!near(b.x, b.y, 8 * FLY_BALLOON) || !canEat('balloon', 22 * FLY_BALLOON)) continue;
     const s = balloonSprite(b.ci, R * FLY_BALLOON);
     absorb(null, b.x, b.y - boat.alt * 0.8, 60, relSpr(s.cv, s.x, s.y));
+    ate('balloon', b.x, b.y);
     balloons.splice(i, 1);
   }
 }
