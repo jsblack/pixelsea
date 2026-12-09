@@ -33,7 +33,8 @@
 const AR_TAU = Math.PI * 2;
 const AR_BAY = 6, AR_COLX = 8, AR_WALLX = 14, AR_ROOF = 13.6, AR_DOOR = 2.6; // the hall (m): bays, colonnades, outer walls, roof, the far doorway's half width
 const AR_PLX = 4.2, AR_PLH = 1.35;                    // plinths: how far out from the middle, how tall (m)
-const AR_WALK = 1.4, AR_BACKW = 0.7, AR_TURN = 1.9;   // walking (m/s), forward and back; turning (rad/s)
+const AR_WALK = 2.5, AR_BACKW = 1.2, AR_TURN = 2.3;   // walking (m/s), forward and back; turning (rad/s)
+const AR_STRIDE = 0.95;                               // a step (m)
 const AR_FIG = 1.85;                                  // you (m)
 const AR_CAM = { back: 5.2, up: 2.3, pitch: -0.12, idle: 4, look: 0.36 }; // the camera: behind you, above, looking down; standing still this long (s), it looks up this much (rad)
 const AR_FOG = 60;                                    // the haze (m)
@@ -517,7 +518,7 @@ function archUpdate(dt) {
   arCollide(H, F);
   const moved = Math.hypot(F.x - ox, F.z - oz);
   const st0 = Math.floor(F.phase / Math.PI);
-  F.phase += moved / 0.75 * Math.PI;
+  F.phase += moved / AR_STRIDE * Math.PI;
   if (Math.floor(F.phase / Math.PI) !== st0) arStep(F, Math.floor(F.phase / Math.PI) & 1 ? 1 : -1);
   F.still = moved / Math.max(dt, 1e-3) < 0.15 && Math.abs(F.va) < 0.2 ? F.still + dt : 0;
   if (!A.zoom && F.z > H.Z1 + 0.9) { if (A.hi < AR_HALLS.length - 1) arCross(); else arEndStart(); return; } // (through the far doorway)
@@ -969,33 +970,65 @@ function arDrawTrail(V) {
 }
 
 // ---- the tablets ----------------------------------------------------------------------------------------
+// Carved in the title card's hint font (title.js: 7 px to the baseline), dark in pale stone: the HUD's
+// 5 px letters are too small to read there.
+const AR_TAB = { w: 288, lh: 10, pad: 8, stone: '#9b94a0', speck: '#8f8894', lit: '#c4bec8', shade: '#4a4450', ink: '#16111b', head: '#09060c' };
+const arTabGlyph = ch => HINT_FONT[ch] || HINT_FONT[ch.toUpperCase()] || HINT_FONT['?'];
+function arTabWidth(s) { let w = -1; for (const ch of s) w += arTabGlyph(ch).w + 1; return Math.max(0, w); }
+function arTabWrap(s, W) {
+  const out = [];
+  let line = '';
+  for (const word of s.split(' ')) {
+    const t = line ? line + ' ' + word : word;
+    if (line && arTabWidth(t) > W) { out.push(line); line = word; } else line = t;
+  }
+  if (line) out.push(line);
+  return out;
+}
+const _arTab = new Map();
+function arTabText(s, col) {
+  const key = col + '|' + s;
+  let cv = _arTab.get(key);
+  if (cv) return cv;
+  cv = makeCanvas(Math.max(1, arTabWidth(s)), 9);
+  const g = cv.getContext('2d');
+  g.fillStyle = col;
+  let x = 0;
+  for (const ch of s) { const gl = arTabGlyph(ch); gl.rows.forEach((row, y) => { for (let i = 0; i < row.length; i++) if (row[i] === '#') g.fillRect(x + i, y, 1, 1); }); x += gl.w + 1; }
+  _arTab.set(key, cv);
+  if (_arTab.size > 400) _arTab.delete(_arTab.keys().next().value);
+  return cv;
+}
 function arDrawTablet() {
-  const A = ARCH;
+  const A = ARCH, T = AR_TAB;
   if (!A.reading || A.panelA <= 0 || !A.panel) return;
-  const [vw, vh] = visSize(), PW = Math.min(vw - 12, 214), tw = PW - 14, rows = [];
+  const [vw, vh] = visSize(), PW = Math.min(vw - 12, T.w), tw = PW - T.pad * 2, rows = [];
   for (const L of A.panel) {
     if (L.gap) { rows.push({ gap: true }); continue; }
-    for (const s of wrapText(L.s, tw)) rows.push({ s, title: L.title, right: L.right });
+    for (const s of arTabWrap(L.s, tw)) rows.push({ s, title: L.title, right: L.right });
     if (L.title) rows.push({ rule: true });
   }
-  const PH = 8 + rows.reduce((a, r) => a + (r.gap ? 3 : r.rule ? 4 : 7), 0), x0 = Math.round((vw - PW) / 2), y0 = Math.round(vh - 8 - PH + (1 - A.panelA) * 6);
+  const PH = T.pad + 2 + rows.reduce((a, r) => a + (r.gap ? 4 : r.rule ? 5 : T.lh), 0), x0 = Math.round((vw - PW) / 2), y0 = Math.round(vh - 8 - PH + (1 - A.panelA) * 6);
   ctx.save();
   ctx.globalAlpha = A.panelA;
-  ctx.fillStyle = '#5e5863'; ctx.fillRect(x0, y0, PW, PH);
-  ctx.fillStyle = '#7a737f'; ctx.fillRect(x0, y0, PW, 1); ctx.fillRect(x0, y0, 1, PH);
-  ctx.fillStyle = '#2a2530'; ctx.fillRect(x0, y0 + PH - 1, PW, 1); ctx.fillRect(x0 + PW - 1, y0, 1, PH);
-  ctx.fillStyle = '#544e59';
-  for (let k = 0; k < PW * PH / 9; k++) { const q = ihash(k, PW, 9980); ctx.fillRect(x0 + 1 + (q % (PW - 2)), y0 + 1 + ((q >>> 12) % (PH - 2)), 1, 1); }
-  let left = Math.floor((A.t - A.readStart) * AR_CPS), y = y0 + 5;
+  ctx.fillStyle = T.stone; ctx.fillRect(x0, y0, PW, PH);
+  ctx.fillStyle = T.lit; ctx.fillRect(x0, y0, PW, 1); ctx.fillRect(x0, y0, 1, PH);
+  ctx.fillStyle = T.shade; ctx.fillRect(x0, y0 + PH - 1, PW, 1); ctx.fillRect(x0 + PW - 1, y0, 1, PH);
+  ctx.fillStyle = T.speck;
+  for (let k = 0; k < PW * PH / 12; k++) { const q = ihash(k, PW, 9980); ctx.fillRect(x0 + 1 + (q % (PW - 2)), y0 + 1 + ((q >>> 12) % (PH - 2)), 1, 1); }
+  let left = Math.floor((A.t - A.readStart) * AR_CPS), y = y0 + T.pad - 1;
   for (const r of rows) {
-    if (r.gap) { y += 3; continue; }
-    if (r.rule) { ctx.fillStyle = '#2f2a34'; ctx.fillRect(x0 + 7, y - 1, PW - 14, 1); ctx.fillStyle = '#6a636e'; ctx.fillRect(x0 + 7, y, PW - 14, 1); y += 4; continue; }
+    if (r.gap) { y += 4; continue; }
+    if (r.rule) { ctx.fillStyle = T.shade; ctx.fillRect(x0 + T.pad, y, PW - T.pad * 2, 1); ctx.fillStyle = T.lit; ctx.fillRect(x0 + T.pad, y + 1, PW - T.pad * 2, 1); y += 5; continue; }
     if (left <= 0) break;
-    const s = r.s.slice(0, left), x = r.right ? x0 + PW - 7 - textWidth(r.s) : x0 + 7;
+    const n = Math.min(left, r.s.length), pw = n >= r.s.length ? arTabWidth(r.s) : arTabWidth(r.s.slice(0, n)) + 1, x = r.right ? x0 + PW - T.pad - arTabWidth(r.s) : x0 + T.pad;
     left -= r.s.length;
-    drawText(ctx, s, x, y + 1, '#938b98', 1, 'l', null);       // (carved: the light catching the lower edge,
-    drawText(ctx, s, x, y, r.title ? '#0e0a12' : '#18131c', 1, 'l', null); // the cut itself in shadow)
-    y += 7;
+    const lit = arTabText(r.s, T.lit), ink = arTabText(r.s, r.title ? T.head : T.ink);
+    if (pw > 0) {
+      ctx.drawImage(lit, 0, 0, pw, 9, x, y + 1, pw, 9); // (carved: the light catching the cut's lower edge,
+      ctx.drawImage(ink, 0, 0, pw, 9, x, y, pw, 9);     // the cut itself in shadow)
+    }
+    y += T.lh;
   }
   ctx.restore();
 }
