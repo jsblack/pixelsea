@@ -459,6 +459,10 @@ function beachStep(dt) {
   if (BEACH.t >= BEACH_T) { BEACH.on = false; history.replaceState(null, '', location.pathname + location.search.replace(/[?&]beach=1/, '')); }
 }
 
+// A new run, straight out of the singularity (climb.js): it opens out of white.
+const WHITE = { t: -1 };
+try { if (!ARCH.on && sessionStorage.getItem('bob.white')) { sessionStorage.removeItem('bob.white'); WHITE.t = 0; } } catch (e) { /* (no storage) */ }
+
 let last = performance.now();
 function frame(now) {
   const rdt = Math.min(0.05, Math.max(0, (now - last) / 1000));
@@ -529,6 +533,7 @@ function frame(now) {
   drawJackEdge();
   drawLandfall();
   drawTitle();
+  if (WHITE.t >= 0) { const a = 1 - smooth01(0.2, 4, (WHITE.t += rdt)); if (a > 0) { ctx.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`; ctx.fillRect(0, 0, VW, VH); } else WHITE.t = -1; } // (out of the white you climbed into: climb.js)
   drawOverlay(now);
   if (FRAME % 120 === 0) { evictCaches(cam.x, cam.y); evictTiles(cam.x, cam.y, Math.max(1200, 600 / ZOOM + 600)); dropFarContent(); pruneBoatCaches(); }
   requestAnimationFrame(frame);

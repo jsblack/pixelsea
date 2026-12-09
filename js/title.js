@@ -13,6 +13,9 @@
 // Titles split into lines on '/', and a line starting with '~' is set small:
 // '~THE/BIGGEST/~OF BOATS' makes BIGGEST the biggest word.
 //
+// After the first run the game has a new name (climb.js, arNextName), kept in
+// local storage ('bob.name'); the card and the tab show it.
+//
 //   ?title=~The/Biggest/~of%20Boats   try another name or layout (empty hides the card)
 //   T (dev mode)                      cycle through TITLE_IDEAS and bring the card back
 // ---------------------------------------------------------------------------
@@ -35,10 +38,18 @@ const TITLE = {
 
 (function titleFromURL() {
   const m = /[?&]title=([^&]*)/.exec(location.search);
-  if (!m) return;
+  if (!m) { // (the name the last run left the game: climb.js)
+    try { const n = localStorage.getItem('bob.name'); if (n && !/[?&]archive=1/.test(location.search)) { TITLE.text = n; document.title = titleWords(n); } } catch (e) { /* (no storage) */ }
+    return;
+  }
   const t = decodeURIComponent(m[1].replace(/\+/g, ' ')).trim().toUpperCase();
   if (t) TITLE.text = t; else TITLE.on = false;
 })();
+
+// A title as the tab shows it: '~THE/HUNGRIEST/~OF BOATS' → The Hungriest of Boats.
+function titleWords(t) {
+  return t.replace(/~/g, '').split(/[\s\/]+/).filter(Boolean).map((w, i) => (i && /^(OF|THE|AT|ALL)$/.test(w) ? w.toLowerCase() : w[0] + w.slice(1).toLowerCase())).join(' ');
+}
 
 // ---- logo font -------------------------------------------------------------
 // Centre lines on a grid 10 units tall (y = 0 cap line, 10 baseline), drawn
@@ -75,6 +86,17 @@ const LOGO_FONT = {
   '-': { w: 3.5, d: 'M0 5.5 L3.5 5.5' },
   '.': { w: 0, d: 'M0 10 L0 10' },
   '!': { w: 0, d: 'M0 0 L0 6.5; M0 10 L0 10' },
+  ',': { w: 0.7, d: 'M0.7 9.6 L0 11.8' },
+  0: { w: 5.5, d: 'A2.75 3 2.75 3 180 360 L5.5 7 A2.75 7 2.75 3 0 180 L0 3' },
+  1: { w: 2.5, d: 'M0 2.2 L2.5 0 L2.5 10' },
+  2: { w: 5.5, d: 'A2.75 2.9 2.75 2.9 195 400 L0 10 L5.5 10' },
+  3: { w: 5.5, d: 'A2.75 2.5 2.6 2.5 205 450 A2.75 7.5 2.75 2.5 -90 155' },
+  4: { w: 6, d: 'M4.5 10 L4.5 0 L0 7 L6 7' },
+  5: { w: 5.5, d: 'M5.3 0 L0.6 0 L0.4 4.8 A2.75 6.9 2.75 3.1 220 515' },
+  6: { w: 5.5, d: 'A2.75 3 2.75 3 -30 -180 L0 7 A2.75 7 2.75 3 180 540' },
+  7: { w: 5.5, d: 'M0 0 L5.5 0 L1.8 10' },
+  8: { w: 5.5, d: 'A2.75 2.5 2.5 2.5 90 450; A2.75 7.5 2.75 2.5 -90 270' },
+  9: { w: 5.5, d: 'A2.75 3 2.75 3 0 360 L5.5 7 A2.75 7 2.75 3 0 150' },
 };
 
 // A glyph's strokes as pixel-space polylines. Coordinates snap to the pixel

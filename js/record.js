@@ -12,8 +12,10 @@
 //
 // The record is kept in local storage (REC_KEY) every REC_SAVE s and when the
 // page is hidden; at load the last one moves to REC_PREV, for the chronicle.
-// So far the sea, the air and the floating island's cities are recorded (raft
-// to floating island); space comes with the Archive.
+// The sea, the air and the floating island's cities (raft to floating island)
+// are recorded thing by thing (ate); from the planetoid on, whole continents,
+// worlds and clouds of stars are tallied (ateSpace: no chat yet, and the news
+// goes at the speed of light).
 // ---------------------------------------------------------------------------
 
 const REC_KEY = 'bob.record', REC_PREV = 'bob.prev', REC_SAVE = 15;
@@ -29,7 +31,7 @@ function recordSave() {
   try {
     localStorage.setItem(REC_KEY, JSON.stringify({
       v: 1, seed: REC.seed, name: REC.name, t: Math.round(REC.t), souls: REC.souls, things: REC.things, spoke: REC.spoke,
-      groups: [...REC.groups.values()].map(g => [g.key, g.kind, g.name, g.ck, g.form, Math.round(g.t), g.n, g.souls, g.aware, g.samples, g.lines]),
+      groups: [...REC.groups.values()].map(g => [g.key, g.kind, g.name, g.ck, g.form, Math.round(g.t), g.n, Math.round(g.souls), g.aware, g.samples, g.lines, g.x || 0]),
     }));
   } catch (e) { /* (full or blocked: the run goes unrecorded) */ }
 }
@@ -42,7 +44,7 @@ function runChant() {
 }
 
 // What you are now, in their words.
-const YOU_WORDS = { raft: 'RAFT', tug: 'TUG', ship: 'SHIP', carrier: 'CARRIER', sky: 'SKY SHIP', isle: 'FLYING ISLAND' };
+const YOU_WORDS = { raft: 'RAFT', tug: 'TUG', ship: 'SHIP', carrier: 'CARRIER', sky: 'SKY SHIP', isle: 'FLYING ISLAND', planetoid: 'PLANETOID', wreck: 'WRECKING BALL', sol: 'COMET', hole: 'BLACK HOLE', end: 'END' };
 function youWord() { return YOU_WORDS[boat.cls.def] || 'THING'; }
 
 // ---- naming what you ate ---------------------------------------------------------------------
@@ -191,3 +193,124 @@ function recordTick(dt) {
   REC.t += dt;
   if ((REC.saveT += dt) > REC_SAVE && REC.things) recordSave();
 }
+
+// ---- space: the planetoid on ------------------------------------------------------------------
+// Whole things, tallied: a continent as you roll it up (texel by texel), a world each time you
+// punch through it, clouds of stars by the thousand. T (from spaceThing): { key, kind, name, C,
+// souls (each), aware, x (kept with the group: what its exhibit needs) }. n: how many more of it.
+function ateSpace(T, n = 1, souls = T.souls || 0) {
+  let g = REC.groups.get(T.key);
+  if (!g) {
+    g = { key: T.key, kind: T.kind, name: T.name, ck: T.C ? T.C.key : '0,0', form: boat.stage, t: REC.t, n: 0, souls: 0, aware: T.aware || 0, samples: [], lines: [], x: T.x || 0 };
+    REC.groups.set(T.key, g);
+    if (T.sample) g.samples.push(T.sample);
+  }
+  g.n += n; g.souls += souls * n;
+  REC.things += n; REC.souls += souls * n;
+  return g;
+}
+
+// Their names and people, from the seed: the same in the run and in the Archive's made-up halls.
+const STRATA = ['THE CRUST', 'THE MANTLE', 'THE DEEP MANTLE', 'THE OUTER CORE', 'THE INNER CORE'];
+const MOON_STRATA = ['THE MOON\'S CRUST', 'THE MOON\'S MANTLE', 'THE MOON\'S CORE'];
+const STAR_KINDS = ['reach', 'arm', 'bulge', 'nebula', 'globular'];          // (hole.js's kinds 0-4)
+const WEB_KINDS = ['cluster', 'filament', 'wall', 'void', 'firstlight'];    // (web.js's kinds 0-4)
+function spaceThing(kind, id, o = {}) {
+  const sid = String(id), R = rng(strHash(kind + ':' + sid, 8));
+  const at = (x, y) => cultureAt(x, y);
+  let C = null, name = '', souls = 0, aware = 0, x = 0, key = kind + ':' + sid, sample = null;
+  switch (kind) {
+    case 'continent': C = at(o.x, o.y); name = placeName(C, 'cont' + sid); souls = 0; aware = 3; x = { km2: Math.round(o.km2 || 0), seed: R() * 1e6 | 0 }; break;
+    case 'ice': C = at(o.x, o.y); key = 'ice:' + (o.north ? 'n' : 's'); name = o.north ? 'THE NORTH ICE' : 'THE SOUTH ICE'; souls = 0; aware = 3; break;
+    case 'gcity': C = at(o.x, o.y); name = placeName(C, 'gc' + sid); souls = Math.round(300000 + R() * R() * 9000000); aware = 3; x = { seed: R() * 1e6 | 0 }; break;
+    case 'volcano': C = at(o.x, o.y); name = 'MOUNT ' + personName(C, 'v' + sid); souls = Math.round(R() * 3000); aware = 3; x = { seed: R() * 1e6 | 0 }; break;
+    case 'hurricane': C = at(o.x, o.y); name = 'HURRICANE ' + personName(C, 'h' + sid); souls = 0; aware = 3; x = { seed: R() * 1e6 | 0, hand: o.hand || 1 }; break;
+    case 'satellite': C = at(o.x || 0, o.y || 0); key = 'sats'; name = 'THE SATELLITES'; souls = R() < 0.25 ? 3 + (R() * 5 | 0) : 0; aware = 3; sample = C.name.slice(0, 3) + '-SAT ' + (1 + (R() * 90 | 0)); break;
+    case 'moon': C = culture(-77, -77); key = 'moon'; name = 'THE MOON'; souls = 14; aware = 3; break;
+    case 'stratum': C = at(o.x || 0, o.y || 0); name = (o.moon ? MOON_STRATA : STRATA)[o.layer] || 'THE DEPTHS'; aware = 3; x = { layer: o.layer, moon: o.moon ? 1 : 0, share: 0 }; break;
+    case 'world': {
+      C = culture(7001 + (o.idx || 0), 7001);
+      name = placeName(C, 'world' + sid);
+      const dead = R() < 0.45;
+      souls = dead ? 0 : Math.round(10 ** (5 + R() * 4.8)); aware = dead ? 0 : 1 + (R() < 0.5 ? 1 : 0);
+      x = { wk: o.wk || 'moon', what: o.what || 'WORLD', moon: o.moon ? 1 : 0, dead: dead ? 1 : 0, shattered: 0, punches: 0, seed: R() * 1e6 | 0 };
+      break;
+    }
+    case 'sun': C = culture(7000, 7000); key = 'sun'; name = 'THE SUN'; souls = 0; aware = 0; break;
+    case 'belt': C = culture(7000, 7002); key = 'belt'; name = 'THE BELT'; souls = 0; break;
+    case 'stars': {
+      const k = STAR_KINDS[o.k] || 'reach', sec = o.k === 2 ? 0 : o.sec | 0;
+      C = culture(8001 + sec, 8001 + (o.k | 0)); key = 'stars:' + o.k + ':' + sec;
+      const w = placeName(C, 'stars' + o.k + ':' + sec);
+      name = k === 'arm' ? 'THE ' + w + ' ARM' : k === 'bulge' ? 'THE BULGE' : k === 'nebula' ? 'THE ' + w + ' NEBULA' : k === 'globular' ? w + ' CLUSTERS' : 'THE ' + w + ' REACH';
+      souls = Math.round((k === 'bulge' ? 0.4 : k === 'nebula' ? 0.2 : 1) * 2e9 * (0.5 + R()));
+      aware = R() < 0.12 ? 1 : 0;
+      x = { sk: k, seed: R() * 1e6 | 0 };
+      break;
+    }
+    case 'galcore': C = culture(8000, 8000); key = 'galcore'; name = 'THE HEART OF THE GALAXY'; souls = 0; aware = 2; break;
+    case 'web': {
+      const k = WEB_KINDS[o.k] || 'filament';
+      C = culture(9001 + (o.cell | 0), 9001 + (o.k | 0)); key = 'web:' + o.k + ':' + (k === 'firstlight' ? 0 : o.cell | 0);
+      const w = placeName(C, 'web' + o.k + ':' + o.cell);
+      name = k === 'cluster' ? 'THE ' + w + ' CLUSTERS' : k === 'filament' ? 'THE ' + w + ' FILAMENT' : k === 'wall' ? 'THE ' + w + ' WALL' : k === 'void' ? 'THE ' + w + ' VOID' : 'THE FIRST LIGHT';
+      souls = Math.round((k === 'void' ? 0.05 : k === 'firstlight' ? 0 : 1) * 3e12 * (0.5 + R()));
+      x = { wk: k, seed: R() * 1e6 | 0 };
+      break;
+    }
+    case 'supercluster': C = culture(9000, 9100 + (o.idx | 0)); name = 'THE ' + placeName(C, 'sc' + sid) + ' SUPERCLUSTER'; souls = Math.round(4e14 * (0.5 + R())); x = { seed: R() * 1e6 | 0 }; break;
+    case 'quasar': case 'pulsar': C = culture(9000, 9300 + (o.idx | 0)); name = (kind === 'quasar' ? 'QUASAR ' : 'PULSAR ') + placeName(C, kind + sid).slice(0, 6) + '-' + (1 + (R() * 99 | 0)); souls = kind === 'quasar' ? 0 : Math.round(R() * 1e9); x = { seed: R() * 1e6 | 0 }; break;
+    default: C = culture(0, 0); name = up(kind);
+  }
+  return { key, kind, name, C, souls, aware, x, sample };
+}
+
+// The planetoid: a texel of a continent (or the ice) rolled up; a whole thing off its face.
+function recordLand(L) {
+  if (!L.rec) {
+    const ice = L.kind === G_ICE, x = GLOBE.x0 + L.lon * GLOBE.RU, y = GLOBE.y0 - L.lat * GLOBE.RU;
+    L.rec = spaceThing(ice ? 'ice' : 'continent', L.id, { x, y, km2: L.km2, north: L.lat > 0 });
+  }
+  const first = !REC.groups.has(L.rec.key);
+  ateSpace(L.rec, first ? 1 : 0, 0);
+}
+function recordLandSouls(L, km2, city) { if (L && L.rec) { const g = REC.groups.get(L.rec.key); if (g && L.kind !== G_ICE) { const s = km2 * (city ? 900 : 22); g.souls += s; REC.souls += s; } } }
+function recordFeature(f, i) {
+  const k = f.kind === 'storm' ? 'hurricane' : f.kind === 'city' ? 'gcity' : f.kind;
+  let x = 0, y = 0;
+  if (f.t0 !== undefined) [x, y] = globeTexWorld(f.t0);
+  else if (f.lon !== undefined) { x = GLOBE.x0 + f.lon * GLOBE.RU; y = GLOBE.y0 - f.lat * GLOBE.RU; }
+  ateSpace(spaceThing(k, i, { x, y, hand: f.hand }));
+}
+function recordSat(s, i) { const g = ateSpace(spaceThing('satellite', i, { x: GLOBE.x0, y: GLOBE.y0 })); const nm = spaceThing('satellite', i).sample; if (!g.samples.includes(nm) && g.samples.length < 8) g.samples.push(nm); }
+
+// The wrecking ball: what it's carved out of each layer of the planet and the moon so far.
+function recordDeep(bodies, planet) {
+  for (const b of bodies) {
+    if (!b.lAte) continue;
+    const moon = b !== planet;
+    b.lRec = b.lRec || new Float64Array(b.lAte.length);
+    for (let i = 0; i < b.lAte.length; i++) {
+      if (b.lAte[i] <= b.lRec[i]) continue;
+      const first = !b.lRec[i];
+      b.lRec[i] = b.lAte[i];
+      const T = spaceThing('stratum', (moon ? 'm' : 'p') + i, { layer: i, moon, x: GLOBE.x0, y: GLOBE.y0 }), g = ateSpace(T, first ? 1 : 0, 0);
+      const r0 = b.layers[i].r, r1 = i + 1 < b.layers.length ? b.layers[i + 1].r : 0, shell = (4 / 3) * Math.PI * (r0 ** 3 - r1 ** 3) * b.R ** 3;
+      g.x = Object.assign({}, g.x, { share: Math.min(1, Math.round(b.lAte[i] / shell * 100) / 100) });
+    }
+  }
+}
+
+// The star system: a world punched through (or shattered), the belt, the Sun.
+function recordWorld(b, shattered) {
+  const w = SOL_WORLDS.findIndex(q => q.name === b.name || (q.moons || []).some(m => m.name === b.name));
+  const T = spaceThing('world', b.name, { idx: w * 4 + (b.moon ? 1 + (b.name.length % 3) : 0), wk: b.kind, what: b.name, moon: b.moon }), first = !REC.groups.has(T.key);
+  const g = ateSpace(T, first ? 1 : 0);
+  g.x = Object.assign({}, g.x, { punches: (g.x.punches || 0) + (shattered ? 0 : 1), shattered: shattered ? 1 : g.x.shattered || 0 });
+}
+
+// (the same thing asked for again and again: kept)
+const _spaceT = new Map();
+function spaceT(kind, id, o) { const k = kind + '|' + id; let T = _spaceT.get(k); if (!T) { T = spaceThing(kind, id, o); _spaceT.set(k, T); } return T; }
+// The galaxy and the web: clouds eaten this frame, by kind and where (counts in a Map of key → [T, n]).
+function recordClouds(m) { for (const [T, n] of m.values()) ateSpace(T, n); }

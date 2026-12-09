@@ -244,6 +244,8 @@ function globeEatTexel(t) {
   const G = GLOBE, k = G.kind[t];
   if (k !== G_LAND && k !== G_ICE) return 0;
   const m = globeTexelKm2(t) * G_RHO[k] * (G.city[t] ? G_CITY_W : 1);
+  const L = G.labels[G.label[t]];
+  if (L) { recordLand(L); if (k === G_LAND) recordLandSouls(L, globeTexelKm2(t), G.city[t]); } // (the record: record.js)
   G.kind[t] = G_EATEN;
   G.col[t] = k === G_ICE ? GC.eatenIce : GC.eaten;
   G.city[t] = 0;

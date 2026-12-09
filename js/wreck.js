@@ -133,7 +133,7 @@ function wreckEnter() {
   const P0 = PLANET_KM * (fromOrbit ? ZOOM : planetoidMinZoom()), Dc = 1500;
   BALL.intro = { t: 0, dur: fromOrbit ? 3 : 1.8, D: Dc, u: [0, 0, 1], U: [0, 1, 0], f: P0 * Math.sqrt(Dc * Dc - PLANET_KM * PLANET_KM) / PLANET_KM };
   VX.flash = fromOrbit ? 0.9 : 0.4;
-  W.t = 0;
+  W.t = 0; W.recFin = false;
   W.on = true;
   lastView = null;
 }
@@ -187,7 +187,12 @@ function wreckUpdate(dt) {
   if (B.fin) { if (ballFinale(dt, [P, M]) && boat.stage < STAGES.length - 1) { evolve(); return; } }
   const lock = (B.intro && B.intro.t < B.intro.dur * 0.45) || !!B.fin;
   const eaten = ballFly(dt, W.world, ballInput(lock));
-  if (eaten > 0) ballBank(eaten, W.K);
+  if (eaten > 0) { ballBank(eaten, W.K); recordDeep([P, M], P); } // (the record: record.js)
+  if (B.fin && !W.recFin) { // (its remains, all of it, into the record too)
+    W.recFin = true;
+    for (const b of [P, M]) b.layers.forEach((L, i) => { const r1 = i + 1 < b.layers.length ? b.layers[i + 1].r : 0; if (b.lAte[i] > 0 || b === P) b.lAte[i] = (4 / 3) * Math.PI * (L.r ** 3 - r1 ** 3) * b.R ** 3; });
+    recordDeep([P, M], P);
+  }
   if (M.vol < M.vol0 * 0.04 && !M.gone) { M.gone = true; ballSparks(bodyAt(M), 50, ['#bfc2cf', '#9a9daf', '#ffb040']); }
   // the planet mostly gone (or you're as heavy as it was): its remains fall into you
   if (!B.fin && (growthProgress() >= WK_FIN_AT || P.vol < P.vol0 * 0.15)) B.fin = { t: 0, shards: null };

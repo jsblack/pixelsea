@@ -341,26 +341,34 @@ function webEat(a, b) {
   const GC = WEB_GC, cl = v => clamp(Math.floor((v + UNI_R) / WEB_GS), 0, GC - 1);
   const { start, order } = G.grid;
   const x0 = cl(Math.min(a[0], b[0]) - r), x1 = cl(Math.max(a[0], b[0]) + r), y0 = cl(Math.min(a[1], b[1]) - r), y1 = cl(Math.max(a[1], b[1]) + r), z0 = cl(Math.min(a[2], b[2]) - r), z1 = cl(Math.max(a[2], b[2]) + r);
-  let n = 0, wsum = 0, shown = 0;
+  let n = 0, wsum = 0, shown = 0, rec = null;
+  const c4 = v => clamp(Math.floor((v + UNI_R) / (UNI_R / 2)), 0, 3);
   for (let cz = z0; cz <= z1; cz++) for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
     const c = (cz * GC + cy) * GC + cx;
     for (let q = start[c]; q < start[c + 1]; q++) {
       const k = order[q];
       if (!al[k] || segD2(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]) > rr) continue;
       al[k] = 0; n++; wsum += WEB_WORTH[kd[k]];
+      { // (the record, by kind and where: record.js)
+        const cell = kd[k] === 4 ? 0 : (c4(pos[k * 3 + 2]) * 4 + c4(pos[k * 3 + 1])) * 4 + c4(pos[k * 3]), T = spaceT('web', kd[k] + ':' + cell, { k: kd[k], cell });
+        const e = (rec ||= new Map()).get(T.key); if (e) e[1]++; else rec.set(T.key, [T, 1]);
+      }
       if (shown < 24 && Math.random() < 0.5) { shown++; vxBit([pos[k * 3] - b[0], pos[k * 3 + 1] - b[1], pos[k * 3 + 2] - b[2]], WEB_BITS[kd[k]], 0.5 + Math.random() * 0.6, Math.random() < 0.3); }
     }
   }
+  if (rec) recordClouds(rec);
   if (n) { G.eaten += n; G.disk = Math.min(WEB_DISK * boat.lenTarget ** 2, G.disk + wsum * WEB_PER); }
   for (const nd of G.nodes) {
     if (nd.gone || segD2(nd.c[0], nd.c[1], nd.c[2]) > rr) continue;
     nd.gone = true;
+    if (nd.sc) ateSpace(spaceThing('supercluster', G.nodes.indexOf(nd), { idx: G.nodes.indexOf(nd) }));
     if (nd.sc) { G.sc++; G.waves.push({ t: 0, A: 1 }); VX.flash = Math.max(VX.flash, 0.12); VX.flashCol = [236, 214, 255]; boat.flash = 0.3; }
   }
   for (const q of G.qs.concat(G.ps)) {
     if (q.gone || segD2(q.c[0], q.c[1], q.c[2]) > (r + q.R) ** 2) continue;
     q.gone = true;
-    const big = q.kind === 'q';
+    const big = q.kind === 'q', qi = (big ? G.qs : G.ps).indexOf(q);
+    ateSpace(spaceThing(big ? 'quasar' : 'pulsar', qi, { idx: qi + (big ? 0 : 50) }));
     boat.lenTarget = Math.max(boat.lenTarget, lenAtProgress(Math.min(1, growthProgress() + (big ? WEB_Q : WEB_P))));
     comboHit(); boat.flash = 0.4;
     G.waves.push({ t: 0, A: big ? 1.8 : 0.7 });

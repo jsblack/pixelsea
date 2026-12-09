@@ -196,7 +196,7 @@ function holeUpdate(dt) {
   }
   ballFly(dt, G.world, ballInput(lock, false)); // (no aiming here: you sweep round the disk, faster or slower)
   // the core: it flings you back out until it'll have you (ball.js); then dive in and merge
-  if (G.open && Math.hypot(B.p[0], B.p[2]) < CORE_R + r * 0.5) { G.merge = { t: 0, L0: boat.lenTarget, a: Math.atan2(B.p[2], B.p[0]), v: B.v.slice() }; VX.flash = 0.5; B.path = null; return; }
+  if (G.open && Math.hypot(B.p[0], B.p[2]) < CORE_R + r * 0.5) { G.merge = { t: 0, L0: boat.lenTarget, a: Math.atan2(B.p[2], B.p[0]), v: B.v.slice() }; VX.flash = 0.5; B.path = null; ateSpace(spaceThing('galcore', 0)); return; }
   holeEat(G.last, B.p);
   // swallowing what's in your disk, as fast as you can
   const L2 = boat.lenTarget ** 2, take = Math.min(G.disk, HOLE_EAT * L2 * dt);
@@ -212,7 +212,7 @@ function holeEat(a, b) {
   const segD2 = (x, y, z) => { const t = clamp(((x - a[0]) * ab[0] + (y - a[1]) * ab[1] + (z - a[2]) * ab[2]) / L2, 0, 1), dx = x - a[0] - ab[0] * t, dy = y - a[1] - ab[1] * t, dz = z - a[2] - ab[2] * t; return dx * dx + dy * dy + dz * dz; };
   const x0 = Math.min(a[0], b[0]) - r, x1 = Math.max(a[0], b[0]) + r, z0 = Math.min(a[2], b[2]) - r, z1 = Math.max(a[2], b[2]) + r;
   const { start, order } = G.grid, cl = v => clamp(Math.floor(v / GCELL) + GGRID / 2, 0, GGRID - 1);
-  let n = 0, wsum = 0, shown = 0;
+  let n = 0, wsum = 0, shown = 0, rec = null;
   for (let cz = cl(z0); cz <= cl(z1); cz++) for (let cx = cl(x0); cx <= cl(x1); cx++) {
     const c = cz * GGRID + cx;
     for (let q = start[c]; q < start[c + 1]; q++) {
@@ -221,6 +221,10 @@ function holeEat(a, b) {
       al[k] = 0;
       if (kd[k] === 5) continue;
       n++; wsum += GAL_WORTH[kd[k]];
+      { // (the record, by kind and where: record.js)
+        const sec = ((Math.atan2(pos[k * 3 + 2], pos[k * 3]) + Math.PI) / (Math.PI * 2) * 8) & 7, T = spaceT('stars', kd[k] + ':' + sec, { k: kd[k], sec });
+        const e = (rec ||= new Map()).get(T.key); if (e) e[1]++; else rec.set(T.key, [T, 1]);
+      }
       if (shown < 24) { shown++; vxBit([pos[k * 3] - b[0], pos[k * 3 + 1] - b[1], pos[k * 3 + 2] - b[2]], GAL_BITS[kd[k]], 0.4 + Math.random() * 0.5, Math.random() < 0.3); }
     }
   }
@@ -238,6 +242,7 @@ function holeEat(a, b) {
       if (d2 < rr2) M[o] = Math.min(M[o], clamp((Math.sqrt(d2) - re + soft) / soft, 0, 1) * 255 | 0);
     }
   }
+  if (rec) recordClouds(rec);
   if (n) {
     G.eaten += n;
     G.disk = Math.min(HOLE_DISK * boat.lenTarget ** 2, G.disk + wsum * GAL_PER);

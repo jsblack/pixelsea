@@ -57,12 +57,13 @@ addEventListener('keydown', e => {
     devJumpToCity();
     DEV.coastT = -9;
   } else if (e.code === 'BracketRight') {
-    if (boat.cls.space === 'web' && growthProgress() >= 0.5) boat.lenTarget = STAGES[boat.stage].maxLen; // the last form: full grown, and the ending
+    if (ARCH.on) archDevNext(); // the Archive: on to the next hall, or out, or on up the pyramid
+    else if (boat.cls.space === 'web' && growthProgress() >= 0.5) boat.lenTarget = STAGES[boat.stage].maxLen; // the last form: full grown, and the ending
     else if (growthProgress() < 0.5) devGrowTo(0.99); // early in a form (it may already be eating) → 99% of it
     else devShiftStage(1);                       // late in it → the next form at 0%
     devPanel();
   } else if (e.code === 'BracketLeft') {
-    devShiftStage(-1);
+    if (!ARCH.on) devShiftStage(-1);
     devPanel();
   } else if (e.code === 'KeyL' && !e.shiftKey) {
     setPowerups(true);

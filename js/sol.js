@@ -547,6 +547,7 @@ function solContact(a, b, r) {
     const c = solPosAt(k, S.t), t = clamp(vdot(vsub(c, a), seg) / Math.max(1e-9, sl * sl), 0, 1);
     if (vlen(vsub(c, vadd(a, seg, t))) > r + k.rad) continue;
     k.gone = true;
+    ateSpace(spaceT('belt', 0));
     const vs = (4 / 3) * Math.PI * solRT() ** 3;
     ballGrow(Math.min(vs * 0.3, (4 / 3) * Math.PI * k.rad ** 3 * SOL_K_ROCK), 1, null);
     for (let j = 0; j < 14; j++) vxPart(c, vadd(vscale(BALL.v, 0.2), vrand(), SUN_R * (0.2 + Math.random() * 0.6)), rpick(k.pal.slice(2)), 0.4 + Math.random() * 0.5, Math.random() < 0.3);
@@ -581,6 +582,7 @@ function solPunchIn(b, p) {
 function solPunchOut(b, p) {
   const S = SOL, r = solRT(), u = solHeading(), kp = solKpx(p);
   if (b === S.sun) return;
+  recordWorld(b, false); // (the record: record.js)
   const through = b.cur || 0, rel = Math.min(b.R / r, SOL_GAIN_CAP), vs = (4 / 3) * Math.PI * r ** 3;
   ballGrow(vs * SOL_GAIN * Math.pow(rel, 0.6) * clamp(through / (2 * b.R), 0, 1), 1);
   b.dmg += SOL_DMG * (r / b.R) ** 2 * (through / b.R);
@@ -610,6 +612,7 @@ function solShatter(b, u) {
     });
   }
   b.gone = true;
+  if (b !== S.sun) recordWorld(b, true);
   S.inside.set(b, false);
   if (S.ring && S.ring.B === b) { // (its ring goes too, flung out as dust)
     const R = S.ring, q = [0, 0, 0];
@@ -694,7 +697,7 @@ function solCollapse(dt) {
     S.shake = Math.max(S.shake, 1.5 * (1 - e));
     for (let i = 0; i < 6; i++) { const d = vrand(); vxPart(vadd(B.p, d, R * (0.8 + Math.random() * 0.3)), vscale(d, -R * 0.8), rpick(SUN_CORONA.slice(0, 4)), 0.5 + Math.random() * 0.5, Math.random() < 0.5); }
     for (const b of S.bodies) if (!b.gone && vlen(bodyAt(b)) < R * 1.6) solShatter(b, vnorm(vscale(bodyAt(b), -1)));
-    if (c.t >= COL_EAT) { sun.gone = true; VX.flash = 1; boat.flash = 1; }
+    if (c.t >= COL_EAT) { sun.gone = true; VX.flash = 1; boat.flash = 1; ateSpace(spaceThing('sun', 0)); }
   }
   if (c.t >= COL_END && boat.stage < STAGES.length - 1) evolve();
 }

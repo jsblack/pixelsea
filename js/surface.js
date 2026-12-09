@@ -95,7 +95,7 @@ function surfaceUpdate(dt) {
 // Gone with the land under it (a continent eaten whole takes its cities and volcanoes).
 function featGone(f) {
   if (f.eaten) return true;
-  if (f.t0 !== undefined && GLOBE.kind[f.t0] !== G_LAND) { const L = GLOBE.labels[GLOBE.label[f.t0]]; if (!L || L.eaten || f.kind === 'volcano') { f.eaten = true; return true; } }
+  if (f.t0 !== undefined && GLOBE.kind[f.t0] !== G_LAND) { const L = GLOBE.labels[GLOBE.label[f.t0]]; if (!L || L.eaten || f.kind === 'volcano') { f.eaten = true; if (GLOBE.kind[f.t0] === G_EATEN) recordFeature(f, SURF.feats.indexOf(f)); return true; } } // (gone with its land: eaten too)
   return false;
 }
 function featFits(fit) { return fit <= boat.lenTarget * FEAT_SLACK && smallFade(fit) > 0; }
@@ -111,6 +111,7 @@ function surfaceCapture(rp, P, Z) {
     const v = globeView(M, f.b);
     if (v[2] < 0.25 || Math.hypot(v[0], v[1]) * P > rp + f.fit * Z * 0.3) continue;
     f.eaten = true;
+    recordFeature(f, SURF.feats.indexOf(f));
     const x = v[0] * PLANET_KM, y = v[1] * PLANET_KM;
     if (f.kind === 'city') {
       const set = new Set(f.texels), cut = frameCut(t => set.has(t));
@@ -136,6 +137,7 @@ function surfaceCapture(rp, P, Z) {
     const v = globeView(M, s.b);
     if (v[2] < 0 || Math.hypot(v[0], v[1]) * P > rp + s.s * Z * 0.5) continue;
     s.eaten = true;
+    recordSat(s, SURF.sats.indexOf(s));
     spaceFly(stationSprite(Math.max(2, Math.round(s.s * Z / 2))).cv, v[0] * PLANET_KM, v[1] * PLANET_KM);
     mass += FEAT_K.sat * s.s * s.s;
   }
