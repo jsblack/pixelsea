@@ -188,6 +188,11 @@ const PART_TYPES = [
 const PART_W = PART_TYPES.reduce((a, p) => a + p.w, 0);
 const PART_CELL = 20, WRECK_CELL = 150;
 const partCells = new Map();
+// Pieces a hull has shoved aside: where each one is now and how it's drifting, by id (so it keeps its
+// place when its cell drops out of the cache and is made again).
+const PART_MOVED = new Map();
+const PART_DRAG = 1.6;   // how fast a shoved piece slows in the water (1/s)
+const PART_SHOVE = 0.7;  // how much of the hull's speed it takes
 
 function makePart(id, x, y, h) {
   if (fieldPoint(x, y) > -0.08) return null;
@@ -205,7 +210,7 @@ function partsInCell(kind, cx, cy) {
   if (kind === 'p') {
     if (hash01(cx, cy, 201) < 0.38) {
       const p = makePart('p' + cx + ',' + cy, (cx + 0.1 + hash01(cx, cy, 202) * 0.8) * PART_CELL, (cy + 0.1 + hash01(cx, cy, 203) * 0.8) * PART_CELL, hash01(cx, cy, 204));
-      if (p) c.push(p);
+      if (p) c.push(partPlaced(p));
     }
   } else if (hash01(cx, cy, 221) < 0.35) {
     const wx = (cx + 0.2 + hash01(cx, cy, 222) * 0.6) * WRECK_CELL, wy = (cy + 0.2 + hash01(cx, cy, 223) * 0.6) * WRECK_CELL;
@@ -213,7 +218,7 @@ function partsInCell(kind, cx, cy) {
     for (let k = 0; k < n; k++) {
       const a = hash01(cx * 31 + k, cy, 225) * Math.PI * 2, d = 2 + hash01(cx, cy * 31 + k, 226) * 12;
       const p = makePart('w' + cx + ',' + cy + ',' + k, wx + Math.cos(a) * d, wy + Math.sin(a) * d, hash01(cx + k, cy - k, 227));
-      if (p) c.push(p);
+      if (p) c.push(partPlaced(p));
     }
   }
   partCells.set(key, c);
@@ -221,14 +226,72 @@ function partsInCell(kind, cx, cy) {
   return c;
 }
 
+// (a piece that's been shoved may have drifted out of its own cell, so those come from PART_MOVED)
 function partsInRect(x0, y0, x1, y1, out = []) {
+  const keep = p => !GONE.has(p.id) && !PART_MOVED.has(p.id) && p.x >= x0 && p.x < x1 && p.y >= y0 && p.y < y1;
   for (let cy = Math.floor(y0 / PART_CELL); cy <= Math.floor(y1 / PART_CELL); cy++)
     for (let cx = Math.floor(x0 / PART_CELL); cx <= Math.floor(x1 / PART_CELL); cx++)
-      for (const p of partsInCell('p', cx, cy)) if (!GONE.has(p.id) && p.x >= x0 && p.x < x1 && p.y >= y0 && p.y < y1) out.push(p);
+      for (const p of partsInCell('p', cx, cy)) if (keep(p)) out.push(p);
   for (let cy = Math.floor((y0 - 16) / WRECK_CELL); cy <= Math.floor((y1 + 16) / WRECK_CELL); cy++)
     for (let cx = Math.floor((x0 - 16) / WRECK_CELL); cx <= Math.floor((x1 + 16) / WRECK_CELL); cx++)
-      for (const p of partsInCell('w', cx, cy)) if (!GONE.has(p.id) && p.x >= x0 && p.x < x1 && p.y >= y0 && p.y < y1) out.push(p);
+      for (const p of partsInCell('w', cx, cy)) if (keep(p)) out.push(p);
+  for (const m of PART_MOVED.values()) { const p = m.p; if (!GONE.has(p.id) && p.x >= x0 && p.x < x1 && p.y >= y0 && p.y < y1) out.push(p); }
   return out;
+}
+
+// A piece as made, moved to wherever it was last shoved.
+function partPlaced(p) {
+  const m = PART_MOVED.get(p.id);
+  if (m) { p.x = m.x; p.y = m.y; p.ang = m.ang; m.p = p; }
+  return p;
+}
+const partRadius = p => 0.2 + p.fit * 0.22;
+
+// Hulls shove the floating pieces aside, so nothing sails through them: the boats about (and the
+// kayaks' flotillas), the raft the tug tows, and you, for the pieces you can't eat yet. A shoved
+// piece takes some of the hull's way, turns a little, and drifts to a stop.
+function shoveParts(dt) {
+  if (smallFade(1.7) > 0) {
+    const hulls = [];
+    for (const n of npcs) hulls.push([...npcSegment(n), n.beam * 0.48, Math.cos(n.a) * n.spd, Math.sin(n.a) * n.spd, false]);
+    if (TOW.on && boat.cls.def === 'tug') {
+      const h = towGeom().raft * 0.3, ca = Math.cos(TOW.a), sa = Math.sin(TOW.a);
+      hulls.push([TOW.x - ca * h, TOW.y - sa * h, TOW.x + ca * h, TOW.y + sa * h, h, TOW.vx, TOW.vy, false]);
+    }
+    if (!boat.cls.fly && !boat.cls.space) hulls.push([...hullCapsule(), boat.vx, boat.vy, true]);
+    for (const [ax, ay, bx, by, rb, hvx, hvy, you] of hulls) {
+      const r = rb + 1.2;
+      for (const p of partsInRect(Math.min(ax, bx) - r, Math.min(ay, by) - r, Math.max(ax, bx) + r, Math.max(ay, by) + r)) {
+        if (you && canEat('part', p.fit)) continue; // (that one's food: it goes in, not aside)
+        const minD = rb + partRadius(p);
+        if (segDist2(p.x, p.y, ax, ay, bx, by) >= minD * minD) continue;
+        // out from the nearest point along the hull (dead centre: off to one side)
+        const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = L > 1e-9 ? clamp(((p.x - ax) * dx + (p.y - ay) * dy) / L, 0, 1) : 0;
+        let nx = p.x - (ax + dx * t), ny = p.y - (ay + dy * t), d = Math.hypot(nx, ny);
+        if (d < 1e-6) { nx = -dy; ny = dx; d = Math.hypot(nx, ny); if (d < 1e-6) { nx = 1; ny = 0; d = 1; } }
+        nx /= d; ny /= d;
+        const pen = minD - Math.min(d, minD), x = p.x + nx * pen, y = p.y + ny * pen;
+        if (fieldPoint(x, y) > -0.06) continue; // (not up the beach)
+        let m = PART_MOVED.get(p.id);
+        if (!m) PART_MOVED.set(p.id, m = { x: p.x, y: p.y, vx: 0, vy: 0, ang: p.ang, turned: -9, p });
+        m.p = p; m.x = p.x = x; m.y = p.y = y;
+        m.vx = hvx * PART_SHOVE + nx * 0.5; m.vy = hvy * PART_SHOVE + ny * 0.5;
+        if (T - m.turned > 0.5) { m.ang = p.ang = (p.ang + ((dx * ny - dy * nx) > 0 ? 1 : 7)) % 8; m.turned = T; }
+      }
+    }
+  }
+  // drifting to a stop, and never up the beach
+  const k = Math.exp(-dt * PART_DRAG);
+  for (const [id, m] of PART_MOVED) {
+    if (GONE.has(id)) { PART_MOVED.delete(id); continue; }
+    if (m.vx * m.vx + m.vy * m.vy < 1e-4) { m.vx = m.vy = 0; continue; }
+    m.vx *= k; m.vy *= k;
+    const x = m.x + m.vx * dt, y = m.y + m.vy * dt;
+    if (fieldPoint(x, y) > -0.06) { m.vx = m.vy = 0; continue; }
+    m.x = x; m.y = y;
+    if (m.p) { m.p.x = x; m.p.y = y; }
+  }
+  if (PART_MOVED.size > 3000) for (const id of PART_MOVED.keys()) { PART_MOVED.delete(id); if (PART_MOVED.size < 2000) break; }
 }
 
 // Part sprites: painted in world units around the origin, cached per zoom.
