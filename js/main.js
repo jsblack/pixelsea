@@ -501,6 +501,7 @@ function frame(now) {
   stepZoom(dt, false);
   if (boat.cls.def === 'isle') globeTick(); // the planet's map, filled in a little each frame for the orbit realm
   updateNPCs(dt);
+  shoveParts(dt); // (the boats shove the floating wreckage aside: growth.js)
   updateFish(dt);
   updateSky(dt);
   updateWeather(dt);
