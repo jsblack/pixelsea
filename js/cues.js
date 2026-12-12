@@ -2,8 +2,8 @@
 // ---------------------------------------------------------------------------
 // Progress you can see in the world (no UI): each form shows how far it has
 // grown toward its next evolution.
-//   tug       tows a raft of salvage on a line behind it, heaped higher with
-//             junk the more it has eaten
+//   tug       is dressed overall: signal flags hoisted one by one on a line from
+//             its bow up to the masthead and down to its stern
 //   small ship  containers come aboard, a bay at a time, three tiers high
 //   carrier   its deck fills with parked jets
 //   sky ship  what it hoovers up piles on its deck, and it flies higher
@@ -22,61 +22,97 @@ function updateCues(dt) {
   if (d === 'ship') set('ship', 3 + Math.round(p * 40));
   else if (d === 'carrier') set('carrier', 2 + Math.round(p * 24));
   else if (d === 'sky') set('sky', Math.round(p * 16) / 16);
-  if (d === 'tug') updateTow(dt); else TOW.on = false;
+  if (d === 'tug') updateDress(dt); else DRESS.n = -1;
 }
 
-// ---- the tug's tow ---------------------------------------------------------------------------
-// A little raft on a line off the stern, dragged along (the line goes taut and pulls it after
-// you), with the junk the tug has eaten piled on it: more pieces, and a bigger raft, as it grows.
-const TOW = { on: false, x: 0, y: 0, a: 0, vx: 0, vy: 0 };
-function towGeom() {
-  const C = boat.cls, p = growthProgress(), len = C.len;
-  return { rope: len * 0.55, raft: len * (0.3 + 0.24 * p), n: 2 + Math.round(p * 22), stern: C.sternU * 0.95 };
+// ---- the tug, dressed overall ---------------------------------------------------------------
+// As a ship is for a launch or a festival: signal flags on a line from the jackstaff at the bow
+// up to the masthead and down to the ensign staff at the stern (the mast and the staffs are in
+// the tug's sprite: TUG_RIG in sprites.js), hoisted a flag at a time as it grows. Half of them
+// go up to the masthead, so it's reached at 50%, and the 4th, 8th and 12th are flying at the
+// level-ups. The bare line is rigged from the start, so the flags still to come show as rope.
+// Drawn each frame over the sprite, like the radar, so the flags stream aft and flutter; the
+// funnel hides the line where it passes behind it.
+const FLAG_N = 16, FLAG_HALF = 0.55;
+// the dressing order's first sixteen (A B U J K E G H I V F L D M P O), each reduced to the
+// colour on the line (its hoist) and the colour that flies off it
+const FLAG_INK = { r: '#e0473f', y: '#ffd86a', b: '#4a86e0', w: '#f7f2e8', k: '#2a2340' };
+const FLAGS = ['wb', 'rr', 'rw', 'bw', 'yb', 'br', 'by', 'wr', 'yk', 'wr', 'rw', 'ky', 'yb', 'bw', 'wb', 'ry'];
+const DRESS = { n: -1, pop: 0, path: null };
+function updateDress(dt) {
+  const n = Math.round(growthProgress() * FLAG_N);
+  if (DRESS.n >= 0 && n > DRESS.n) DRESS.pop = 1.2; // (a new one goes up: it flaps hard for a moment)
+  DRESS.n = n;
+  DRESS.pop = Math.max(0, DRESS.pop - dt);
 }
-function updateTow(dt) {
-  const g = towGeom(), ca = Math.cos(boat.a), sa = Math.sin(boat.a), sx = boat.x - ca * g.stern, sy = boat.y - sa * g.stern;
-  if (!TOW.on) { TOW.on = true; TOW.x = sx - ca * g.rope; TOW.y = sy - sa * g.rope; TOW.a = boat.a; TOW.vx = TOW.vy = 0; }
-  TOW.vx *= Math.exp(-dt * 1.4); TOW.vy *= Math.exp(-dt * 1.4);
-  TOW.x += TOW.vx * dt; TOW.y += TOW.vy * dt;
-  const dx = TOW.x - sx, dy = TOW.y - sy, d = Math.hypot(dx, dy) || 1, L = g.rope + g.raft * 0.5;
-  if (d > L) { // taut: dragged after the tug
-    const nx = dx / d, ny = dy / d;
-    TOW.x = sx + nx * L; TOW.y = sy + ny * L;
-    const vn = TOW.vx * nx + TOW.vy * ny;
-    if (vn > 0) { TOW.vx -= vn * nx; TOW.vy -= vn * ny; }
-    const bv = boat.vx * nx + boat.vy * ny;
-    if (bv < 0) { TOW.vx += bv * nx * 0.9; TOW.vy += bv * ny * 0.9; }
+// The line in the tug's own units, sampled finely: [u, z, arc, inside the funnel] per point, each leg sagging a
+// little, and where each flag hangs on it. A leg's flags are spaced along the part of it that
+// isn't inside the funnel.
+function dressPath() {
+  if (DRESS.path) return DRESS.path;
+  const { jack, mast, ensign, funnel } = TUG_RIG, pts = [], flags = [];
+  const inside = (u, z) => (u - funnel.u) ** 2 < funnel.r2 && z - 1.2 < funnel.top;
+  let arc = 0;
+  for (const [u0, z0, u1, z1] of [[jack.u, jack.z1, mast.u, mast.z1], [mast.u, mast.z1, ensign.u, ensign.z1]]) {
+    const L = Math.hypot(u1 - u0, z1 - z0), m = Math.ceil(L / 0.1), sag = L * 0.05, leg = [];
+    for (let i = 0; i <= m; i++) {
+      const t = i / m, u = u0 + (u1 - u0) * t, z = z0 + (z1 - z0) * t - sag * 4 * t * (1 - t);
+      if (i) { const q = leg[leg.length - 1]; arc += Math.hypot(u - q[0], z - q[1]); }
+      leg.push([u, z, arc, inside(u, z)]);
+    }
+    let vis = 0;
+    for (let i = 1; i < leg.length; i++) if (!leg[i][3]) vis += leg[i][2] - leg[i - 1][2];
+    for (let j = 0, i = 0, acc = 0; j < FLAG_N / 2; j++) {
+      const want = (j + 0.5) / (FLAG_N / 2) * vis;
+      while (i < leg.length - 1 && acc < want) { i++; if (!leg[i][3]) acc += leg[i][2] - leg[i - 1][2]; }
+      flags.push(leg[i]);
+    }
+    pts.push(...leg);
   }
-  TOW.a += angDiff(Math.atan2(sy - TOW.y, sx - TOW.x), TOW.a) * (1 - Math.exp(-dt * 3));
-  if (Math.hypot(TOW.vx, TOW.vy) > g.raft && Math.random() < dt * 6) emitWake(TOW.x, TOW.y, TOW.a, Math.hypot(TOW.vx, TOW.vy), g.raft * 0.4, g.raft * 0.3, g.raft);
+  return (DRESS.path = { pts, flags });
 }
-function towList(list, ox, oy, R) {
-  if (!TOW.on || boat.cls.def !== 'tug') return;
-  list.push({ y: TOW.y, d: () => drawTow(ox, oy, R) });
+// Is a point of the rig (tug units, v = 0) behind the funnel from where we look? Follow the line
+// of sight up toward the viewer, (sa, ca, 1) per unit of height, until it clears the funnel's top.
+function behindFunnel(u, z, ca, sa) {
+  const F = TUG_RIG.funnel, tmax = F.top - z;
+  if (tmax <= 0) return false;
+  const pu = u - F.u, b = pu * sa, D = b * b - (pu * pu - F.r2);
+  if (D <= 0) return false;
+  const sq = Math.sqrt(D);
+  return -b + sq > 0 && -b - sq < tmax;
 }
-const TOW_JUNK = ['crate', 'barrel', 'plank', 'ring', 'crate', 'spar', 'barrel', 'wheel', 'crate', 'oar', 'plank', 'barrel'];
-function drawTow(ox, oy, R) {
-  const g = towGeom(), ca = Math.cos(boat.a), sa = Math.sin(boat.a);
-  // the line, sagging a little, from the stern bitt to the raft's bow
-  const sx = (boat.x - ca * g.stern) * R - ox, sy = (boat.y - sa * g.stern) * R - oy - boat.cls.deck * R * 0.5;
-  const ta = TOW.a, ex = (TOW.x + Math.cos(ta) * g.raft * 0.45) * R - ox, ey = (TOW.y + Math.sin(ta) * g.raft * 0.45) * R - oy;
-  const n = Math.max(2, Math.ceil(Math.hypot(ex - sx, ey - sy)));
-  for (let k = 0; k <= n; k++) {
-    const t = k / n, x = sx + (ex - sx) * t, y = sy + (ey - sy) * t + Math.sin(t * Math.PI) * Math.min(3, R * 0.3);
-    G.fillStyle = k % 3 ? '#e6d6a4' : '#b7a06a';
-    G.fillRect(Math.round(x), Math.round(y), 1, 1);
+function drawDress(ox, oy, R, bob) {
+  const P = dressPath(), Rs = playerSpriteScale(R), k = dirIndex(boat.a), s = boatSprite(BOAT_DEFS.tug, Rs, k, true);
+  const a = (k / BOAT_DIRS) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+  // (placed exactly as the sprite's own pixels are, so the line meets the masthead)
+  const bx = Math.round(boat.x * R) - ox - Math.round(s.ax), by = Math.round(boat.y * R) - oy + bob - Math.round(s.ay);
+  const px = u => bx + Math.floor(s.ax + u * ca * Rs), py = (u, z) => by + Math.floor(s.ay + (u * sa - z) * Rs);
+  // the line: a flag's hoist where one is flying, rope where the rest will go
+  let lx = NaN, ly = NaN, f = 0;
+  for (const [u, z, arc] of P.pts) {
+    const x = px(u), y = py(u, z);
+    if (x === lx && y === ly) continue;
+    lx = x; ly = y;
+    while (f < FLAG_N - 1 && arc > P.flags[f][2] + FLAG_HALF) f++;
+    if (behindFunnel(u, z, ca, sa)) continue;
+    const on = f < DRESS.n && Math.abs(arc - P.flags[f][2]) <= FLAG_HALF;
+    G.fillStyle = on ? FLAG_INK[FLAGS[f][0]] : (x + y) % 3 ? '#e6d6a4' : '#b7a06a';
+    G.fillRect(x, y, 1, 1);
   }
-  // the raft
-  const Rs = R * g.raft / 2.3, s = boatSprite(BOAT_DEFS.raft, Rs, dirIndex(ta), true);
-  const bx = Math.round(TOW.x * R) - ox, by = Math.round(TOW.y * R) - oy + (Math.sin(T * 2.4) > 0.5 ? -1 : 0);
-  G.drawImage(s.cv, bx - Math.round(s.ax), by - Math.round(s.ay));
-  // the heap: salvage piled on, the newest on top
-  const ct = Math.cos(ta), st = Math.sin(ta), pR = R * g.raft * 0.5, lift = R * g.raft * 0.2;
-  for (let k = 0; k < g.n; k++) {
-    const ring = Math.sqrt((k + 0.5) / g.n), ang = k * 2.39996, u = Math.cos(ang) * ring * 0.36, v = Math.sin(ang) * ring * 0.3;
-    const px = bx + Math.round((u * ct - v * st) * g.raft * R), py = by + Math.round((u * st + v * ct) * g.raft * R - lift - (1 - ring) * pR * 0.5);
-    const ps = partSprite(TOW_JUNK[k % TOW_JUNK.length], (k * 3 + (TOW.a * 2.5 | 0)) & 7, Math.max(1, pR / 1.6));
-    G.drawImage(ps.cv, px + ps.x, py + ps.y);
+  // the flies: streaming aft under way and flapping, hanging slack when you're still
+  const C = boat.cls, way = clamp(Math.hypot(boat.vx, boat.vy) / C.maxSpd, 0, 1), n = Math.max(2, Math.round(Rs * 1.6));
+  for (let i = 0; i < Math.min(DRESS.n, FLAG_N); i++) {
+    const [u, z] = P.flags[i], hard = i === DRESS.n - 1 && DRESS.pop > 0;
+    if (!behindFunnel(u, z, ca, sa)) { G.fillStyle = FLAG_INK[FLAGS[i][0]]; G.fillRect(px(u), py(u, z), 1, 1); } // (its hoist, for sure)
+    const flap = Math.sin(T * (hard ? 22 : 5 + way * 9) + i * 2.3) > (hard ? 0 : 0.35);
+    const du = -(0.25 + 0.75 * Math.max(way, hard ? 1 : 0)), dz = flap ? 0.1 : -(1.1 - 0.6 * way);
+    const sx = du * ca, sy = du * sa - dz, m = Math.max(Math.abs(sx), Math.abs(sy)) || 1;
+    const stx = Math.round(sx / m), sty = Math.round(sy / m);
+    G.fillStyle = FLAG_INK[FLAGS[i][1]];
+    for (let j = 1; j <= n; j++) {
+      if (behindFunnel(u + du * j / Rs, z + dz * j / Rs, ca, sa)) break;
+      G.fillRect(px(u) + stx * j, py(u, z) + sty * j, 1, 1);
+    }
   }
 }
 
