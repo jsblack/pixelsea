@@ -562,6 +562,7 @@ function drawPlayer(ox, oy, R) {
     G.fillStyle = '#e0473f';
     G.fillRect(rx, ry - 1, 1, 1);
   }
+  if (C.def === 'tug') drawDress(ox, oy, R, bob); // (its flags: cues.js)
 }
 
 // ---- NPC craft --------------------------------------------------------------

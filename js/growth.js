@@ -248,16 +248,12 @@ function partPlaced(p) {
 const partRadius = p => 0.2 + p.fit * 0.22;
 
 // Hulls shove the floating pieces aside, so nothing sails through them: the boats about (and the
-// kayaks' flotillas), the raft the tug tows, and you, for the pieces you can't eat yet. A shoved
+// kayaks' flotillas), and you, for the pieces you can't eat yet. A shoved
 // piece takes some of the hull's way, turns a little, and drifts to a stop.
 function shoveParts(dt) {
   if (smallFade(1.7) > 0) {
     const hulls = [];
     for (const n of npcs) hulls.push([...npcSegment(n), n.beam * 0.48, Math.cos(n.a) * n.spd, Math.sin(n.a) * n.spd, false]);
-    if (TOW.on && boat.cls.def === 'tug') {
-      const h = towGeom().raft * 0.3, ca = Math.cos(TOW.a), sa = Math.sin(TOW.a);
-      hulls.push([TOW.x - ca * h, TOW.y - sa * h, TOW.x + ca * h, TOW.y + sa * h, h, TOW.vx, TOW.vy, false]);
-    }
     if (!boat.cls.fly && !boat.cls.space) hulls.push([...hullCapsule(), boat.vx, boat.vy, true]);
     for (const [ax, ay, bx, by, rb, hvx, hvy, you] of hulls) {
       const r = rb + 1.2;

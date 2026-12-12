@@ -213,11 +213,18 @@ function defBoat(name, d) { d.cache = new Map(); d.name = name; BOAT_DEFS[name] 
 })();
 
 // ---- the tug ----------------------------------------------------------------------
+// What it's dressed overall on (cues.js strings the flags): a mast on the wheelhouse roof, a
+// jackstaff at the bow and an ensign staff at the stern; and the funnel, which hides the line
+// where it passes behind.
+const TUG_RIG = {
+  mast: { u: 1.6, z0: 8, z1: 16.5 }, jack: { u: 9.6, z0: 3, z1: 5.6 }, ensign: { u: -8.6, z0: 3, z1: 7.5 },
+  funnel: { u: -6.4, r2: 2.4, top: 10 },
+};
 (function () {
   const tugHW = u => hullHW(u, 9, 10.5, 4.8);
   const inCab = (u, v) => u > -4.6 && u < 2.9 && Math.abs(v) < 3.1;
   const inWh = (u, v) => u > -2.3 && u < 1.9 && Math.abs(v) < 2.3;
-  const funnel = (u, v) => (u + 6.4) ** 2 + v * v < 2.4;
+  const F = TUG_RIG.funnel, funnel = (u, v) => (u - F.u) ** 2 + v * v < F.r2;
   const C = {};
   for (const [k, h] of Object.entries({
     hull0: '#a8323a', hull1: '#e0554a', tyre: '#3a3346', white: '#f7f2e8', plankA: '#d79d5f', plankB: '#c68a4f',
@@ -225,7 +232,7 @@ function defBoat(name, d) { d.cache = new Map(); d.name = name; BOAT_DEFS[name] 
     whA: '#ff7a66', soot: '#2a2340', yel2: '#ffd86a',
   })) C[k] = pk(h);
   defBoat('tug', {
-    rad: 11, zmax: 10.5,
+    rad: 11, zmax: 17,
     foot: (u, v) => Math.abs(v) < tugHW(u),
     layers: [
       { z0: 0, z1: 1, fn: (u, v) => Math.abs(v) < tugHW(u) ? C.hull0 : 0 },
@@ -253,8 +260,13 @@ function defBoat(name, d) { d.cache = new Map(); d.name = name; BOAT_DEFS[name] 
       { z0: 6, z1: 7, fn: (u, v) => inWh(u, v) ? (Math.abs(v) > 1.7 || u > 1.3 ? C.glass : C.white) : (funnel(u, v) ? C.yel : 0) },
       { z0: 7, z1: 8, fn: (u, v) => (u > -2.7 && u < 2.3 && Math.abs(v) < 2.7) ? ((u > 1.7 || v < -2.1) ? C.whA : C.hull1) : (funnel(u, v) ? C.hull1 : 0) },
       { z0: 8, z1: 9, fn: (u, v) => funnel(u, v) ? C.yel : 0 },
-      { z0: 9, z1: 10, fn: (u, v) => funnel(u, v) ? (((u + 6.4) ** 2 + v * v < 0.8) ? C.soot : C.yel2) : 0 },
+      { z0: 9, z1: 10, fn: (u, v) => funnel(u, v) ? (((u - F.u) ** 2 + v * v < 0.8) ? C.soot : C.yel2) : 0 },
     ],
+    // the mast and the two staffs
+    extra(set, R) {
+      const step = 0.4 / R;
+      for (const p of [TUG_RIG.mast, TUG_RIG.jack, TUG_RIG.ensign]) for (let z = p.z0; z <= p.z1; z += step) set(p.u, 0, z, C.white);
+    },
   });
 })();
 

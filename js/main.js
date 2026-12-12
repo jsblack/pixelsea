@@ -340,7 +340,6 @@ function render(target, w, h, R) {
   for (const n of npcs) list.push({ y: n.y, d: () => drawNPC(n, ox, oy, R) });
   fishFins(list, ox, oy, R);
   jackWorldList(list, ox, oy, R);
-  towList(list, ox, oy, R);
   const flying = boat.cls.fly || boat.alt > 0.5;
   if (!flying) list.push({ y: boat.y, d: () => drawPlayer(ox, oy, R) });
   // downtown megastructures and supertall towers: sorted with everything on the
