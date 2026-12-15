@@ -7,15 +7,16 @@
 // culture (a barrel of salt cod off the wrecked Marigold, the island of
 // Kessavik and its 412 souls, flight KR204), files it under a group (a wreck,
 // an island, a town, a culture's boats or skies), counts the souls that went
-// with it, sends out news of you (cultures.js), and hands it to the chat
-// (witness.js). With the seed, a group's key is enough to rebuild it.
+// with it, sends out news of you (cultures.js), and hands it to witness.js
+// (its flyaway, and a few lines kept for the Archive's tablets). With the
+// seed, a group's key is enough to rebuild it.
 //
 // The record is kept in local storage (REC_KEY) every REC_SAVE s and when the
 // page is hidden; at load the last one moves to REC_PREV, for the chronicle.
 // The sea, the air and the floating island's cities (raft to floating island)
 // are recorded thing by thing (ate); from the planetoid on, whole continents,
-// worlds and clouds of stars are tallied (ateSpace: no chat yet, and the news
-// goes at the speed of light).
+// worlds and clouds of stars are tallied (ateSpace: their lines are made up for
+// the tablets in exhibits.js, and the news goes at the speed of light).
 // ---------------------------------------------------------------------------
 
 const REC_KEY = 'bob.record', REC_PREV = 'bob.prev', REC_SAVE = 15;
