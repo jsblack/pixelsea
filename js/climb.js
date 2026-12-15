@@ -10,10 +10,17 @@
 //   come   straight away the pyramid comes to you: it broadens and leans over
 //          the plain, the ground shakes, the singularity crackles, while you
 //          walk on out under it, a small black figure, and stop; all goes white
-//   climb  you're at the foot of its stair (W, or hold, to climb; stand still
-//          a moment and you climb anyway). The higher you climb the louder it
-//          crackles and the worse you tear, and the halls fall away behind you
-//          into nothing, the far end first
+//   climb  you're at the foot of its stair, and you climb it, whatever you do:
+//          on the beat (CL_BEAT), a heavy plod at first, a footfall to a beat,
+//          then faster and freer as the camera pulls back and slowly wheels
+//          round, until the whole pyramid stands small on the plain. Click (or
+//          tap, or hold) anywhere and a meteor comes down there: it blows holes
+//          in the pyramid, the halls and the plain, and in you if you're under
+//          it, but you go on climbing all the same, a flicker of yourself,
+//          stepping on air where the stair's gone. Aim at the singularity and
+//          it takes the meteor. The higher you climb the louder it crackles
+//          and the worse you tear, and the halls fall away behind you into
+//          nothing, the far end first
 //   apart  at the top you come apart into everything you ate, and it all pours
 //          into the singularity, with the dust of the halls
 //   white  white; the next seed spins like an odometer, a digit settling at a
@@ -21,13 +28,29 @@
 //
 //   ?archive=1&climb=1   start at the great doors
 //   ] (dev mode)         on to the next part (on the stair: a quarter of the way up)
+//
+// For music to keep time with: the climb's start dispatches 'bob:climb' on the
+// window (detail: bpm, first, times: every footfall's time, s into the climb),
+// and each footfall 'bob:footfall' (detail: i, n, t, beat, heavy, wrecked).
 // ---------------------------------------------------------------------------
 
 // The pyramid (m): its height, base and top half widths, its terraces, its steps, the stair's half
 // width; where you stop on the plain (past the doors), and the singularity's height above the top.
 const CL = { PH: 75, PB: 60, PT: 7.5, NT: 10, NS: 120, SW: 4.2, stop: 22, sing: 7.5 };
-const CL_RATE = 4, CL_AUTO = 3, CL_IDLE = 1.2; // the climb: steps a second, held and on your own; standing still this long (s) before you go on anyway
 const CL_OUT = 1.1, CL_COME = 8.5, CL_APART = 6;    // how long you walk out before the pyramid comes, how long it takes to come, and you to come apart (s)
+// The climb's beat, for music to keep to: a tempo; the first footfall (s into the climb, as the white
+// clears); and the plan, [footfalls, to a beat] in turn: 136 footfalls (the 120 stairs, then 16 across
+// the top) in 56 beats, 14 bars of four. A footfall lands on its beat exactly.
+const CL_BEAT = { bpm: 70, first: 2.6, plan: [[16, 1], [32, 2], [80, 4], [8, 2]] };
+const CL_FLOW = [10, 52];                             // the plod gives way to a run between these footfalls
+// The climb's camera: how near (m) at the start and how far out at the top; which way it looks from
+// (rad: π is straight up the stair), how far it wheels round as it pulls back, and how fast besides
+// (rad/s); how high it looks down from (rad), first and last; and how near it comes in as you come apart.
+const CL_CAM = { near: 6.5, far: 200, az: Math.PI - 0.55, turn: 1.3, drift: 0.006, el: [0.13, 0.44], top: 24 };
+// Meteors: how long one falls (s); how often they come while you hold (s); how big a hole is (a share
+// of how far off it is, m, and its least and most); how long a hole glows (s); how many holes are kept
+// (the oldest heals); how near the singularity (in its radii, on screen) counts as aiming at it.
+const CL_MET = { fall: 0.62, every: 0.2, k: 0.055, r: [2.8, 14], cool: 4, max: 120, sing: 0.7 };
 const CL_NAME_KEY = 'bob.name', CL_RUNS_KEY = 'bob.runs', CL_WHITE_KEY = 'bob.white';
 
 function arEndStart() {
@@ -39,9 +62,12 @@ function arEndStart() {
   A.end = {
     ph: 'out', t: 0, T: 0, ck: 1, white: 0, grow: 0, sGrow: 0, c: 0, rate: 0, idle: 0, parts: [], spawn: 0,
     cam: { C, T, k: 0.55 }, zs, zc: zs + CL.PB + ret, rise: CL.PH / CL.NS, run: (CL.PB - CL.PT) / CL.NS, meshes: null, seed: 0, name: '', gone: false,
+    ff: null, Nf: 0, fi: 0, si: 1, topS: 0, flow: 0, zoom: 0, D: 0, orb: null, kick: 0, boom: 0,
+    mets: [], blasts: [], bv: null, craters: [], cr: null, fx: [], held: false, holdT: 0, eaten: 0,
   };
   A.reading = null; A.panelA = 0; A.near = null;
   F.v = Math.max(F.v, 0.6); F.vs = 0;
+  if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock(); // (the mouse is yours again: out there it brings down meteors)
 }
 // Out onto the plain on your own: straight on, toward where you'll stop, CL.stop past the doors.
 function arEndWalkOut(dt) {
@@ -49,9 +75,10 @@ function arEndWalkOut(dt) {
   F.a += angDiff(0, F.a) * (1 - Math.exp(-dt * 2));
   F.x += (0 - F.x) * (1 - Math.exp(-dt * 0.8));
   F.v += ((d > 0.05 ? Math.min(AR_WALK * 0.75, d * 0.8) : 0) - F.v) * (1 - Math.exp(-dt * 3)); F.vs = 0;
+  arJumpKey(F, dt, true); // (you can still jump)
   const st0 = Math.floor(F.phase / Math.PI), oz = F.z;
   F.z = Math.min(A.hall.Z1 + CL.stop, F.z + F.v * dt);
-  F.phase += (F.z - oz) / AR_STRIDE * Math.PI;
+  if (!F.jy) F.phase += (F.z - oz) / AR_STRIDE * Math.PI;
   if (Math.floor(F.phase / Math.PI) !== st0) arStep(F, Math.floor(F.phase / Math.PI) & 1 ? 1 : -1);
   F.still = F.v < 0.15 ? F.still + dt : 0;
 }
@@ -83,8 +110,10 @@ function arEndUpdate(dt) {
     if (E.t >= CL_COME) arEndPhase('climb');
   } else if (E.ph === 'climb') {
     arEndClimb(dt);
+    arEndMeteors(dt);
   } else if (E.ph === 'apart') {
     arEndApart(dt);
+    arEndMeteors(dt);
   } else if (E.ph === 'white') {
     E.white = 1;
     if (!E.gone && E.t > arEndOdoT()) arEndFinish();
@@ -113,14 +142,18 @@ function arEndPhase(ph) {
     AR_PYR.on = false;
     H.roofGone = true;
     A.fogK = 1.6; A.shake = 0.02; A.frags = arFragTiles(-1);
-    Object.assign(F, { x: 0, y: 0, z: E.zs - 0.25, a: 0, v: 0, va: 0, still: 0 });
-    E.c = 0; E.rate = 0; E.idle = 0; E.white = 1;
-    E.cam.C = [10, 2.4, E.zs - 17]; E.cam.T = [0, 34, E.zc]; // (low and wide: the stair going up and up)
+    Object.assign(F, { x: 0, y: 0, z: E.zs - 0.25, a: 0, v: 0, va: 0, still: 0, jy: 0, jv: 0, land: 0, minH: 5, lit: 1 }); // (far off, you're never less than 5 pixels tall; lit from above)
+    E.c = 0; E.fi = 0; E.si = 1; E.white = 1;
+    arEndBeats(E);
+    arEndOrbit(E);
+    if (!matchMedia('(pointer: coarse)').matches) canvas.style.cursor = 'crosshair';
+    dispatchEvent(new CustomEvent('bob:climb', { detail: { bpm: CL_BEAT.bpm, first: CL_BEAT.first, times: Array.from(E.ff) } }));
     return;
   }
-  if (ph === 'apart') { F.v = 0; return; }
+  if (ph === 'apart') { F.v = 0; E.orb0 = E.orb; return; }
   if (ph === 'white') {
-    E.white = 1; E.parts.length = 0;
+    E.white = 1; E.parts.length = 0; E.mets.length = 0;
+    canvas.style.cursor = 'none';
     E.seed = (Math.random() * 1e9) | 0;
     let runs = 0;
     try { runs = +(localStorage.getItem(CL_RUNS_KEY) || 0) || 0; } catch (e) { /* (no storage) */ }
@@ -157,19 +190,26 @@ function arEndBuild() {
   const P = arMesh();
   arLathe(P, { x: 0, y: PH, z: zc, ry: Math.PI / 4 }, [[6.5 * Math.SQRT2, 0], [2.2 * Math.SQRT2, 4]], 4, AM.pyr, null, [0, 1]);
   out.push(arFinish(P));
+  for (const M of out) M.solid = arEndSolid; // (a meteor's hole in it has a far side)
   E.meshes = out;
   E.S = [0, PH + CL.sing, zc]; // (the singularity: above the pyramidion's broken top)
   // what falls away as you climb, the far end of the hall first
   const H = ARCH.hall, span = H.Z1 + 3 - H.Z0, R = rng(ihash(4, 5, 9961));
   for (const M of H.meshes) {
     if (M.bs[2] > H.Z1 + 18 && Math.abs(M.bs[0]) < PB + 4) { M.gone = true; continue; } // (where the pyramid came down)
+    if (M.bs[2] > H.Z1 + 4 && Math.abs(M.bs[0]) < 14) { M.gone = true; continue; } // (and at the foot of its stair, where the camera starts)
     M.fall = 0.06 + 0.62 * clamp((M.bs[2] - H.Z0) / span, 0, 1.2) + R() * 0.12;
   }
   for (const e of H.ex) e.M.fall = 0.06 + 0.62 * clamp((e.z - H.Z0) / span, 0, 1) + R() * 0.1;
 }
 function arEndMeshes() {
-  const E = ARCH.end;
-  if (E && E.meshes) for (const M of E.meshes) arDrawMesh(M, 0);
+  const E = ARCH.end, C = ARCH.V.C;
+  if (!E || !E.meshes) return;
+  // nearest first (the stair before the terraces behind it), so what's hidden is passed over: with
+  // the meteors' holes about, every pixel drawn costs
+  const d = M => (M.bs[0] - C[0]) ** 2 + (M.bs[1] - C[1]) ** 2 + (M.bs[2] - C[2]) ** 2;
+  E.meshes.sort((a, b) => d(a) - d(b));
+  for (const M of E.meshes) arDrawMesh(M, 0);
 }
 
 // The halls falling away behind you: each piece sinks into the floor in a cloud of dust, and the
@@ -193,45 +233,240 @@ function arEndDust(z, x, y, k) {
   A.trail.push({ x, y, z, vy: (0.5 + R() * 1.6) * k, vx: (R() - 0.5) * 0.8, vz: (R() - 0.5) * 0.8, t: 0, life: 1.6 + R() * 2.6, c: AR_RAMPS[sh < 0.5 ? AM.marble : AM.stone][2 + ((R() * 3) | 0)] });
 }
 
+// Whether a point is inside the pyramid: its terraces, its pyramidion, the stair and its balustrades;
+// and the ground under it all. (For the far sides of the meteors' holes in it: arCavity.)
+function arEndSolid(x, y, z) {
+  const E = ARCH.end, { PH, PB, PT, NT, SW } = CL, ax = Math.abs(x), dz = Math.abs(z - E.zc);
+  if (y < 0) return true;
+  if (y > PH + 4) return false;
+  if (y >= PH) { const hw = 6.5 - (y - PH) * 1.075; return ax < hw && dz < hw; }
+  const hk = PB - Math.floor(y / (PH / NT)) * (PB - PT) / NT;
+  if (ax < hk && dz < hk) return true;
+  return ax < SW + 1.2 && z > E.zs - 0.8 && z < E.zc && y < (z - E.zs) / E.run * E.rise + 0.4;
+}
+
 // ---- the climb -------------------------------------------------------------------------------------
+// It isn't yours: you climb on the beat whatever happens. Each footfall's time, from CL_BEAT's plan.
+function arEndBeats(E) {
+  const spb = 60 / CL_BEAT.bpm, P = CL_BEAT.plan, n = P.reduce((a, p) => a + p[0], 0), T = new Float64Array(n + 1);
+  T[0] = CL_BEAT.first - spb / P[0][1]; // (the first step starts a step before its footfall)
+  let t = CL_BEAT.first, i = 1;
+  for (const [k, per] of P) for (let j = 0; j < k; j++) { T[i++] = t; t += spb / per; }
+  E.ff = T; E.Nf = n;
+  const zTop = E.zs - 0.25 + E.run * CL.NS;
+  E.topS = n > CL.NS ? (E.zc - 6.5 - 0.7 - zTop) / (n - CL.NS) : 0; // (across the top, stopping short of the pyramidion)
+}
+// Where you are at t: how far along (steps), how far up (steps), and how fluid. A step: a plod at first
+// (you stand, then lift, and come down hard on the beat), smoothing into a run.
+function arEndStepAt(E, t) {
+  const T = E.ff, n = E.Nf;
+  if (t <= T[0]) return [0, 0, 0];
+  if (t >= T[n]) return [n, n, 1];
+  let i = E.si;
+  while (i > 1 && T[i - 1] > t) i--;
+  while (i < n && T[i] <= t) i++;
+  E.si = i;
+  const u = (t - T[i - 1]) / (T[i] - T[i - 1]), phi = smooth01(CL_FLOW[0], CL_FLOW[1], i - 1 + u);
+  const q = clamp((u - 0.32) / 0.68, 0, 1), pz = q * q * (1.5 - 0.5 * q), py = smooth01(0.3, 1, u);
+  return [i - 1 + pz + (u - pz) * phi, i - 1 + py + (u * u * (3 - 2 * u) - py) * phi, phi];
+}
 function arEndClimb(dt) {
-  const A = ARCH, E = A.end, F = A.fig, N = CL.NS, top = N + 10;
+  const A = ARCH, E = A.end, F = A.fig, N = CL.NS;
   E.white = 1 - smooth01(0, 1.6, E.t);
-  // W (or the pointer, held) climbs; stand still a moment and you climb anyway, slower
-  const up = keys.KeyW || keys.ArrowUp || keys.Space || touch.active;
-  E.idle = up ? 0 : E.idle + dt;
-  const s = clamp(E.c / N, 0, 1), want = E.t < 1.4 ? 0 : (up ? CL_RATE : E.idle > CL_IDLE ? CL_AUTO : 0) * (1 - 0.25 * s);
-  E.rate += (want - E.rate) * (1 - Math.exp(-dt * 4));
-  E.c = Math.min(top, E.c + E.rate * dt);
-  arEndPlace(E.c);
-  F.v = clamp(E.rate / CL_RATE, 0, 1) * AR_WALK; F.phase = E.c * Math.PI; F.still = E.rate < 0.2 ? F.still + dt : 0;
-  F.g += (Math.min(1, 0.45 + 0.75 * s) - F.g) * (1 - Math.exp(-dt * 2));
+  const oc = E.c, [cz, cy, phi] = arEndStepAt(E, E.t);
+  E.c = cz; E.flow = phi;
+  arEndPlace(cz, cy);
+  while (E.fi < E.Nf && E.t >= E.ff[E.fi + 1]) arEndFootfall(++E.fi);
+  F.v = clamp((cz - oc) / Math.max(dt, 1e-3) * 0.76, 0, AR_WALK * 1.3); F.vs = 0; F.phase = cz * Math.PI; F.still = 0;
+  F.land = Math.max(0, F.land - dt * 5);
+  const s = clamp(cz / N, 0, 1);
+  F.g += ((F.wreck ? 1 : Math.min(1, 0.45 + 0.75 * s)) - F.g) * (1 - Math.exp(-dt * 2));
   E.ck = 1.5 + 8 * s;
-  A.shake = 0.012 + 0.05 * s;
+  E.kick *= Math.exp(-dt * 7); E.boom *= Math.exp(-dt * 5);
   arEndCrumble(s);
   // torn off you as you go, drawn up into it
   E.spawn += dt * (6 + 60 * s);
   while (E.spawn >= 1) { E.spawn--; arEndPart(true, 2.2 + Math.random() * 2); }
-  // the shots: behind you, looking up the stair; then from above, looking back down past you at the
-  // halls falling away; then behind you again, looking up at it
-  const fy = F.y, fz = F.z, S = E.S;
-  const shA = [[2.4, fy + 1.1, fz - 6.2], [0, fy + 6.5, fz + 5]];
-  const shB = [[-6.2, fy + 7.5, fz + 2.2], [0.6, fy - 3.5, fz - 9]];
-  const shC = [[-1.9, fy + 1.5, fz - 4.4], S];
-  const shT = [[4.5, CL.PH + 3.4, E.zc - 17.5], [0, CL.PH + 4.2, E.zc - 3]];
-  const wB = smooth01(0.3, 0.38, s) * (1 - smooth01(0.64, 0.72, s)), wC = smooth01(0.6, 0.75, s), wT = smooth01(N - 2, top, E.c);
-  const mix = (a, b, w) => [a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w];
-  let C = mix(shA[0], shC[0], wC), T = mix(shA[1], shC[1], wC);
-  C = mix(mix(C, shB[0], wB), shT[0], wT); T = mix(mix(T, shB[1], wB), shT[1], wT);
-  arEndAim(C, T, E.t < 1 ? 0.25 : 0.9, dt);
-  if (E.c >= top) arEndPhase('apart');
+  arEndOrbit(E);
+  if (E.t >= E.ff[E.Nf] + 0.8) arEndPhase('apart');
 }
-// Where you stand, c steps up (past the last, walking on across the top).
-function arEndPlace(c) {
+// Where you stand, cz steps along and cy up (past the last stair, walking on across the top).
+function arEndPlace(cz, cy) {
   const E = ARCH.end, F = ARCH.fig, N = CL.NS;
-  if (c <= N) { const i = Math.floor(c), f = c - i, e = f * f * (3 - 2 * f); F.y = E.rise * Math.min(N, i + e); F.z = E.zs - 0.25 + E.run * c; }
-  else { F.y = CL.PH; F.z = E.zs - 0.25 + E.run * N + (c - N) * 0.45; }
+  F.y = E.rise * Math.min(N, cy);
+  F.z = E.zs - 0.25 + E.run * Math.min(N, cz) + Math.max(0, cz - N) * E.topS;
   F.x = 0;
+}
+// A footfall, on its beat: a footstep, and while you still plod, dust off the stair, the camera jolted
+// and the singularity flaring with it; for music, an event.
+function arEndFootfall(i) {
+  const A = ARCH, E = A.end, F = A.fig, k = 1 - E.flow, heavy = k > 0.5, R = Math.random;
+  arStep(F, i & 1 ? 1 : -1);
+  if (heavy) {
+    for (let j = 0; j < 4 + 8 * k; j++) arEndDust(F.z + (R() - 0.5) * 0.6, F.x + (R() - 0.5) * 0.8, F.y + 0.05, 0.25 * k);
+    E.kick = Math.max(E.kick, k); F.land = Math.max(F.land, k);
+    A.arcT = 0; A.flash = Math.max(A.flash, 0.35 * k);
+  } else if (i % 4 === 0) A.arcT = 0;
+  dispatchEvent(new CustomEvent('bob:footfall', { detail: { i, n: E.Nf, t: E.ff[i], beat: (E.ff[i] - CL_BEAT.first) * CL_BEAT.bpm / 60, heavy, wrecked: !!F.wreck } }));
+}
+// The camera: near behind you at first, looking up the stair; then pulling back, slowly, and wheeling
+// round you, until the whole pyramid stands on the plain. It turns to look at the pyramid as it goes,
+// but never so far you'd leave the frame. Coming apart, it comes in on the top.
+function arEndOrbit(E) {
+  const A = ARCH, F = A.fig, Cc = CL_CAM, mix = (a, b, w) => [a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w];
+  let D, th, el, P, T, z;
+  if (E.ph === 'climb') {
+    const u = clamp((E.t - E.ff[0]) / (E.ff[E.Nf] + 1.5 - E.ff[0]), 0, 1);
+    z = u * u * (3 - 2 * u);
+    D = Cc.near * (Cc.far / Cc.near) ** z;
+    th = Cc.az + Cc.turn * z + Cc.drift * E.t;
+    el = Cc.el[0] + (Cc.el[1] - Cc.el[0]) * z;
+    P = [F.x, F.y + 1.1, F.z];
+    const up = [P[0], P[1] + 3.1, P[2] + 8], pc = [0, CL.PH * 0.42, E.zc - 10], gap = Math.hypot(pc[0] - P[0], pc[1] - P[1], pc[2] - P[2]) || 1;
+    T = mix(up, pc, Math.min(smooth01(0.1, 0.7, z), 0.45 * D / gap)); // (up the stair, then the pyramid: never more than ~25° off you)
+    E.orb = { D, th, el, P, T, z };
+  } else {
+    const o = E.orb0, k = smooth01(0, 4.5, E.t);
+    z = o.z;
+    D = o.D * (Cc.top / o.D) ** k; th = o.th + Cc.drift * E.t + 0.25 * k; el = o.el + (0.22 - o.el) * k;
+    P = mix(o.P, [0, CL.PH + 3, E.zc - 6], k); T = mix(o.T, [0, CL.PH + 5.5, E.zc - 2], k);
+  }
+  const ce = Math.cos(el);
+  E.cam.C = [P[0] + D * Math.sin(th) * ce, P[1] + D * Math.sin(el) - E.kick * 0.12, P[2] + D * Math.cos(th) * ce];
+  E.cam.T = T;
+  E.D = D; E.zoom = z;
+  A.fogK = clamp(1.6 * 40 / D, 0.3, 1.6); // (far out, less haze: the plain, the pyramid and the ruins stay clear)
+  A.shake = 0.01 + 0.04 * clamp(E.c / CL.NS, 0, 1) + E.kick * 0.06 + E.boom * 0.012 * D;
+}
+
+// ---- meteors ------------------------------------------------------------------------------------------
+// Click anywhere (or tap; hold, and they keep coming) and a meteor comes down where you clicked, out of
+// the sky beyond it, so you see it fall: on whatever's there (the pyramid, the halls, the plain, him), or, in the sky, far
+// off on the plain. It blows a hole in what it hits, bigger the further off it is; a crater in the
+// ground; debris, embers, a ring of dust; and if he's in it, him. Aimed at the singularity, it's taken.
+function arEndClick(clientX, clientY) {
+  const E = ARCH.end;
+  if (!E || (E.ph !== 'climb' && E.ph !== 'apart')) return;
+  E.held = true; E.holdT = 0;
+  arEndMeteor(clientX, clientY);
+}
+function arEndMeteor(clientX, clientY) {
+  const A = ARCH, E = A.end, V = A.V, dpr = window.devicePixelRatio || 1, x = clientX * dpr / SCALE, y = clientY * dpr / SCALE, R = Math.random;
+  if (!V || !E.S || x < 0 || y < 0 || x >= A.w || y >= A.h) return;
+  const C = V.C, ux = (x - V.cx) / V.f, uy = (V.cy - y) / V.f;
+  const d = [V.Fw[0] + V.Rt[0] * ux + V.Up[0] * uy, V.Fw[1] + V.Up[1] * uy, V.Fw[2] + V.Rt[2] * ux + V.Up[2] * uy]; // (its view z 1)
+  const S = arProj(V, E.S[0], E.S[1], E.S[2]);
+  let e, sing = false;
+  if (S && Math.hypot(S[0] - x, S[1] - y) < Math.max(6, V.f * CL.sing * CL_MET.sing * (0.4 + E.sGrow) / S[2])) { e = E.S.slice(); sing = true; }
+  else {
+    const wv = A.zb[(y | 0) * A.w + (x | 0)];
+    if (wv > 0) e = [C[0] + d[0] / wv, C[1] + d[1] / wv, C[2] + d[2] / wv]; // (what's there: last frame's depth)
+    else { const L = Math.max(300, E.D * 2.5), hl = Math.hypot(d[0], d[2]) || 1; e = [C[0] + d[0] / hl * L, 0, C[2] + d[2] / hl * L]; } // (the sky)
+  }
+  // it comes in from the top of the screen, beyond what it's bound for, but in front of whatever's
+  // between (from down on the stair the pyramid fills the screen)
+  const sx = clamp(x + (R() - 0.5) * A.w * 0.4, 0, A.w - 1), qx = (sx - V.cx) / V.f, qy = (V.cy + A.h * 0.03) / V.f, dist = Math.hypot(e[0] - C[0], e[1] - C[1], e[2] - C[2]);
+  let Ls = dist * 1.6 + 50;
+  for (let yy = 0; yy < Math.min(A.h, y); yy += 4) { const z = A.zb[yy * A.w + (sx | 0)]; if (z > 0) Ls = Math.min(Ls, 0.8 / z); }
+  Ls = Math.max(Ls, 1);
+  const st = [C[0] + (V.Fw[0] + V.Rt[0] * qx + V.Up[0] * qy) * Ls, C[1] + (V.Fw[1] + V.Up[1] * qy) * Ls, C[2] + (V.Fw[2] + V.Rt[2] * qx + V.Up[2] * qy) * Ls];
+  st[1] = Math.max(st[1], e[1] + 6); // (always down)
+  E.mets.push({ s: st, e, p: null, t: 0, d: CL_MET.fall * (0.9 + R() * 0.25), r: sing ? 0 : clamp(dist * CL_MET.k, CL_MET.r[0], CL_MET.r[1]), sing, sw: R() * AR_TAU });
+  if (E.mets.length > 40) E.mets.shift();
+}
+// Where a meteor is, u of the way down (gathering speed; one bound for the singularity is drawn round into it).
+function arEndMetAt(m, u) {
+  const k = u * (0.7 + 0.3 * u), p = [m.s[0] + (m.e[0] - m.s[0]) * k, m.s[1] + (m.e[1] - m.s[1]) * k, m.s[2] + (m.e[2] - m.s[2]) * k];
+  if (m.sing) { const w = 7 * Math.sin(u * Math.PI); p[0] += Math.cos(m.sw + u * 9) * w; p[2] += Math.sin(m.sw + u * 9) * w; }
+  return p;
+}
+function arEndMeteors(dt) {
+  const A = ARCH, E = A.end, M = E.mets;
+  if (E.held) {
+    if (!touch.active) E.held = false;
+    else for (E.holdT += dt; E.holdT >= CL_MET.every; E.holdT -= CL_MET.every) arEndMeteor(touch.x, touch.y);
+  }
+  for (let i = M.length - 1; i >= 0; i--) {
+    const m = M[i], u = Math.min(1, (m.t += dt) / m.d);
+    m.p = arEndMetAt(m, u);
+    if (u >= 1) { M.splice(i, 1); if (m.sing) arEndEat(m); else arEndImpact(m); continue; }
+    if (A.trail.length < 5000 && Math.random() < 0.7) A.trail.push({ x: m.p[0], y: m.p[1], z: m.p[2], vx: 0, vy: 0.4, vz: 0, t: 0, life: 0.3 + Math.random() * 0.4, c: AR_RAMPS[AM.stone][2 + ((Math.random() * 3) | 0)] }); // (smoke)
+  }
+  for (let i = E.fx.length - 1; i >= 0; i--) if ((E.fx[i].t += dt) > 0.5) E.fx.splice(i, 1);
+  for (const c of E.craters) c.heat = clamp(1 - (E.T - c.t0) / CL_MET.cool, 0, 1);
+}
+function arEndImpact(m) {
+  const A = ARCH, E = A.end, F = A.fig, [x, y, z] = m.e, R = Math.random;
+  let r = m.r;
+  // a hole; another on the same spot makes it bigger
+  const old = E.blasts.find(b => (b.x - x) ** 2 + (b.y - y) ** 2 + (b.z - z) ** 2 < (0.55 * Math.max(r, b.r)) ** 2);
+  if (old) { old.r = r = Math.min(CL_MET.r[1] * 1.6, Math.max(old.r, r) * 1.1); old.t0 = E.T; }
+  else { E.blasts.push({ x, y, z, r, t0: E.T, heat: 1 }); if (E.blasts.length > CL_MET.max) E.blasts.shift(); }
+  if (y < r * 0.9) arEndCrater(x, z, Math.sqrt(r * r - Math.max(0, y) ** 2) * 1.1);
+  if ((F.x - x) ** 2 + (F.y + 0.9 - y) ** 2 + (F.z - z) ** 2 < (r + 0.9) ** 2) arEndWreck();
+  // what it threw: chunks of what it hit, embers, and along the ground a ring of dust
+  const ramp = AR_RAMPS[y > 1 ? AM.pyr : Math.abs(x) < AR_FLX && z < A.hall.Z1 + 1 ? AM.marble : AM.stone], LAVA = AR_RAMPS[AM.lava], g = 9.8 * Math.max(1, r / 3);
+  for (let k = 0, n = A.trail.length > 4500 ? 0 : (50 + r * 8) | 0; k < n; k++) {
+    const a = R() * AR_TAU, up = 0.3 + R() * 0.9, sp = r * (1.2 + R() * 2.2), ember = R() < 0.35;
+    A.trail.push({ x: x + (R() - 0.5) * r * 0.5, y: y + R() * r * 0.3, z: z + (R() - 0.5) * r * 0.5, vx: Math.cos(a) * sp * (1 - up * 0.5), vy: sp * up * 1.3, vz: Math.sin(a) * sp * (1 - up * 0.5), gy: g, t: 0, life: 0.9 + R() * 1.4, c: ember ? LAVA[6 + ((R() * 4) | 0)] : ramp[3 + ((R() * 4) | 0)] });
+  }
+  if (y < r) for (let k = 0; k < 28; k++) {
+    const a = (k / 28) * AR_TAU + R() * 0.2, sp = r * (3 + R());
+    A.trail.push({ x: x + Math.cos(a) * r * 0.8, y: 0.2 + R() * r * 0.15, z: z + Math.sin(a) * r * 0.8, vx: Math.cos(a) * sp, vy: 0.3, vz: Math.sin(a) * sp, t: 0, life: 0.35 + R() * 0.25, c: AR_RAMPS[AM.stone][4 + ((R() * 3) | 0)] });
+  }
+  E.fx.push({ x, y, z, r, t: 0 });
+  E.boom = Math.max(E.boom, Math.min(1, r / 6));
+  A.arcT = 0;
+}
+// A crater in the ground (the floor draws it: arBackdrop), found through a coarse grid of the plain.
+function arEndCrater(x, z, R) {
+  const E = ARCH.end, H = ARCH.hall;
+  if (!E.cr) { const cs = 4, x0 = -320, z0 = H.Z0 - 80, nx = Math.ceil(640 / cs), nz = Math.ceil((E.zc + 320 - z0) / cs); E.cr = { x0, z0, ics: 1 / cs, nx, nz, cells: new Array(nx * nz).fill(null) }; }
+  const G = E.cr, old = E.craters.find(c => (c.x - x) ** 2 + (c.z - z) ** 2 < (0.35 * Math.max(R, c.R)) ** 2);
+  if (old && old.R >= R) { old.t0 = E.T; return; }
+  const c = { x, z, R, iR2: 1 / (R * R), t0: E.T, heat: 1 }, q = R * 1.62;
+  E.craters.push(c);
+  for (let gz = Math.max(0, Math.floor((z - q - G.z0) * G.ics)); gz <= Math.min(G.nz - 1, Math.floor((z + q - G.z0) * G.ics)); gz++)
+    for (let gx = Math.max(0, Math.floor((x - q - G.x0) * G.ics)); gx <= Math.min(G.nx - 1, Math.floor((x + q - G.x0) * G.ics)); gx++) { const k = gz * G.nx + gx; (G.cells[k] || (G.cells[k] = [])).push(c); }
+}
+// Him, blown apart: everything he's made of flung out. What's left goes on climbing.
+function arEndWreck() {
+  const A = ARCH, F = A.fig, E = A.end, R = Math.random, fr = A.frags;
+  for (let k = 0, n = F.wreck ? 40 : 180; k < n; k++) {
+    const c = R() < 0.6 ? fr[(R() * fr.length) | 0][(R() * 256) | 0] : R() < 0.5 ? AR_FIGC.body : AR_FIGC.ghost;
+    A.trail.push({ x: F.x + (R() - 0.5) * 0.4, y: F.y + R() * AR_FIG, z: F.z + (R() - 0.5) * 0.3, vx: (R() - 0.5) * 9, vy: 2 + R() * 8, vz: (R() - 0.5) * 9, gy: 12, t: 0, life: 0.8 + R() * 1.8, c });
+  }
+  F.wreck++; E.kick = 1;
+}
+// The singularity takes it: a flare, its arcs, a ring.
+function arEndEat(m) {
+  const A = ARCH, E = A.end;
+  A.flash = 1; A.arcT = 0; E.eaten++;
+  E.fx.push({ x: E.S[0], y: E.S[1], z: E.S[2], r: 3, t: 0, sing: true });
+}
+// Each frame, the holes that might show: their bounds on screen (so a triangle's row only looks at
+// those it might cross) and how hot they still are.
+function arEndBlastPrep(V) {
+  const A = ARCH, E = A.end;
+  if (!E.blasts.length) { E.bv = null; return; }
+  const out = E.bv || (E.bv = []), C = V.C, f = V.f, w = A.w, h = A.h;
+  out.length = 0;
+  for (const b of E.blasts) {
+    b.heat = clamp(1 - (E.T - b.t0) / CL_MET.cool, 0, 1);
+    const R = b.r * 1.2, px = b.x - C[0], py = b.y - C[1], pz = b.z - C[2];
+    const vz = px * V.Fw[0] + py * V.Fw[1] + pz * V.Fw[2], vx = px * V.Rt[0] + pz * V.Rt[2], vy = px * V.Up[0] + py * V.Up[1] + pz * V.Up[2];
+    if (vz + R < AR_NEARZ || vz - R > A.cullZ) continue;
+    b.r2 = b.r * b.r; b.R = R; b.R2 = R * R; b.full = false;
+    b.vz = vz; b.mx = px; b.my = py; b.mz = pz; b.a1 = vx; b.K = px * px + py * py + pz * pz - R * R; // (for each row's chord through it: arRasterV)
+    const hx = Math.hypot(vx, vz), hy = Math.hypot(vy, vz);
+    if (hx <= R * 1.01 || hy <= R * 1.01 || vz - R < 0.5) { b.x0 = 0; b.x1 = w; b.y0 = 0; b.y1 = h; b.full = true; out.push(b); continue; } // (round the camera)
+    const ax = Math.atan2(vx, vz), bx = Math.asin(R / hx), ay = Math.atan2(vy, vz), by = Math.asin(R / hy); // (the sphere's edges, exactly)
+    const x0 = ax - bx <= -1.5 ? -1 : V.cx + f * Math.tan(ax - bx), x1 = ax + bx >= 1.5 ? w : V.cx + f * Math.tan(ax + bx);
+    const y0 = ay + by >= 1.5 ? -1 : V.cy - f * Math.tan(ay + by), y1 = ay - by <= -1.5 ? h : V.cy - f * Math.tan(ay - by);
+    if (x1 < 0 || x0 >= w || y1 < 0 || y0 >= h) continue;
+    b.x0 = Math.floor(x0) - 1; b.x1 = Math.ceil(x1) + 1; b.y0 = Math.floor(y0) - 1; b.y1 = Math.ceil(y1) + 1;
+    out.push(b);
+  }
 }
 
 // ---- coming apart -------------------------------------------------------------------------------------
@@ -241,13 +476,14 @@ function arEndApart(dt) {
   F.cut = smooth01(1, 4.2, E.t);
   E.sGrow = smooth01(2.5, CL_APART, E.t);
   E.ck = 10 + 10 * E.sGrow;
-  A.shake = 0.06 + 0.12 * E.sGrow;
+  E.kick *= Math.exp(-dt * 7); E.boom *= Math.exp(-dt * 5);
+  arEndOrbit(E);
+  A.shake = Math.max(A.shake, 0.06 + 0.12 * E.sGrow);
   arEndCrumble(1);
   // you, into everything you ate, and the dust of the halls with you
   const body = E.t > 0.8 && E.t < 4.6 ? 420 : 40, world = E.t > 0.3 && E.t < 5.4 ? 600 : 0;
   E.spawn += dt * (body + world);
   while (E.spawn >= 1) { E.spawn--; if (Math.random() * (body + world) < body) arEndPart(true, 1.4 + Math.random() * 1.8); else arEndPart(false, 2 + Math.random() * 2.4); }
-  arEndAim([4.5 - 2 * E.sGrow, CL.PH + 3.4 + 2 * E.sGrow, E.zc - 17.5 + 3 * E.sGrow], [0, CL.PH + 4.5 + 2 * E.sGrow, E.zc - 2], 0.7, dt);
   E.white = smooth01(CL_APART - 1.5, CL_APART, E.t);
   if (E.t >= CL_APART) arEndPhase('white');
 }
@@ -273,10 +509,11 @@ function arEndParts(dt) {
   }
 }
 
-// ---- drawing: the singularity at the top, and what pours into it ------------------------------------------
+// ---- drawing: the meteors, the singularity at the top, and what pours into it -----------------------------
 function arEndDraw(V) {
   const A = ARCH, E = A.end, w = A.w, h = A.h, buf = A.buf, zb = A.zb;
   if (!E.S || AR_PYR.on) return;
+  arEndDrawMeteors(V);
   // the motes
   for (const p of E.parts) {
     const s = arProj(V, p.px, p.py, p.pz);
@@ -313,6 +550,43 @@ function arEndDraw(V) {
   for (let i = 0; i < n; i++) { const a = (i / n) * AR_TAU, s = Math.sin(a * 3 + A.t * 5) + Math.random() * 0.6; if (s > 0.2) put(sx + Math.cos(a) * rr, sy + Math.sin(a) * rr * 0.55, s > 1 ? GO : VI); }
   const cr = Math.max(1.2, k * (0.45 + 1.6 * g));
   for (let y = Math.floor(sy - cr); y <= Math.ceil(sy + cr); y++) for (let x = Math.floor(sx - cr); x <= Math.ceil(sx + cr); x++) if (Math.hypot(x - sx, y - sy) <= cr) put(x, y, Math.random() < 0.85 ? WH : VI);
+}
+
+// The meteors: a white-hot head and a tail back the way it came, white to gold to red; and where they hit,
+// a fireball (where one was taken, a violet flare), over whatever's behind it.
+function arEndDrawMeteors(V) {
+  const A = ARCH, E = A.end, w = A.w, h = A.h, buf = A.buf, zb = A.zb, LAVA = AR_RAMPS[AM.lava], WH = pk('#fffaf0');
+  const put = (x, y, c, wz) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < w && y < h && zb[y * w + x] <= wz) buf[y * w + x] = c; };
+  for (const m of E.mets) {
+    if (!m.p) continue;
+    const u = Math.min(1, m.t / m.d), N = 16;
+    let pv = null;
+    for (let j = 0; j <= N; j++) {
+      const p = arEndMetAt(m, Math.max(0, u - 0.16 * j / N)), s = arProj(V, p[0], p[1], p[2]);
+      if (s && pv) {
+        const c = j < 2 ? WH : j < 5 ? LAVA[9] : j < 9 ? LAVA[8] : j < 13 ? LAVA[6] : LAVA[4], wz = 1 / Math.max(AR_NEARZ, s[2] - 1), n = Math.max(1, Math.ceil(Math.max(Math.abs(s[0] - pv[0]), Math.abs(s[1] - pv[1]))));
+        for (let i = 0; i < n; i++) if (j < 9 || Math.random() < 0.6) put(pv[0] + (s[0] - pv[0]) * i / n, pv[1] + (s[1] - pv[1]) * i / n, c, wz);
+      }
+      pv = s;
+    }
+    const s = arProj(V, m.p[0], m.p[1], m.p[2]);
+    if (!s) continue;
+    const hr = clamp(V.f * Math.max(0.6, m.r * 0.18) / s[2], 1, 5), wz = 1 / Math.max(AR_NEARZ, s[2] - 1);
+    for (let y = -hr; y <= hr; y++) for (let x = -hr; x <= hr; x++) if (x * x + y * y <= hr * hr + 0.5) put(s[0] + x, s[1] + y, x * x + y * y < hr * hr * 0.4 ? WH : LAVA[9], wz);
+  }
+  for (const b of E.fx) {
+    const s = arProj(V, b.x, b.y, b.z);
+    if (!s) continue;
+    const k = b.t / 0.5, Rr = Math.min(110, V.f * b.r * (0.4 + 1.1 * Math.sqrt(k)) / s[2]), str = (1 - k) * (1 - k) * (b.sing ? 1.2 : 1.7), wz = 1 / Math.max(AR_NEARZ, s[2] - b.r * 1.5);
+    const cr = b.sing ? [150, 90, 255] : [255, 190, 110];
+    const x0 = Math.max(0, Math.floor(s[0] - Rr)), x1 = Math.min(w - 1, Math.ceil(s[0] + Rr)), y0 = Math.max(0, Math.floor(s[1] - Rr)), y1 = Math.min(h - 1, Math.ceil(s[1] + Rr));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const d = Math.hypot(x - s[0], y - s[1]) / Rr, o = y * w + x;
+      if (d >= 1 || zb[o] > wz) continue;
+      const q = (1 - d) * (1 - d) * str, c = buf[o];
+      buf[o] = 0xff000000 | (Math.min(255, ((c >> 16) & 255) + q * cr[2]) << 16) | (Math.min(255, ((c >> 8) & 255) + q * cr[1]) << 8) | Math.min(255, (c & 255) + q * cr[0]);
+    }
+  }
 }
 
 // Over the frame: the white, and in it the next seed, spinning.
@@ -359,14 +633,18 @@ function arEndSkip() {
   const A = ARCH, E = A.end, H = A.hall;
   if (E.ph === 'out') arEndPhase('come');
   else if (E.ph === 'come') { E.white = 1; arEndPhase('climb'); E.t = 1.6; }
-  else if (E.ph === 'climb') { if (E.c >= CL.NS) E.c = CL.NS + 10; else E.c = Math.min(CL.NS, Math.floor(E.c / (CL.NS / 4) + 1) * CL.NS / 4); }
+  else if (E.ph === 'climb') { // (on to the next quarter's footfall; the ones between are skipped)
+    if (E.c >= E.Nf - 1e-6) E.t = E.ff[E.Nf] + 0.8;
+    else { const q = E.Nf / 4, ni = Math.min(E.Nf, Math.round((Math.floor(E.c / q + 1e-6) + 1) * q)); E.t = E.ff[ni] - 1e-3; E.fi = ni - 1; }
+  }
   else if (E.ph === 'apart') arEndPhase('white');
   else if (!E.gone) arEndFinish();
 }
 
 function arEndDevLine() {
   const E = ARCH.end, F = ARCH.fig;
-  return `end      ${E.ph} ${E.t.toFixed(1)} s (${E.T.toFixed(0)} s in all)   ${E.ph === 'climb' ? `step ${E.c.toFixed(1)} of ${CL.NS}, ${E.rate.toFixed(1)}/s, ` : ''}you at ${F.z.toFixed(1)} m, ${(F.y || 0).toFixed(1)} up, glitch ${F.g.toFixed(2)}${F.cut ? ', cut ' + F.cut.toFixed(2) : ''}   motes ${E.parts.length}, dust ${ARCH.trail.length}   crackle ×${E.ck.toFixed(1)}${E.name ? '   next: ' + E.seed + ' as ' + E.name : ''}`;
+  const on = E.ph === 'climb' || E.ph === 'apart', beat = on && E.fi ? ((E.ff[E.fi] - CL_BEAT.first) * CL_BEAT.bpm / 60).toFixed(2) : '-';
+  return `end      ${E.ph} ${E.t.toFixed(1)} s (${E.T.toFixed(0)} s in all)   ${on ? `step ${E.c.toFixed(1)} of ${E.Nf} (footfall ${E.fi} on beat ${beat} at ${CL_BEAT.bpm} bpm), flow ${E.flow.toFixed(2)}, camera ${E.D.toFixed(0)} m out (zoom ${E.zoom.toFixed(2)})   meteors ${E.mets.length} falling, ${E.blasts.length} holes, ${E.craters.length} craters, ${E.eaten} taken${F.wreck ? ', him wrecked ×' + F.wreck : ''}   ` : ''}you at ${F.z.toFixed(1)} m, ${(F.y || 0).toFixed(1)} up, glitch ${F.g.toFixed(2)}${F.cut ? ', cut ' + F.cut.toFixed(2) : ''}   motes ${E.parts.length}, dust ${ARCH.trail.length}   crackle ×${E.ck.toFixed(1)}${E.name ? '   next: ' + E.seed + ' as ' + E.name : ''}`;
 }
 
 // ---- the game's new name ----------------------------------------------------------------------------------
