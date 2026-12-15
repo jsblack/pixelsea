@@ -11,7 +11,7 @@
 //   Shift+C  jump to the nearest port city on a continent
 //   T        title card: show the next title layout (js/title.js)
 //   J        a jackpot, now, even with jackpots off (js/jackpot.js)
-//   V        the witnesses' chat on/off (js/witness.js)
+//   V        the witnesses' flyaways on/off (js/witness.js)
 //   L        level up now (opens the skill picker; js/levelup.js), switching
 //            powerups on if they were off
 //   K        powerups (level-ups and skills) on/off; off by default (js/skills.js)
@@ -48,7 +48,7 @@ addEventListener('keydown', e => {
   } else if (e.code === 'KeyT' && !e.shiftKey) {
     cycleTitle();
   } else if (e.code === 'KeyV' && !e.shiftKey) {
-    WIT.on = !WIT.on; // the chat (the record keeps going either way)
+    WIT.on = !WIT.on; // the flyaways (the record keeps going either way)
     devPanel();
   } else if (e.code === 'KeyJ' && !e.shiftKey) {
     JACK.it = null; const k = jackKind(); if (k) jackSpawn(k); // a jackpot, now
@@ -57,7 +57,7 @@ addEventListener('keydown', e => {
     devJumpToCity();
     DEV.coastT = -9;
   } else if (e.code === 'BracketRight') {
-    if (ARCH.on) archDevNext(); // the Archive: on to the next hall, or out, or on up the pyramid
+    if (ARCH.on) archDevNext(); // the Archive: on to the next section, or out, or on up the pyramid
     else if (boat.cls.space === 'web' && growthProgress() >= 0.5) boat.lenTarget = STAGES[boat.stage].maxLen; // the last form: full grown, and the ending
     else if (growthProgress() < 0.5) devGrowTo(0.99); // early in a form (it may already be eating) → 99% of it
     else devShiftStage(1);                       // late in it → the next form at 0%
@@ -366,5 +366,5 @@ function drawHitboxes() {
 function devRecordLine() {
   const C = boat.cls.space ? null : cultureAt(boat.x, boat.y), H = C && heardAt(boat.x, boat.y);
   const here = C ? `   here: ${C.people} (${C.temper.toLowerCase()}, ${C.obs.toLowerCase()}), ${AWARE_WORDS[awarenessAt(boat.x, boat.y)]}, heard ${H.h.toFixed(1)} for ${Math.round(H.since)} s` : '';
-  return `record   ${REC.groups.size} groups, ${fmtN(REC.things)} things, ${fmtN(REC.souls)} souls, ${fmtN(REC.spoke)} lines   chat ${WIT.on ? 'on' : 'off'} [V]${here}`;
+  return `record   ${REC.groups.size} groups, ${fmtN(REC.things)} things, ${fmtN(REC.souls)} souls, ${fmtN(REC.spoke)} lines kept   flyaways ${WIT.on ? 'on' : 'off'} [V]${here}`;
 }

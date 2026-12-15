@@ -4,21 +4,27 @@
 // end, a vast, broken Greco-Roman hall where you walk, a glitching black
 // figure, among the things you ate, in silence; under a dark pyramid in the
 // sky with a crackling singularity at its apex, which you never get nearer.
-// Ten halls at ten scales, one for each form: I. Flotsam (what the raft ate)
-// to X. Galaxies (what the end ate). Each hall's far doorway zooms you up into
-// the next, so every hall feels the same size while what stands on its plinths
-// grows by orders of magnitude; the great doors of Hall X lead out onto the
-// plain, and the climb (climb.js). The exhibits and their tablets are in
-// exhibits.js.
+// One hall, long and wide, with relics from all ten scales down its nave in
+// ten sections, one for each form: I. Flotsam (what the raft ate) by the door
+// you came in at, to X. Galaxies (what the end ate) by the great doors at the
+// far end. Each section opens with its numeral carved in the floor; the
+// columns go from Doric to Ionic to Corinthian and the hall falls further into
+// ruin the further you go. The great doors lead out onto the plain, and the
+// set piece (climb.js) plays as soon as you're through them. The exhibits and
+// their tablets are in exhibits.js.
+//
+// You walk (W, S; A and D step aside), look round with the mouse (click to
+// capture it; or the arrows turn you), and blink with Space: a few metres the
+// way you're walking, through whatever stands in the way but not the walls.
 //
 // It runs on its own (?archive=1; the end of a run brings you here with its
 // seed): its own frame, input and drawing, none of the sea's. The record
-// (record.js) is read back from local storage; for a hall it has nothing for,
-// a hall's worth is made up from the seed.
+// (record.js) is read back from local storage; for a section it has nothing
+// for, a section's worth is made up from the seed.
 //
-//   ?archive=1&hall=5   start in Hall V
-//   ?archive=1&climb=1  start at the great doors of Hall X, on the way out
-//   ] (dev mode)        on to the next hall (in Hall X, out; on the climb, on)
+//   ?archive=1&hall=5   start at section V
+//   ?archive=1&climb=1  start at the great doors, on the way out
+//   ] (dev mode)        on to the next section (in the last, out; on the climb, on)
 //
 // Drawing: a small software renderer at art-pixel resolution. Per pixel, the
 // floor (marble tiles, cracks, light falling through the holes in the roof),
@@ -31,10 +37,14 @@
 // ---------------------------------------------------------------------------
 
 const AR_TAU = Math.PI * 2;
-const AR_BAY = 6, AR_COLX = 8, AR_WALLX = 14, AR_ROOF = 13.6, AR_DOOR = 2.6; // the hall (m): bays, colonnades, outer walls, roof, the far doorway's half width
-const AR_PLX = 4.2, AR_PLH = 1.35;                    // plinths: how far out from the middle, how tall (m)
-const AR_WALK = 2.5, AR_BACKW = 1.2, AR_TURN = 2.3;   // walking (m/s), forward and back; turning (rad/s)
+const AR_HS = 1.35;                                   // the hall's scale: its columns, beams, walls and doors (it was 1 when there were ten halls)
+const AR_BAY = 7, AR_COLX = 11, AR_WALLX = 19, AR_ROOF = 13.6 * AR_HS, AR_DOOR = 3.4; // the hall (m): bays, colonnades, outer walls, roof, the great doorway's half width
+const AR_FLX = AR_WALLX + 0.5;                        // the marble floor's half width (m)
+const AR_PLX = 5.2, AR_PLH = 1.35;                    // plinths: how far out from the middle, how tall (m)
+const AR_WALK = 2.5, AR_BACKW = 1.2, AR_SIDEW = 1.9, AR_TURN = 2.3; // walking (m/s), forward, back and aside; turning on the arrows (rad/s)
 const AR_STRIDE = 0.95;                               // a step (m)
+const AR_MOUSE = 0.0026, AR_PITCH = [-0.55, 0.75];    // the mouse: radians a pixel; how far you can look down and up (rad)
+const AR_BLINK = { d: 6.5, cd: 0.45, cam: 9, fade: 0.55 }; // a blink: how far (m), how soon you can again (s), how fast the camera catches up, how long your afterimage lasts (s)
 const AR_FIG = 1.85;                                  // you (m)
 const AR_CAM = { back: 5.2, up: 2.3, pitch: -0.12, idle: 4, look: 0.36 }; // the camera: behind you, above, looking down; standing still this long (s), it looks up this much (rad)
 const AR_FOG = 60;                                    // the haze (m)
@@ -44,8 +54,9 @@ const AR_AMB = 0.25, AR_KS = 0.48, AR_KV = 0.3;       // ...ambient, and how str
 const AR_HAZE = 2.3;                                  // the haze, on the ramps
 const AR_SHX = AR_LS[0] / AR_LS[1] * AR_ROOF, AR_SHZ = AR_LS[2] / AR_LS[1] * AR_ROOF; // (where the roof's shadow falls)
 const AR_READ = 0.7, AR_NEAR = 2.6, AR_CPS = 38;      // a tablet reads out once you've stood this long (s) this near (m), at this many letters a second
-// The halls: their numbers and names, whether each thing gets a plinth (or each group), how broken
-// they are, and what you're torn into (the tiles that show through your glitches: see arFragTiles).
+// The sections of the hall: their numbers and names, whether each thing gets a plinth (or each
+// group), how broken they are, and what you're torn into there (the tiles that show through your
+// glitches: see arFragTiles).
 const AR_HALLS = [
   { n: 'I', name: 'FLOTSAM', each: true, decay: 0 },
   { n: 'II', name: 'CRAFT', each: true, decay: 0.1 },
@@ -58,15 +69,38 @@ const AR_HALLS = [
   { n: 'IX', name: 'STARS', decay: 0.8 },
   { n: 'X', name: 'GALAXIES', decay: 0.95 },
 ];
-const AR_MAX_EX = 24;                                 // plinths in a hall, at most
-const AR_ZOOM_T = 1.8;                                // crossing into the next hall: the zoom (s)
+const AR_SEC_MAX = 8;                                 // plinths in a section, at most
 
 const ARCH = {
   on: /[?&]archive=1/.test(location.search),
-  t: 0, hi: 0, ht: 0, hall: null, rec: null, fig: null, cam: null, V: null, zoom: null, end: null, fogK: 4, view: null, shake: 0,
+  t: 0, ht: 0, hall: null, rec: null, fig: null, cam: null, V: null, end: null, fogK: 4, cullZ: 200, view: null, shake: 0,
+  sec: -1, secSeen: new Set(), cardSec: -1, startSec: 0, ghosts: [], blinkCD: 0, spaceHeld: false,
   img: null, buf: null, zb: null, dith: null, w: 0, h: 0,
   arcs: [], arcT: 0, flash: 0, flashT: 6, trail: [], reading: null, readT: 0, panel: null, panelA: 0, leave: null, card: null, frags: null,
 };
+
+// ---- the mouse: it looks round (click to capture it, for turning without end) --------------------------
+// Pointer events from a mouse only: a touch screen keeps the held pointer as a stick. Losing the
+// capture (Esc) pauses, as Esc does everywhere else.
+const AR_LOOK = { dx: 0, dy: 0, idle: 9, mouse: false, locked: false };
+if (ARCH.on) {
+  addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' || PAUSE.on) return;
+    const mx = e.movementX || 0, my = e.movementY || 0;
+    if (!AR_LOOK.locked && (Math.abs(mx) > 90 || Math.abs(my) > 90)) return; // (coming back into the page: a jump, not a look)
+    AR_LOOK.dx += clamp(mx, -200, 200); AR_LOOK.dy += clamp(my, -200, 200); AR_LOOK.idle = 0;
+  });
+  addEventListener('pointerdown', e => {
+    AR_LOOK.mouse = e.pointerType === 'mouse';
+    if (!AR_LOOK.mouse || AR_LOOK.locked || !canvas.requestPointerLock) return;
+    try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* (no capture: the mouse still looks while it's over the page) */ }
+  });
+  document.addEventListener('pointerlockchange', () => {
+    const was = AR_LOOK.locked;
+    AR_LOOK.locked = document.pointerLockElement === canvas;
+    if (was && !AR_LOOK.locked) setPause(true);
+  });
+}
 
 function arNorm(v) { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; }
 function arDir(az, el) { return [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)]; }
@@ -234,12 +268,12 @@ function arLoadRecord() {
   return null;
 }
 // ---- the hall -------------------------------------------------------------------------------------
-// What a hall shows: in Halls I and II each named thing (a few from each group, a message bottle
-// always), from Hall III each group; at most AR_MAX_EX, the biggest of each kind first.
-function arPickItems(groups, each) {
+// What a section shows: in I and II each named thing (a few from each group, a message bottle
+// always), from III on each group; at most max, the biggest of each kind first.
+function arPickItems(groups, each, max = AR_SEC_MAX) {
   if (each) {
     const per = groups.length > 8 ? 2 : groups.length > 4 ? 3 : 8, out = [];
-    let left = AR_MAX_EX;
+    let left = max;
     for (const g of groups) {
       if (left <= 0) break;
       const ss = g.samples.filter(s => s === 'MESSAGE BOTTLE').concat(g.samples.filter(s => s !== 'MESSAGE BOTTLE')).slice(0, Math.min(per, left));
@@ -250,66 +284,89 @@ function arPickItems(groups, each) {
   const kinds = new Map();
   for (const g of groups.slice().sort((a, b) => (b.souls + b.n) - (a.souls + a.n))) { if (!kinds.has(g.kind)) kinds.set(g.kind, []); kinds.get(g.kind).push(g); }
   const pick = [], lists = [...kinds.values()];
-  for (let k = 0; pick.length < Math.min(16, AR_MAX_EX) && lists.some(l => l.length > k); k++) for (const l of lists) if (l[k] && pick.length < 16) pick.push(l[k]);
+  for (let k = 0; pick.length < max && lists.some(l => l.length > k); k++) for (const l of lists) if (l[k] && pick.length < max) pick.push(l[k]);
   return pick.sort((a, b) => a.t - b.t).map(g => [{ g, s: g.name, i: 0 }]);
 }
-function arBuild(groups, hi = 0) {
-  const Hd = AR_HALLS[hi], dk = Hd.decay;
-  const H = { hi, groups, ex: [], meshes: [], circles: [], nB: 0, Z0: -9, Z1: 0, roof: null, rw: 0, rh: 0, floor: null, fw: 0, fh: 0 };
-  const R = rng(ihash(11 + hi * 7, 22, 9950));
-  // the plinths, two either side of the middle, in the order you ate them: in Halls I and II each
-  // group from a new bay; after that, one after another
-  let b = 1, k0 = 0;
-  const items = arPickItems(groups, Hd.each), n = items.reduce((a, l) => a + l.length, 0), spread = items.length <= 3; // (few things: a bay between them)
-  for (const list of items) {
-    list.forEach((it, i) => {
-      const q = Hd.each ? i : k0 + i, bay = b + Math.floor(q / 4), j = q % 4, side = j % 2 ? 1 : -1;
-      H.ex.push({ g: it.g, s: it.s, i: it.i, each: !!Hd.each, side, x: side * AR_PLX, z: bay * AR_BAY + (j < 2 ? 1.6 : 4.4), kind: Hd.each ? arKind(it.s) : arGroupModel(it.g), rot: side * Math.PI / 4, lit: 0, near: 0, M: null, L: null, sc: 1 });
-    });
-    if (Hd.each) b += Math.ceil(list.length / 4) + (spread ? 1 : 0);
-    else { k0 += list.length; if (spread) k0 += 4 - (k0 % 4 || 4) + 4; }
-  }
-  if (!Hd.each) b += Math.ceil(k0 / 4);
-  H.nB = Math.max(hi ? 5 : 7, b + 1);
+// The groups a section shows: the record's, or (none there) a section's worth made up from the seed.
+function arSectionGroups(si) {
+  const A = ARCH, each = AR_HALLS[si].each;
+  let groups = A.rec ? A.rec.groups.filter(g => arHallOf(g) === si && (!each || g.samples.length)) : [];
+  const made = !groups.length;
+  if (made) groups = arDemoGroups(si);
+  return { groups: groups.sort((a, b) => a.t - b.t), made };
+}
+// Which section a place in the hall is in (by how far down it you are, z).
+function arSecAt(H, z) { let s = 0; for (const q of H.secs) if (z >= q.z0) s = q.si; return s; }
+
+// The one hall: a long nave with the ten sections down it, in the order of the forms that ate what's
+// in them. Each opens with an empty bay, its numeral carved in the floor; the columns' order and the
+// ruin go with the section (Doric, Ionic, Corinthian; more broken the further you go).
+function arBuild() {
+  const H = { groups: [], secs: [], ex: [], meshes: [], circles: [], nB: 0, Z0: -10, Z1: 0, bsec: null, roof: null, rw: 0, rh: 0, floor: null, fw: 0, fh: 0 };
+  const R = rng(ihash(11, 22, 9950)), S = AR_HS;
+  // the plinths, two either side of the middle, in the order you ate them: in I and II each group
+  // from a new bay; after that, one after another
+  let b = 0;
+  AR_HALLS.forEach((Hd, si) => {
+    const { groups, made } = arSectionGroups(si), sec = { si, b0: b, z0: b * AR_BAY, made, n: 0 };
+    H.groups.push(...groups);
+    b++; // (its first bay: the numeral)
+    let k0 = 0;
+    for (const list of arPickItems(groups, Hd.each)) {
+      list.forEach((it, i) => {
+        const q = Hd.each ? i : k0 + i, bay = b + Math.floor(q / 4), j = q % 4, side = j % 2 ? 1 : -1;
+        H.ex.push({ g: it.g, s: it.s, i: it.i, si, each: !!Hd.each, side, x: side * AR_PLX, z: bay * AR_BAY + AR_BAY * (j < 2 ? 0.27 : 0.73), kind: Hd.each ? arKind(it.s) : arGroupModel(it.g), rot: side * Math.PI / 4, lit: 0, near: 0, M: null, L: null, sc: 1 });
+        sec.n++;
+      });
+      if (Hd.each) b += Math.ceil(list.length / 4); else k0 += list.length;
+    }
+    if (!Hd.each) b += Math.ceil(k0 / 4);
+    sec.z1 = b * AR_BAY;
+    H.secs.push(sec);
+  });
+  H.nB = b + 1; // (and a bay before the doors)
   H.Z1 = H.nB * AR_BAY + 4;
   const { nB, Z0, Z1 } = H, push = M => { if (M.m.length) H.meshes.push(arFinish(M)); };
-  const clearOf = (x, z, r) => Math.abs(x) > 3.4 && H.ex.every(e => Math.hypot(e.x - x, e.z - z) > r + 1.1) && Math.hypot(x, z) > 3;
+  const clearOf = (x, z, r) => Math.abs(x) > AR_PLX - 0.8 && H.ex.every(e => Math.hypot(e.x - x, e.z - z) > r + 1.1) && Math.hypot(x, z) > 3;
+  // each bay's section (bay k at k + 1: from the bay behind the door you came in at to the one before the doors)
+  H.bsec = Int8Array.from({ length: nB + 2 }, (_, i) => { let s = 0; for (const q of H.secs) if (q.b0 <= i - 1) s = q.si; return s; });
+  const secOfBay = k => H.bsec[clamp(k, -1, nB) + 1], dkOf = k => AR_HALLS[secOfBay(k)].decay;
 
   // columns: a few broken off, their drums lying where they fell
   const cols = [[], []];
   for (let s = 0; s < 2; s++) for (let k = -1; k <= nB; k++) {
-    const x = s ? AR_COLX : -AR_COLX, z = k * AR_BAY, broken = k > 0 && k < nB && R() < 0.33 + 0.3 * dk, h = broken ? 1.4 + R() * 7 : 0;
+    const dk = dkOf(k), order = secOfBay(k), x = s ? AR_COLX : -AR_COLX, z = k * AR_BAY, broken = k > 0 && k < nB && R() < 0.33 + 0.3 * dk, h = broken ? 1.4 + R() * 7 : 0;
     if (k >= 0) cols[s].push({ broken });
-    const M = arMesh();
-    arBox(M, { x, y: 0.22, z }, 1.0, 0.22, 1.0, AM.marble);
-    arLathe(M, { x, z }, [[0.88, 0.44], [0.8, 0.64]], 12, AM.marble, null, [0, 1]);
+    const M = arMesh(), X = { x, z, s: S };
+    arBox(M, { x, y: 0.22 * S, z, s: S }, 1.0, 0.22, 1.0, AM.marble);
+    arLathe(M, X, [[0.88, 0.44], [0.8, 0.64]], 12, AM.marble, null, [0, 1]);
     if (!broken) {
-      if (hi < 3) { // (Doric: a plain cushion of a capital)
-        arLathe(M, { x, z }, [[0.74, 0.64], [0.71, 6], [0.63, 11]], 12, AM.marble, null, [0, 0]);
-        arLathe(M, { x, z }, [[0.63, 11], [0.7, 11.2], [0.96, 11.6]], 12, AM.marble, null, [0, 1]);
-      } else if (hi < 6) { // (Ionic: scrolls either side)
-        arLathe(M, { x, z }, [[0.74, 0.64], [0.71, 6], [0.63, 11.1]], 12, AM.marble, null, [0, 0]);
-        arLathe(M, { x, z }, [[0.63, 11.1], [0.72, 11.3], [0.8, 11.6]], 12, AM.marble, null, [0, 1]);
-        for (const sg of [-1, 1]) arLathe(M, { x, y: 11.38, z: z + sg * 0.62, rz: Math.PI / 2 }, [[0.24, -0.92], [0.24, 0.92]], 8, AM.marble);
+      if (order < 3) { // (Doric: a plain cushion of a capital)
+        arLathe(M, X, [[0.74, 0.64], [0.71, 6], [0.63, 11]], 12, AM.marble, null, [0, 0]);
+        arLathe(M, X, [[0.63, 11], [0.7, 11.2], [0.96, 11.6]], 12, AM.marble, null, [0, 1]);
+      } else if (order < 6) { // (Ionic: scrolls either side)
+        arLathe(M, X, [[0.74, 0.64], [0.71, 6], [0.63, 11.1]], 12, AM.marble, null, [0, 0]);
+        arLathe(M, X, [[0.63, 11.1], [0.72, 11.3], [0.8, 11.6]], 12, AM.marble, null, [0, 1]);
+        for (const sg of [-1, 1]) arLathe(M, { x, y: 11.38 * S, z: z + sg * 0.62 * S, rz: Math.PI / 2, s: S }, [[0.24, -0.92], [0.24, 0.92]], 8, AM.marble);
       } else { // (Corinthian: a tall bell, ringed with leaves)
-        arLathe(M, { x, z }, [[0.74, 0.64], [0.71, 6], [0.62, 10.4]], 12, AM.marble, null, [0, 0]);
-        arLathe(M, { x, z }, [[0.62, 10.4], [0.68, 10.8], [0.78, 11.15], [0.98, 11.6]], 12, AM.marble, null, [0, 1]);
-        for (let q = 0; q < 8; q++) { const a = q / 8 * AR_TAU; arBox(M, { x: x + Math.cos(a) * 0.68, y: 10.75, z: z + Math.sin(a) * 0.68, ry: -a, rz: -0.35 }, 0.07, 0.32, 0.16, AM.marble); }
+        arLathe(M, X, [[0.74, 0.64], [0.71, 6], [0.62, 10.4]], 12, AM.marble, null, [0, 0]);
+        arLathe(M, X, [[0.62, 10.4], [0.68, 10.8], [0.78, 11.15], [0.98, 11.6]], 12, AM.marble, null, [0, 1]);
+        for (let q = 0; q < 8; q++) { const a = q / 8 * AR_TAU; arBox(M, { x: x + Math.cos(a) * 0.68 * S, y: 10.75 * S, z: z + Math.sin(a) * 0.68 * S, ry: -a, rz: -0.35, s: S }, 0.07, 0.32, 0.16, AM.marble); }
       }
-      arBox(M, { x, y: 11.82, z }, 1.0, 0.22, 1.0, AM.marble);
+      arBox(M, { x, y: 11.82 * S, z, s: S }, 1.0, 0.22, 1.0, AM.marble);
     } else {
       const jag = Array.from({ length: 12 }, () => (R() - 0.5) * 1.1);
-      arLathe(M, { x, z }, [[0.74, 0.64], [0.74 - 0.1 * h / 11, h]], 12, AM.marble, jag, [0, 1]);
+      arLathe(M, X, [[0.74, 0.64], [0.74 - 0.1 * h / 11, h]], 12, AM.marble, jag, [0, 1]);
     }
-    push(M); H.circles.push([x, z, 1.05]);
+    push(M); H.circles.push([x, z, 1.05 * S]);
     if (broken) {
       const n = 1 + ((R() * 3) | 0), fall = R() * AR_TAU;
       for (let d = 0; d < n; d++) {
-        const r = 1.6 + d * 1.5 + R() * 0.8, px = clamp(x + Math.cos(fall) * r, -12.8, 12.8), pz = z + Math.sin(fall) * r;
-        if (!clearOf(px, pz, 0.8)) continue;
+        const r = (1.6 + d * 1.5 + R() * 0.8) * S, px = clamp(x + Math.cos(fall) * r, -AR_WALLX + 1.6, AR_WALLX - 1.6), pz = z + Math.sin(fall) * r;
+        if (!clearOf(px, pz, 0.8 * S)) continue;
         const D = arMesh();
-        arLathe(D, { x: px, y: 0.7, z: pz, rz: Math.PI / 2 + (R() - 0.5) * 0.2, ry: fall + (R() - 0.5) * 0.6 }, [[0.72, -0.65], [0.72, 0.65]], 12, AM.marble);
-        push(D); H.circles.push([px, pz, 1.0]);
+        arLathe(D, { x: px, y: 0.7 * S, z: pz, rz: Math.PI / 2 + (R() - 0.5) * 0.2, ry: fall + (R() - 0.5) * 0.6, s: S }, [[0.72, -0.65], [0.72, 0.65]], 12, AM.marble);
+        push(D); H.circles.push([px, pz, 1.0 * S]);
       }
     }
   }
@@ -319,15 +376,15 @@ function arBuild(groups, hi = 0) {
     const x = s ? AR_COLX : -AR_COLX;
     for (let k = -1; k <= nB; k++) {
       const za = k < 0 ? Z0 : k * AR_BAY, zb = k >= nB ? Z1 : (k + 1) * AR_BAY;
-      const ok = k < 0 ? true : k >= nB ? !cols[s][nB].broken : !cols[s][k].broken && !cols[s][k + 1].broken && R() > 0.12 + 0.3 * dk;
+      const ok = k < 0 ? true : k >= nB ? !cols[s][nB].broken : !cols[s][k].broken && !cols[s][k + 1].broken && R() > 0.12 + 0.3 * dkOf(k);
       beams[s][k + 1] = ok;
-      if (ok) { const M = arMesh(); arBox(M, { x, y: 12.82, z: (za + zb) / 2 }, 0.85, 0.78, (zb - za) / 2, AM.marble); push(M); continue; }
+      if (ok) { const M = arMesh(); arBox(M, { x, y: 12.82 * S, z: (za + zb) / 2 }, 0.85 * S, 0.78 * S, (zb - za) / 2, AM.marble); push(M); continue; }
       if (k < 0 || k >= nB) continue;
       for (let p = 0, n = 1 + (R() < 0.5 ? 1 : 0); p < n; p++) {
-        const px = x + (s ? 1 : -1) * (0.5 + R() * 3), pz = za + 1.5 + R() * 3, len = 1.2 + R();
+        const px = x + (s ? 1 : -1) * (0.5 + R() * 3) * S, pz = za + 1.5 + R() * (AR_BAY - 3), len = (1.2 + R()) * S;
         if (!clearOf(px, pz, len)) continue;
         const M = arMesh();
-        arBox(M, { x: px, y: 0.7, z: pz, ry: (R() - 0.5) * 1.2, rz: (R() - 0.5) * 0.4, rx: (R() - 0.5) * 0.3 }, 0.85, 0.78, len, AM.marble);
+        arBox(M, { x: px, y: 0.7 * S, z: pz, ry: (R() - 0.5) * 1.2, rz: (R() - 0.5) * 0.4, rx: (R() - 0.5) * 0.3 }, 0.85 * S, 0.78 * S, len, AM.marble);
         push(M); H.circles.push([px, pz, len * 0.9 + 0.5]);
       }
     }
@@ -337,49 +394,53 @@ function arBuild(groups, hi = 0) {
   for (let s = 0; s < 2; s++) {
     const sg = s ? 1 : -1, x = sg * AR_WALLX;
     for (let k = -1; k <= nB; k++) {
-      const za = k < 0 ? Z0 : k * AR_BAY, zb = k >= nB ? Z1 : (k + 1) * AR_BAY, r = R(), M = arMesh();
-      if (r < 0.14 * (1 - dk)) arBox(M, { x, y: 6.3, z: (za + zb) / 2 }, 0.5, 6.3, (zb - za) / 2, AM.stone);
+      const dk = dkOf(k), za = k < 0 ? Z0 : k * AR_BAY, zb = k >= nB ? Z1 : (k + 1) * AR_BAY, r = R(), M = arMesh();
+      if (r < 0.14 * (1 - dk)) arBox(M, { x, y: 6.3 * S, z: (za + zb) / 2 }, 0.5, 6.3 * S, (zb - za) / 2, AM.stone);
       else if (r < 0.74 - 0.2 * dk) { // (crumbled down from one end toward the other, ragged)
-        const m = 8, L = (zb - za) / m, hi = 3 + R() * 6 * (1 - 0.5 * dk), lo = 0.6 + R() * 1.6, up = R() < 0.5;
+        const m = 8, L = (zb - za) / m, hi = (3 + R() * 6 * (1 - 0.5 * dk)) * S, lo = (0.6 + R() * 1.6) * S, up = R() < 0.5;
         for (let i = 0; i < m; i++) {
-          const q = up ? i / (m - 1) : 1 - i / (m - 1), h = Math.max(0.6, lo + (hi - lo) * q * q + (R() - 0.5) * 1.4);
+          const q = up ? i / (m - 1) : 1 - i / (m - 1), h = Math.max(0.6, lo + (hi - lo) * q * q + (R() - 0.5) * 1.4 * S);
           arBox(M, { x, y: h / 2, z: za + L * (i + 0.5) }, 0.5, h / 2, L / 2 + 0.01, AM.stone);
-          if (R() < 0.35) { const q2 = 0.25 + R() * 0.3; arBox(M, { x: x + (R() - 0.5) * 0.4, y: h + q2 * 0.6, z: za + L * (i + R()), ry: R(), rz: (R() - 0.5) * 0.6 }, 0.4, q2, q2 * 1.3, AM.stone); }
+          if (R() < 0.35) { const q2 = (0.25 + R() * 0.3) * S; arBox(M, { x: x + (R() - 0.5) * 0.4, y: h + q2 * 0.6, z: za + L * (i + R()), ry: R(), rz: (R() - 0.5) * 0.6 }, 0.4 * S, q2, q2 * 1.3, AM.stone); }
         }
       } else {
-        for (let i = 0; i < 7; i++) { const q = 0.35 + R() * 0.7; arBox(M, { x: x - sg * R() * 1.5, y: q * 0.8, z: za + R() * (zb - za), ry: R() * 3, rz: (R() - 0.5) * 0.6 }, q, q * 0.8, q * 1.1, i % 2 ? AM.stone : AM.marble); }
+        for (let i = 0; i < 9; i++) { const q = (0.35 + R() * 0.7) * S; arBox(M, { x: x - sg * R() * 1.5 * S, y: q * 0.8, z: za + R() * (zb - za), ry: R() * 3, rz: (R() - 0.5) * 0.6 }, q, q * 0.8, q * 1.1, i % 2 ? AM.stone : AM.marble); }
       }
       push(M);
     }
   }
-  // the end walls: behind you, and ahead with the great doorway, its lintel and its split pediment
+  // the end walls: behind you, and ahead with the great doorway, its lintel, its split pediment, and
+  // its doors, standing open onto the plain
   {
-    const M = arMesh();
-    for (let i = 0; i < 6; i++) { const xa = -14.5 + i * 29 / 6, h = 8.5 + R() * 4.2; arBox(M, { x: xa + 29 / 12, y: h / 2, z: Z0 - 0.5 }, 29 / 12, h / 2, 0.5, AM.stone); }
+    const M = arMesh(), W = AR_FLX;
+    for (let i = 0; i < 6; i++) { const xa = -W + i * 2 * W / 6, h = (8.5 + R() * 4.2) * S; arBox(M, { x: xa + W / 6, y: h / 2, z: Z0 - 0.5 }, W / 6, h / 2, 0.5, AM.stone); }
     push(M);
     const D = arMesh(), hs = [6.5, 4.5, 3.2, 2.2, 1.4];
     for (let sg = -1; sg <= 1; sg += 2) {
-      const x0 = AR_DOOR + 0.6, wseg = (14.5 - x0) / hs.length;
-      hs.forEach((h0, i) => { const h = h0 * (0.85 + R() * 0.25); arBox(D, { x: sg * (x0 + wseg * (i + 0.5)), y: h / 2, z: Z1 + 0.5 }, wseg / 2, h / 2, 0.5, AM.stone); });
-      arBox(D, { x: sg * (AR_DOOR + 0.3), y: 4.6, z: Z1 + 0.3 }, 0.3, 4.6, 0.7, AM.marble); // a jamb
+      const x0 = AR_DOOR + 0.6, wseg = (W - x0) / hs.length;
+      hs.forEach((h0, i) => { const h = h0 * S * (0.85 + R() * 0.25); arBox(D, { x: sg * (x0 + wseg * (i + 0.5)), y: h / 2, z: Z1 + 0.5 }, wseg / 2, h / 2, 0.5, AM.stone); });
+      arBox(D, { x: sg * (AR_DOOR + 0.35), y: 4.6 * S, z: Z1 + 0.3 }, 0.35, 4.6 * S, 0.7, AM.marble); // a jamb
     }
-    arBox(D, { x: 0, y: 9.6, z: Z1 + 0.3 }, AR_DOOR + 0.9, 0.45, 0.75, AM.marble); // the lintel
-    arPrism(D, { x: -0.02, y: 10.05, z: Z1 - 0.6 }, [[-3.8, 0], [0, 0], [0, 2.3]], 0.7, AM.marble);
-    arPrism(D, { x: 0.25, y: 9.6, z: Z1 - 0.75, rz: -0.16 }, [[0, 0], [3.8, 0], [0, 2.3]], 0.7, AM.marble); // (slipped)
-    if (hi === AR_HALLS.length - 1) for (const sg of [-1, 1]) { // the great doors, standing open onto the plain
+    arBox(D, { x: 0, y: 9.6 * S, z: Z1 + 0.3 }, AR_DOOR + 0.9, 0.45 * S, 0.75, AM.marble); // the lintel
+    arPrism(D, { x: -0.02, y: 10.05 * S, z: Z1 - 0.6, s: S }, [[-3.8, 0], [0, 0], [0, 2.3]], 0.7, AM.marble);
+    arPrism(D, { x: 0.25 * S, y: 9.6 * S, z: Z1 - 0.75, rz: -0.16, s: S }, [[0, 0], [3.8, 0], [0, 2.3]], 0.7, AM.marble); // (slipped)
+    for (const sg of [-1, 1]) {
       const ang = 2.6, cx = sg * AR_DOOR - sg * Math.cos(ang) * AR_DOOR * 0.5, cz = Z1 + 1.05 + Math.sin(ang) * AR_DOOR * 0.5, ry = sg * ang;
-      arBox(D, { x: cx, y: 4.6, z: cz, ry }, AR_DOOR * 0.5, 4.6, 0.09, AM.iron);
-      for (let q = 0; q < 3; q++) arBox(D, { x: cx, y: 1.8 + q * 2.8, z: cz, ry }, AR_DOOR * 0.36, 0.9, 0.12, AM.gold);
+      arBox(D, { x: cx, y: 4.6 * S, z: cz, ry }, AR_DOOR * 0.5, 4.6 * S, 0.09, AM.iron);
+      for (let q = 0; q < 3; q++) arBox(D, { x: cx, y: (1.8 + q * 2.8) * S, z: cz, ry }, AR_DOOR * 0.36, 0.9 * S, 0.12, AM.gold);
     }
     push(D);
   }
   // rubble: in the aisles, along the edges of the nave, and slabs of the roof that fell in
-  for (let i = 0; i < nB * (7 + 10 * dk); i++) {
-    const sg = R() < 0.5 ? -1 : 1, x = sg * (R() < 0.7 ? 9.3 + R() * 3.8 : 5.6 + R() * 1.4), z = Z0 + 1 + R() * (Z1 - Z0 - 2), q = 0.2 + R() * R() * 0.9;
-    if (!clearOf(x, z, q)) continue;
-    const M = arMesh();
-    arBox(M, { x, y: q * 0.7, z, ry: R() * 3, rz: (R() - 0.5) * 0.7, rx: (R() - 0.5) * 0.5 }, q * (0.8 + R() * 0.6), q, q * (0.8 + R() * 0.6), R() < 0.6 ? AM.marble : AM.stone);
-    push(M); if (q > 0.4) H.circles.push([x, z, q * 1.2]);
+  for (let k = -1; k < nB; k++) {
+    const dk = dkOf(k);
+    for (let i = 0; i < 7 + 10 * dk; i++) {
+      const sg = R() < 0.5 ? -1 : 1, x = sg * (R() < 0.7 ? AR_COLX + 1.3 + R() * (AR_WALLX - AR_COLX - 2.2) : AR_PLX + 1.6 + R() * (AR_COLX - AR_PLX - 3)), z = k * AR_BAY + R() * AR_BAY, q = (0.2 + R() * R() * 0.9) * S;
+      if (z < Z0 + 1 || !clearOf(x, z, q)) continue;
+      const M = arMesh();
+      arBox(M, { x, y: q * 0.7, z, ry: R() * 3, rz: (R() - 0.5) * 0.7, rx: (R() - 0.5) * 0.5 }, q * (0.8 + R() * 0.6), q, q * (0.8 + R() * 0.6), R() < 0.6 ? AM.marble : AM.stone);
+      push(M); if (q > 0.4) H.circles.push([x, z, q * 1.2]);
+    }
   }
   H.ex.forEach(e => { // (the plinths themselves, and their tablets)
     const M = arMesh();
@@ -396,30 +457,45 @@ function arBuild(groups, hi = 0) {
     arPlaceEx(e);
   });
   // out on the plain beyond the doorway: what's left of something bigger
-  for (let i = 0; i < 9; i++) {
-    const x = (R() - 0.5) * 50, z = Z1 + 8 + R() * 40, M = arMesh();
-    if (Math.abs(x) < 4 && z < Z1 + 14) continue;
-    if (R() < 0.5) arLathe(M, { x, z }, [[0.9, 0], [0.85, 1 + R() * 6]], 10, AM.stone, Array.from({ length: 10 }, () => (R() - 0.5)), [0, 1]);
-    else arBox(M, { x, y: 0.6, z, ry: R() * 3, rz: (R() - 0.5) * 0.5 }, 1 + R() * 2, 0.6 + R(), 0.8 + R(), AM.stone);
+  for (let i = 0; i < 14; i++) {
+    const x = (R() - 0.5) * 70, z = Z1 + 8 + R() * 50, M = arMesh();
+    if (Math.abs(x) < 5 && z < Z1 + 16) continue;
+    if (R() < 0.5) arLathe(M, { x, z, s: S }, [[0.9, 0], [0.85, 1 + R() * 6]], 10, AM.stone, Array.from({ length: 10 }, () => (R() - 0.5)), [0, 1]);
+    else arBox(M, { x, y: 0.6 * S, z, ry: R() * 3, rz: (R() - 0.5) * 0.5, s: S }, 1 + R() * 2, 0.6 + R(), 0.8 + R(), AM.stone);
     push(M);
   }
-  // the roof: over the nave only (the aisles' fell in long ago), and broken through where its beams went
+  // the roof: over the nave only (the aisles' fell in long ago), and broken through where its beams
+  // went, the more so the further down the hall
   H.rw = Math.round(2 * AR_COLX / 0.25); H.rh = Math.ceil((Z1 - Z0) / 0.25);
   H.roof = new Uint8Array(H.rw * H.rh);
   for (let j = 0; j < H.rh; j++) for (let i = 0; i < H.rw; i++) {
     const x = -AR_COLX + (i + 0.5) * 0.25, z = Z0 + (j + 0.5) * 0.25, k = Math.floor(z / AR_BAY) + 1;
     const held = (beams[0][clamp(k, 0, nB + 1)] ? 1 : 0) + (beams[1][clamp(k, 0, nB + 1)] ? 1 : 0);
     const far = smooth01(Z1 - AR_BAY * 2.2, Z1 - 1, z), n = fbm(x * 0.11, z * 0.11, 4801, 3) + 0.12 * (vnoise(x * 0.9, z * 0.9, 4802) - 0.5);
-    H.roof[j * H.rw + i] = n + (held - 1) * 0.11 - far * 0.35 - dk * 0.3 > 0.5 ? 1 : 0;
+    H.roof[j * H.rw + i] = n + (held - 1) * 0.11 - far * 0.35 - dkOf(k - 1) * 0.3 > 0.5 ? 1 : 0;
   }
   // the floor's stains and cracks (tenths of a level), an eighth of a metre a cell
-  H.fw = Math.ceil(29 / 0.125); H.fh = Math.ceil((Z1 - Z0 + 1) / 0.125);
+  H.fw = Math.ceil(2 * AR_FLX / 0.125); H.fh = Math.ceil((Z1 - Z0 + 1) / 0.125);
   H.floor = new Int8Array(H.fw * H.fh);
   for (let j = 0; j < H.fh; j++) for (let i = 0; i < H.fw; i++) {
-    const x = -14.5 + (i + 0.5) * 0.125, z = Z0 - 0.5 + (j + 0.5) * 0.125;
+    const x = -AR_FLX + (i + 0.5) * 0.125, z = Z0 - 0.5 + (j + 0.5) * 0.125;
     let v = (vnoise(x * 0.16, z * 0.16, 4811) - 0.5) * 12;
     if (Math.abs(fbm(x * 0.2, z * 0.2, 4812, 2) - 0.5) < 0.005) v -= 13;
     H.floor[j * H.fw + i] = clamp(Math.round(v), -127, 127);
+  }
+  // carved in it where each section begins: a line across the nave, and the section's numeral
+  const carve = (x0, z0, x1, z1, v) => {
+    for (let j = Math.max(0, Math.floor((z0 - Z0 + 0.5) * 8)); j < Math.min(H.fh, Math.ceil((z1 - Z0 + 0.5) * 8)); j++)
+      for (let i = Math.max(0, Math.floor((x0 + AR_FLX) * 8)); i < Math.min(H.fw, Math.ceil((x1 + AR_FLX) * 8)); i++) H.floor[j * H.fw + i] = v;
+  };
+  for (const sec of H.secs) {
+    if (sec.si) carve(-AR_COLX + 1.2, sec.z0 - 0.19, AR_COLX - 1.2, sec.z0 + 0.19, -16);
+    const gl = [...AR_HALLS[sec.si].n].map(ch => FONT[ch]), px = 0.375, tw = gl.reduce((a, g) => a + g[0].length + 1, -1) * px, zc = sec.z0 + AR_BAY * 0.5;
+    let gx = -tw / 2;
+    for (const g of gl) {
+      for (let r = 0; r < FONT_H; r++) for (let c = 0; c < g[r].length; c++) if (g[r][c] === '#') { const x = gx + c * px, z = zc + (FONT_H / 2 - r - 1) * px; carve(x, z, x + px, z + px, -22); }
+      gx += (g[0].length + 1) * px;
+    }
   }
   return H;
 }
@@ -446,46 +522,33 @@ function archInit() {
   A.rec = rec;
   REC.name = (rec && rec.name) || runChant();
   const hm = /[?&]hall=(\d+)/.exec(location.search), climb = /[?&]climb=1/.test(location.search);
-  A.fig = { x: 0, y: 0, z: 0.4, a: 0, va: 0, v: 0, phase: 0, step: 0, g: 0.3, still: 0, bands: null, bandT: 0, ghost: 1, seed: 1 };
-  A.cam = { yaw: 0, back: AR_CAM.back, look: 0, sh: 0, rise: 0 };
-  A.startHall = climb ? AR_HALLS.length - 1 : clamp((hm ? +hm[1] : 1) - 1, 0, AR_HALLS.length - 1);
-  arEnterHall(A.startHall);
+  A.fig = { x: 0, y: 0, z: 0.4, a: 0, va: 0, v: 0, vs: 0, phase: 0, step: 0, g: 0.3, still: 0, bands: null, bandT: 0, ghost: 1, seed: 1 };
+  A.cam = { yaw: 0, back: AR_CAM.back, look: 0, sh: 0, rise: 0, pu: 0, bx: 0, bz: 0 };
+  const t0 = performance.now();
+  A.hall = arBuild();
+  A.buildMs = performance.now() - t0;
+  A.made = A.hall.secs.filter(q => q.made).length;
+  A.startSec = climb ? AR_HALLS.length - 1 : clamp((hm ? +hm[1] : 1) - 1, 0, AR_HALLS.length - 1);
+  if (A.startSec) A.fig.z = A.hall.secs[A.startSec].z0 + 0.4;
+  arSection(A.startSec);
+  canvas.style.cursor = 'none'; // (the mouse looks round here)
+  document.title = 'THE ARCHIVE';
   if (climb) { A.t = 3.3; A.fig.z = A.hall.Z1 + 1; arEndStart(); } // (straight out of the great doors)
 }
-// The groups a hall shows: the record's, or (none there) a hall's worth made up from the seed.
-function arHallGroups(hi) {
-  const A = ARCH, each = AR_HALLS[hi].each;
-  let groups = A.rec ? A.rec.groups.filter(g => arHallOf(g) === hi && (!each || g.samples.length)) : [];
-  A.made = !groups.length;
-  if (!groups.length) groups = arDemoGroups(hi);
-  return groups.sort((a, b) => a.t - b.t);
-}
-function arEnterHall(hi) {
-  const A = ARCH, t0 = performance.now();
-  A.hi = hi; A.ht = 0;
-  A.hall = arBuild(arHallGroups(hi), hi);
-  A.buildMs = performance.now() - t0;
-  A.frags = arFragTiles(hi);
-  A.card = null; A.near = null; A.reading = null; A.panelA = 0; A.readT = 0; A.trail.length = 0;
-  Object.assign(A.fig, { x: 0, y: 0, z: 0.4, a: 0, va: 0, bands: null });
-  Object.assign(A.cam, { yaw: 0, back: AR_CAM.back, look: 0, sh: 0, rise: 0 });
-  document.title = AR_HALLS[hi].n + '. ' + AR_HALLS[hi].name;
-}
-// Through a hall's far doorway: you grow into the next, and the hall you leave shrinks away round you.
-function arCross() {
-  const A = ARCH, snap = document.createElement('canvas'), v = A.fig.v, ph = A.fig.phase, at = A.figS || [A.w / 2, A.h * 0.6];
-  snap.width = A.w; snap.height = A.h; snap.getContext('2d').putImageData(A.img, 0, 0);
-  arEnterHall(A.hi + 1);
-  A.fig.v = v; A.fig.phase = ph;
-  A.zoom = { t: 0, snap, x: at[0], y: at[1] };
-}
-// (dev: on to the next hall, or out, or on through the climb)
-function archDevNext() {
+// Into a section: what you're torn into changes, and the first time, its name comes up.
+function arSection(s) {
   const A = ARCH;
+  if (A.sec === s) return;
+  A.sec = s; A.frags = arFragTiles(s);
+  if (!A.secSeen.has(s)) { A.secSeen.add(s); A.cardSec = s; A.card = null; A.ht = 0; }
+}
+// (dev: on to the next section, or out through the great doors, or on through the climb)
+function archDevNext() {
+  const A = ARCH, H = A.hall, F = A.fig;
   if (A.end) { arEndSkip(); return; }
-  if (A.zoom) return;
-  A.fig.z = A.hall.Z1 + 1; A.fig.x = 0;
-  if (A.hi < AR_HALLS.length - 1) arCross(); else arEndStart();
+  if (A.sec < H.secs.length - 1) { Object.assign(F, { x: 0, z: H.secs[A.sec + 1].z0 + 0.4, a: 0, v: 0, vs: 0 }); A.cam.yaw = 0; return; }
+  F.z = H.Z1 + 1; F.x = 0;
+  arEndStart();
 }
 
 // ---- a frame -------------------------------------------------------------------------------------------
@@ -497,57 +560,110 @@ function archFrame(dt, now) {
 }
 
 function archUpdate(dt) {
-  const A = ARCH, F = A.fig, H = A.hall;
-  A.t += dt; A.ht += dt;
-  if (A.zoom && (A.zoom.t += dt) > AR_ZOOM_T) A.zoom = null;
+  const A = ARCH, F = A.fig, H = A.hall, L = AR_LOOK;
+  A.t += dt; A.ht += dt; A.blinkCD -= dt; L.idle += dt;
   arCrackle(dt, A.end ? A.end.ck : 1);
-  if (A.end) { arEndUpdate(dt); return; } // (out on the plain, and the climb: climb.js)
-  // walking: A and D turn you, W walks on and S steps back; the pointer, held, leads you
+  arGhosts(dt);
+  if (A.end) { L.dx = L.dy = 0; arEndUpdate(dt); return; } // (out on the plain, and the climb: climb.js)
+  // walking: W walks on and S steps back, A and D step aside; the mouse turns you (and the camera
+  // with you, at once) and looks up and down; the arrows turn you too. On a touch screen the pointer,
+  // held, leads you like a stick
   let fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
-  let turn = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-  if (touch.active) {
+  let side = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  let turn = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+  if (touch.active && !L.mouse) {
     const [dx, dy] = pointerFromPlayer(), d = Math.hypot(dx, dy), a = Math.atan2(dx, -dy);
     if (d > 14) { turn = Math.abs(a) < 0.15 ? 0 : clamp((a - Math.sign(a) * 0.15) * 0.8, -1, 1); fwd = Math.cos(a) > -0.3 ? Math.min(1, d / 120) : -0.6; } // (like a stick: off to one side, you keep turning)
   }
-  if (A.t < 2.2) fwd = turn = 0; // (out of the white first)
+  const ready = A.t >= 2.2; // (out of the white first)
+  if (!ready) { fwd = side = turn = 0; L.dx = L.dy = 0; }
+  const Cm = A.cam;
+  if (L.dx || L.dy) { const da = L.dx * AR_MOUSE; F.a += da; Cm.yaw += da; Cm.pu = clamp(Cm.pu - L.dy * AR_MOUSE, AR_PITCH[0], AR_PITCH[1]); L.dx = L.dy = 0; }
   F.va += (turn * AR_TURN - F.va) * (1 - Math.exp(-dt * 7));
   F.a += F.va * dt;
-  F.v += ((fwd > 0 ? fwd * AR_WALK : fwd * AR_BACKW) - F.v) * (1 - Math.exp(-dt * 4));
-  const ox = F.x, oz = F.z;
-  F.x += Math.sin(F.a) * F.v * dt; F.z += Math.cos(F.a) * F.v * dt;
+  let vf = fwd > 0 ? fwd * AR_WALK : fwd * AR_BACKW, vs = side * AR_SIDEW;
+  const vm = Math.hypot(vf, vs);
+  if (vm > AR_WALK) { vf *= AR_WALK / vm; vs *= AR_WALK / vm; }
+  const kv = 1 - Math.exp(-dt * 4);
+  F.v += (vf - F.v) * kv; F.vs += (vs - F.vs) * kv;
+  // Space: blink, the way you're walking
+  const sp = !!keys.Space;
+  if (sp && !A.spaceHeld && ready && A.blinkCD <= 0) arBlink(fwd, side);
+  A.spaceHeld = sp;
+  const ox = F.x, oz = F.z, sa = Math.sin(F.a), ca = Math.cos(F.a);
+  F.x += (sa * F.v + ca * F.vs) * dt; F.z += (ca * F.v - sa * F.vs) * dt;
   arCollide(H, F);
   const moved = Math.hypot(F.x - ox, F.z - oz);
   const st0 = Math.floor(F.phase / Math.PI);
   F.phase += moved / AR_STRIDE * Math.PI;
   if (Math.floor(F.phase / Math.PI) !== st0) arStep(F, Math.floor(F.phase / Math.PI) & 1 ? 1 : -1);
-  F.still = moved / Math.max(dt, 1e-3) < 0.15 && Math.abs(F.va) < 0.2 ? F.still + dt : 0;
-  if (!A.zoom && F.z > H.Z1 + 0.9) { if (A.hi < AR_HALLS.length - 1) arCross(); else arEndStart(); return; } // (through the far doorway)
+  F.still = moved / Math.max(dt, 1e-3) < 0.15 && Math.abs(F.va) < 0.2 && L.idle > 0.5 ? F.still + dt : 0;
+  if (F.z > H.Z1 + 0.9) { arEndStart(); return; } // (out through the great doors: the set piece)
+  arSection(arSecAt(H, F.z));
   // the exhibits: they light as you come near; stand by one and its tablet reads out
-  let best = null, bd = AR_NEAR, gT = (F.v > 0.2 ? 0.14 : 0.07 - Math.min(0.05, F.still * 0.01)) + A.hi * 0.015 + (A.zoom ? 0.6 * (1 - A.zoom.t / AR_ZOOM_T) : 0);
+  const walking = Math.hypot(F.v, F.vs);
+  let best = null, bd = AR_NEAR, gT = (walking > 0.2 ? 0.14 : 0.07 - Math.min(0.05, F.still * 0.01)) + A.sec * 0.015;
   for (const e of H.ex) {
     const d = Math.hypot(e.x - e.side * 0.6 - F.x, e.z - F.z);
     e.lit += ((d < 3.4 ? 1 : 0) - e.lit) * (1 - Math.exp(-dt * 2.5));
     if (e.lit > 0.05) { e.rot += dt * e.spin * e.lit; arPlaceEx(e); }
     if (d < bd) { bd = d; best = e; }
-    gT += Math.min(0.75, 0.2 + 0.045 * Math.log10(2 + e.g.souls + e.g.n)) * Math.exp(-d / 2.2);
+    if (d < 12) gT += Math.min(0.75, 0.2 + 0.045 * Math.log10(2 + e.g.souls + e.g.n)) * Math.exp(-d / 2.2);
   }
-  if (best && best === A.near && Math.abs(F.v) < 0.35) A.readT += dt; else if (best !== A.near) { A.near = best; A.readT = 0; }
+  if (best && best === A.near && walking < 0.35) A.readT += dt; else if (best !== A.near) { A.near = best; A.readT = 0; }
   if (A.reading && (!A.near || A.near !== A.reading)) { A.panelA -= dt * 3; if (A.panelA <= 0) { A.reading = null; A.panelA = 0; } }
   else if (A.near && A.readT > AR_READ) { if (A.reading !== A.near) { A.reading = A.near; A.panel = arTabletLines(A.near); A.readStart = A.t; } A.panelA = Math.min(1, A.panelA + dt * 3); }
   if (A.reading) gT += 0.25;
   F.g += (Math.min(1, gT) - F.g) * (1 - Math.exp(-dt * (gT > F.g ? 4 : 1.1)));
   // the camera: behind you and a little above, never through a column or a wall; standing still a
-  // while, it looks up
-  const C = A.cam;
-  C.yaw += angDiff(F.a, C.yaw) * (1 - Math.exp(-dt * 3.2));
-  const want = arCamClear(H, F.x, F.z, -Math.sin(C.yaw), -Math.cos(C.yaw), AR_CAM.back);
-  C.back += (want - C.back) * (1 - Math.exp(-dt * (want < C.back ? 12 : 2)));
+  // while, it looks up. After a blink it catches up with you
+  Cm.yaw += angDiff(F.a, Cm.yaw) * (1 - Math.exp(-dt * 3.2));
+  const kb = Math.exp(-dt * AR_BLINK.cam); Cm.bx *= kb; Cm.bz *= kb;
+  const want = arCamClear(H, F.x, F.z, -Math.sin(Cm.yaw), -Math.cos(Cm.yaw), AR_CAM.back);
+  Cm.back += (want - Cm.back) * (1 - Math.exp(-dt * (want < Cm.back ? 12 : 2)));
   const up = F.still > AR_CAM.idle && !A.near;
-  C.look += ((up ? 1 : 0) - C.look) * (1 - Math.exp(-dt * (up ? 0.5 : 3)));
+  Cm.look += ((up ? 1 : 0) - Cm.look) * (1 - Math.exp(-dt * (up ? 0.5 : 3)));
   let shT = 0;
   if (A.near) { const lat = (A.near.x - F.x) * Math.cos(F.a) - (A.near.z - F.z) * Math.sin(F.a); shT = clamp(lat, -1, 1) * 0.5 + (lat >= 0 ? 0.3 : -0.3); }
-  C.sh += (shT - C.sh) * (1 - Math.exp(-dt * 2));
-  C.rise += ((A.near ? 1 : 0) - C.rise) * (1 - Math.exp(-dt * 2)); // (and up, to see over your shoulder)
+  Cm.sh += (shT - Cm.sh) * (1 - Math.exp(-dt * 2));
+  Cm.rise += ((A.near ? 1 : 0) - Cm.rise) * (1 - Math.exp(-dt * 2)); // (and up, to see over your shoulder)
+}
+
+// ---- the blink ----------------------------------------------------------------------------------------------
+// Space: you blink a few metres the way you're walking (on ahead if you aren't), through columns,
+// plinths and rubble but never through a wall, and land on the furthest clear spot. Where you were
+// your afterimage comes apart; between, a smear of broken pixels; you tear, and the camera catches up.
+function arBlink(fwd, side) {
+  const A = ARCH, F = A.fig, H = A.hall;
+  let lx = side, lz = fwd;
+  if (!lx && !lz) { if (Math.hypot(F.v, F.vs) > 0.3) { lx = F.vs; lz = F.v; } else lz = 1; }
+  const l = Math.hypot(lx, lz), sa = Math.sin(F.a), ca = Math.cos(F.a);
+  lx /= l; lz /= l;
+  const dx = sa * lz + ca * lx, dz = ca * lz - sa * lx;
+  let best = 0;
+  for (let r = 0.1; r <= AR_BLINK.d + 1e-6; r += 0.1) {
+    const x = F.x + dx * r, z = F.z + dz * r;
+    if (Math.abs(x) > AR_WALLX - 0.9 || z < H.Z0 + 0.4 || (z > H.Z1 - 0.4 && z < H.Z1 + 1.2 && Math.abs(x) > AR_DOOR - 0.35)) break; // (a wall)
+    if (!H.circles.some(c => (x - c[0]) ** 2 + (z - c[1]) ** 2 < (c[2] + 0.32) ** 2)) best = r;
+  }
+  if (best < 0.6) return;
+  const ox = F.x, oz = F.z;
+  A.ghosts.push({ x: ox, y: 0, z: oz, a: F.a, v: F.v, vs: F.vs, phase: F.phase, g: 1, still: 0, bands: null, bandT: 0, ghost: 1, seed: 1, cut: 0, t: 0, after: true });
+  F.x += dx * best; F.z += dz * best;
+  A.cam.bx += ox - F.x; A.cam.bz += oz - F.z;
+  F.g = Math.min(1, F.g + 0.55);
+  A.blinkCD = AR_BLINK.cd;
+  const fr = A.frags, R = Math.random;
+  for (let r = 0; r < best; r += 0.22) for (let k = 0; k < 4; k++) {
+    const c = R() < 0.35 ? AR_FIGC.ghost : R() < 0.5 ? AR_FIGC.body : fr[(R() * fr.length) | 0][(R() * 256) | 0];
+    A.trail.push({ x: ox + dx * r + (R() - 0.5) * 0.3, y: 0.1 + R() * AR_FIG * 0.95, z: oz + dz * r + (R() - 0.5) * 0.3, vy: 0.15 + R() * 0.5, vx: dx * 0.6, vz: dz * 0.6, t: 0, life: 0.25 + R() * 0.45 * (1 - r / best + 0.3), c });
+  }
+  A.arcT = 0; // (the singularity flickers with it)
+}
+// Your afterimages, coming apart.
+function arGhosts(dt) {
+  const G = ARCH.ghosts;
+  for (let i = G.length - 1; i >= 0; i--) { const g = G[i]; g.t += dt; g.cut = smooth01(0.02, AR_BLINK.fade, g.t); if (g.t > AR_BLINK.fade) G.splice(i, 1); }
 }
 // The singularity crackles (k: how hard; the climb turns it up); footsteps fade.
 function arCrackle(dt, k = 1) {
@@ -605,8 +721,8 @@ function arMakeArcs() {
   return arcs;
 }
 
-// Tiles of what you ate, for the tears in you: barrel staves and fish scales in Hall I, city lights
-// in Hall V, the planet's strata in Hall VII, the swirl of a galaxy in Hall X (-1: all of it).
+// Tiles of what you ate, for the tears in you: barrel staves and fish scales in section I, city lights
+// in V, the planet's strata in VII, the swirl of a galaxy in X (-1: all of it).
 function arFragTiles(hi = 0) {
   const W = 16, Rp = AR_RAMPS, A = AM, tile = fn => { const t = new Uint32Array(W * W); for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) t[y * W + x] = fn(x, y, hash01(x, y, 9990 + hi)); return t; };
   const sets = [
@@ -689,10 +805,15 @@ function archRender() {
   let yaw, pitch, C;
   if (A.view) ({ yaw, pitch, C } = A.view);
   else {
-    yaw = Cm.yaw; pitch = AR_CAM.pitch + Cm.look * AR_CAM.look - Cm.rise * 0.12;
-    const sy0 = Math.sin(yaw), cy0 = Math.cos(yaw);
-    C = [F.x - sy0 * Cm.back + cy0 * Cm.sh, AR_CAM.up - Cm.look * 0.5 + Cm.rise * 0.9 + (Cm.back < 3 ? (3 - Cm.back) * 0.25 : 0), F.z - cy0 * Cm.back - sy0 * Cm.sh];
+    // (looking up with the mouse, it swings down behind you, and up as you look down; the look up
+    // you get standing still gives way to yours)
+    const pu = Cm.pu, lk = Cm.look * (1 - Math.max(0, pu) / AR_PITCH[1]);
+    yaw = Cm.yaw; pitch = AR_CAM.pitch + lk * AR_CAM.look - Cm.rise * 0.12 + pu;
+    const sy0 = Math.sin(yaw), cy0 = Math.cos(yaw), hb = Cm.back * Math.cos(pu);
+    const camY = Math.max(0.9, AR_CAM.up - lk * 0.5 + Cm.rise * 0.9 + (Cm.back < 3 ? (3 - Cm.back) * 0.25 : 0) - Cm.back * Math.sin(pu) * (pu > 0 ? 0.3 : 0.75));
+    C = [F.x - sy0 * hb + cy0 * Cm.sh + Cm.bx, camY, F.z - cy0 * hb - sy0 * Cm.sh + Cm.bz];
   }
+  A.cullZ = 3.3 * AR_FOG * 4 / A.fogK; // (past this the haze has it all: don't draw it)
   if (A.shake) C = C.map(v => v + (Math.random() - 0.5) * A.shake);
   const sy = Math.sin(yaw), cyw = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
   const Fw = [sy * cp, sp, cyw * cp], Rt = [cyw, 0, -sy], Up = [-sp * sy, cp, -sp * cyw];
@@ -706,6 +827,7 @@ function archRender() {
   for (const e of H.ex) if (!e.M.gone) arDrawPoints(e);
   if (AR_PYR.on) arSingularity(A.V);
   if (A.end) arEndDraw(A.V);
+  for (const g of A.ghosts) arDrawFigure(A.V, g);
   arDrawFigure(A.V);
   arDrawTrail(A.V);
   ctx.putImageData(A.img, 0, 0);
@@ -717,7 +839,8 @@ function arDrawPoints(e) {
   if (!P || !P.length) return;
   const A = ARCH, V = A.V, C = V.C, Fw = V.Fw, Rt = V.Rt, Up = V.Up, f = V.f, w = A.w, h = A.h, buf = A.buf, zb = A.zb, cols = e.Pc, oy = e.M.oy || 0;
   const bx = e.x - C[0], bz = e.z - C[2], by = AR_PLH + 1 - oy - C[1];
-  if (bx * Fw[0] + by * Fw[1] + bz * Fw[2] < -2) return;
+  const bd = bx * Fw[0] + by * Fw[1] + bz * Fw[2];
+  if (bd < -2 || bd > A.cullZ) return;
   const tw = (A.t * 6) | 0;
   for (let i = 0, k = 0; i < P.length; i += 3, k++) {
     const px = P[i] - C[0], py = P[i + 1] - oy - C[1], pz = P[i + 2] - C[2], vz = px * Fw[0] + py * Fw[1] + pz * Fw[2];
@@ -746,11 +869,11 @@ function arBackdrop(H, V) {
       for (let x = 0; x < w; x++, o++, px += sx, pz += sz) {
         if (zb[o] >= wv) continue;
         let lvl, ramp;
-        if (px > -14.5 && px < 14.5 && pz > Z0 - 0.5 && pz < Z1 + 0.5) {
+        if (px > -AR_FLX && px < AR_FLX && pz > Z0 - 0.5 && pz < Z1 + 0.5) {
           const tx = px * 0.5, tz = pz * 0.5, ix = Math.floor(tx), iz = Math.floor(tz);
           const qx = px + AR_SHX, qz = pz + AR_SHZ, lit = !(qx > -X8 && qx < X8 && qz > Z0 && qz < Z1 && roof[(((qz - Z0) * 4) | 0) * rw + (((qx + X8) * 4) | 0)]);
           if (fs && fs > 0.08 + 0.62 * (pz - Z0) / (Z1 + 3 - Z0) + hash01(ix, iz, 9934) * 0.12) { buf[o] = VOID; zb[o] = wv; continue; } // (fallen away, at the end)
-          lvl = (lit ? 5.5 : 3.0) + ((ix + iz) & 1 ? 0 : -0.45) + fl[(((pz - Z0 + 0.5) * 8) | 0) * fw + (((px + 14.5) * 8) | 0)] * 0.1;
+          lvl = (lit ? 5.5 : 3.0) + ((ix + iz) & 1 ? 0 : -0.45) + fl[(((pz - Z0 + 0.5) * 8) | 0) * fw + (((px + AR_FLX) * 8) | 0)] * 0.1;
           if (near && (tx - ix < 0.03 || tz - iz < 0.03)) lvl -= 1.4;
           ramp = marble;
         } else { lvl = 1.5 + (hash01(Math.floor(px * 2), Math.floor(pz * 2), 9931) < 0.05 ? 1.2 : 0); ramp = stone; }
@@ -826,7 +949,7 @@ function arDrawMesh(M, boost) {
   // (off screen, or behind: skip it whole)
   const oy = M.oy || 0, bs = M.bs, bx = bs[0] - C[0], by = bs[1] - C[1] - oy, bz = bs[2] - C[2], r = bs[3];
   const vz = bx * Fw[0] + by * Fw[1] + bz * Fw[2];
-  if (vz + r < AR_NEARZ) return;
+  if (vz + r < AR_NEARZ || vz - r > A.cullZ) return;
   const vx = bx * Rt[0] + bz * Rt[2], vy = bx * Up[0] + by * Up[1] + bz * Up[2], tx = (A.w / 2 + 2) / f, ty = (A.h / 2 + 2) / f;
   if (Math.abs(vx) - r * 1.3 > (vz + r) * tx || Math.abs(vy) - r * 1.3 > (vz + r) * ty) return;
   const t = M.t, n = M.m.length, Cx = C[0], Cy = C[1] + oy, Cz = C[2], P = arDrawMesh.P; // (a sinking mesh: as if the camera rose)
@@ -903,14 +1026,15 @@ function arProj(V, x, y, z) {
 // ---- you -------------------------------------------------------------------------------------------------
 // A tall, thin, faceless figure in black, seen from behind, its edges soft. Rows of it slip sideways,
 // and through the tears show the things you ate: worse near what you destroyed, and while a tablet
-// reads; alone and still, it settles.
-function arDrawFigure(V) {
-  const A = ARCH, F = A.fig, fy = F.y || 0, ft = arProj(V, F.x, fy, F.z), hd = arProj(V, F.x, fy + AR_FIG, F.z);
+// reads; alone and still, it settles. (F: you, or an afterimage you left blinking, in the ghost's
+// colours and coming apart.)
+function arDrawFigure(V, F = ARCH.fig) {
+  const A = ARCH, fy = F.y || 0, ft = arProj(V, F.x, fy, F.z), hd = arProj(V, F.x, fy + AR_FIG, F.z);
   if (!ft || !hd || F.hide) return;
   const Hp = ft[1] - hd[1];
   if (Hp < 2) return;
-  setPlayerScreen(ft[0], hd[1] + Hp * 0.5);
-  A.figS = [ft[0], hd[1] + Hp * 0.5];
+  if (!F.after) { setPlayerScreen(ft[0], hd[1] + Hp * 0.5); A.figS = [ft[0], hd[1] + Hp * 0.5]; }
+  const cBody = F.after ? AR_FIGC.ghost : AR_FIGC.body, cEdge = F.after ? AR_FIGC.rim : AR_FIGC.edge;
   const w = A.w, h = A.h, buf = A.buf, zb = A.zb, wf = 1 / Math.max(AR_NEARZ, ft[2] - 0.35), g = F.g, R = Math.random;
   const rows = Math.ceil(Hp) + 1, top = Math.round(hd[1]), cx0 = ft[0];
   // the glitch: bands of rows slipped sideways, some showing what you ate; remade every few frames
@@ -922,7 +1046,7 @@ function arDrawFigure(V) {
     }
     F.bandT = A.t + 0.04 + R() * 0.12 * (1.3 - g);
   }
-  const walk = clamp(Math.abs(F.v) / AR_WALK, 0, 1), ph = F.phase, sway = Math.sin(ph) * walk;
+  const walk = clamp(Math.hypot(F.v, F.vs || 0) / AR_WALK, 0, 1), ph = F.phase, sway = Math.sin(ph) * walk;
   const breath = F.still > 1 ? Math.sin(A.t * 1.3) * 0.004 : 0;
   const spans = [];
   const plot = (x, y, c) => { if (x < 0 || x >= w || y < 0 || y >= h) return; const o = y * w + x; if (zb[o] > wf) return; buf[o] = c; };
@@ -950,7 +1074,7 @@ function arDrawFigure(V) {
       for (let x = xl; x <= xr; x++) {
         const edge = x === xl || x === xr;
         if (edge && R() < 0.22 + g * 0.3) continue; // (half there)
-        const c = tile ? tile[((y + F.seed) & 15) * 16 + ((x + F.seed * 3) & 15)] : edge ? AR_FIGC.edge : AR_FIGC.body;
+        const c = tile ? tile[((y + F.seed) & 15) * 16 + ((x + F.seed * 3) & 15)] : edge ? cEdge : cBody;
         plot(x + dx, y, c);
       }
     }
@@ -1033,27 +1157,16 @@ function arDrawTablet() {
   ctx.restore();
 }
 
-// ---- over the frame: the hall you leave shrinking away, the hall's name, the tablet, and the white ----------
+// ---- over the frame: a section's name, the tablet, and the white ----------------------------------------
 function archOverlay() {
   const A = ARCH, [vw, vh] = visSize();
-  // through a doorway: the hall you leave shrinks away round you into the one you've grown into
-  if (A.zoom) {
-    const Z = A.zoom, p = clamp(Z.t / AR_ZOOM_T, 0, 1), e = p * p * (3 - 2 * p), k = Math.pow(10, -1.4 * e), al = 1 - smooth01(0.45, 1, p);
-    if (al > 0) {
-      ctx.save(); ctx.globalAlpha = al; ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(Z.snap, Z.x - Z.x * k, Z.y - Z.y * k, A.w * k, A.h * k);
-      ctx.restore();
-    }
-    const fl = 0.35 * (1 - smooth01(0, 0.5, p)); // (a breath of white as you cross)
-    if (fl > 0) { ctx.fillStyle = `rgba(255,255,255,${fl.toFixed(3)})`; ctx.fillRect(0, 0, VW, VH); }
-  }
-  // the hall's name, as you arrive (the first through the white)
-  const t0 = A.hi === A.startHall ? 2.6 : 1.2, ta = A.end ? 0 : smooth01(t0, t0 + 1.4, A.ht) * (1 - smooth01(t0 + 5.4, t0 + 7.4, A.ht));
+  // a section's name, the first time you walk into it (the first through the white, with the keys)
+  const first = A.cardSec === A.startSec, t0 = first ? 2.6 : 0.5, ta = A.end || A.cardSec < 0 ? 0 : smooth01(t0, t0 + 1.4, A.ht) * (1 - smooth01(t0 + (first ? 5.4 : 3.4), t0 + (first ? 7.4 : 5.4), A.ht));
   if (ta > 0) {
     const cap = clamp(Math.round(vh * 0.12), 14, 36);
     if (!A.card || A.card.cap !== cap) {
-      const Hn = AR_HALLS[A.hi], sc = Math.max(2, Math.round(cap / 6));
-      A.card = { cap, sc, num: textSprite(Hn.n, TITLE_COL.top, sc, '#100a18'), h: FONT_H * sc + sc, name: hintSprite(Hn.name), hint: A.hi === A.startHall ? hintSprite(matchMedia('(pointer: coarse)').matches ? 'hold to walk' : 'WASD to walk') : null };
+      const Hn = AR_HALLS[A.cardSec], sc = Math.max(2, Math.round(cap / 6));
+      A.card = { cap, sc, num: textSprite(Hn.n, TITLE_COL.top, sc, '#100a18'), h: FONT_H * sc + sc, name: hintSprite(Hn.name), hint: first ? hintSprite(matchMedia('(pointer: coarse)').matches ? 'hold to walk' : 'WASD to walk, mouse to look, space to blink') : null };
     }
     const Cd = A.card, y0 = Math.round(vh * 0.16);
     ctx.save();
@@ -1072,10 +1185,10 @@ function archOverlay() {
 
 // For the dev panel.
 function archDevLines() {
-  const A = ARCH, H = A.hall, F = A.fig, Hn = AR_HALLS[A.hi], tris = H.meshes.reduce((a, M) => a + M.m.length, 0) + H.ex.reduce((a, e) => a + e.M.m.length, 0), pts = H.ex.reduce((a, e) => a + e.Pc.length, 0);
+  const A = ARCH, H = A.hall, F = A.fig, Hn = AR_HALLS[Math.max(0, A.sec)], tris = H.meshes.reduce((a, M) => a + M.m.length, 0) + H.ex.reduce((a, e) => a + e.M.m.length, 0), pts = H.ex.reduce((a, e) => a + e.Pc.length, 0);
   return [
-    `archive  hall ${Hn.n} (${Hn.name}), ${H.ex.length} exhibits from ${H.groups.length} groups${A.made ? ' (made up: none on record)' : ' (from the record: ' + A.rec.groups.length + ' groups in all, ' + (A.rec.name || '') + ')'}   ${H.nB} bays, ${H.meshes.length} meshes, ${tris} triangles, ${pts} points, built in ${Math.round(A.buildMs)} ms`,
+    `archive  ${H.ex.length} exhibits from ${H.groups.length} groups in ${H.secs.length} sections${A.made ? ` (${A.made} made up: none on record)` : ''}${A.rec ? ' (the record: ' + A.rec.groups.length + ' groups, ' + (A.rec.name || '') + ')' : ''}   ${H.nB} bays, ${H.meshes.length} meshes, ${tris} triangles, ${pts} points, built in ${Math.round(A.buildMs)} ms`,
     A.end ? arEndDevLine()
-      : `you      at ${F.x.toFixed(1)}, ${F.z.toFixed(1)} m of ${H.Z1} m   heading ${(F.a * 180 / Math.PI).toFixed(0)}°   glitch ${F.g.toFixed(2)}   still ${F.still.toFixed(1)} s   ${A.reading ? 'reading: ' + A.reading.s : A.near ? 'near: ' + A.near.s : ''}`,
+      : `you      in ${Hn.n} (${Hn.name}) at ${F.x.toFixed(1)}, ${F.z.toFixed(1)} m of ${H.Z1} m   heading ${(F.a * 180 / Math.PI).toFixed(0)}°, looking ${(A.cam.pu * 180 / Math.PI).toFixed(0)}°${AR_LOOK.locked ? ' (mouse captured)' : ''}   glitch ${F.g.toFixed(2)}   still ${F.still.toFixed(1)} s   ${A.reading ? 'reading: ' + A.reading.s : A.near ? 'near: ' + A.near.s : ''}`,
   ];
 }

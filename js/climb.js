@@ -1,15 +1,15 @@
 'use strict';
 // ---------------------------------------------------------------------------
 // The end of the Archive (docs/GAMEPLAN.md, The Witnesses and the Archive): out
-// through the great doors of Hall X, and the set piece. It runs inside the
-// Archive's frame (archive.js calls in here while ARCH.end is set) and draws
-// with its renderer.
+// through the great doors at the far end of the hall, and the set piece, which
+// plays as soon as you're through them. It runs inside the Archive's frame
+// (archive.js calls in here while ARCH.end is set) and draws with its renderer.
 //
-//   out    you walk out onto the plain on your own; the camera draws far back,
-//          through the doorway, until you're a small black figure under the
-//          pyramid in the sky
-//   come   the pyramid comes to you: it broadens and leans over the plain, the
-//          ground shakes, the singularity crackles, and all goes white
+//   out    a few steps out onto the plain, on your own; the camera stays back
+//          in the doorway
+//   come   straight away the pyramid comes to you: it broadens and leans over
+//          the plain, the ground shakes, the singularity crackles, while you
+//          walk on out under it, a small black figure, and stop; all goes white
 //   climb  you're at the foot of its stair (W, or hold, to climb; stand still
 //          a moment and you climb anyway). The higher you climb the louder it
 //          crackles and the worse you tear, and the halls fall away behind you
@@ -27,7 +27,7 @@
 // width; where you stop on the plain (past the doors), and the singularity's height above the top.
 const CL = { PH: 75, PB: 60, PT: 7.5, NT: 10, NS: 120, SW: 4.2, stop: 22, sing: 7.5 };
 const CL_RATE = 4, CL_AUTO = 3, CL_IDLE = 1.2; // the climb: steps a second, held and on your own; standing still this long (s) before you go on anyway
-const CL_COME = 8.5, CL_APART = 6;                  // how long the pyramid takes to come, and you to come apart (s)
+const CL_OUT = 1.1, CL_COME = 8.5, CL_APART = 6;    // how long you walk out before the pyramid comes, how long it takes to come, and you to come apart (s)
 const CL_NAME_KEY = 'bob.name', CL_RUNS_KEY = 'bob.runs', CL_WHITE_KEY = 'bob.white';
 
 function arEndStart() {
@@ -41,37 +41,42 @@ function arEndStart() {
     cam: { C, T, k: 0.55 }, zs, zc: zs + CL.PB + ret, rise: CL.PH / CL.NS, run: (CL.PB - CL.PT) / CL.NS, meshes: null, seed: 0, name: '', gone: false,
   };
   A.reading = null; A.panelA = 0; A.near = null;
-  F.v = Math.max(F.v, 0.6);
+  F.v = Math.max(F.v, 0.6); F.vs = 0;
+}
+// Out onto the plain on your own: straight on, toward where you'll stop, CL.stop past the doors.
+function arEndWalkOut(dt) {
+  const A = ARCH, F = A.fig, d = A.hall.Z1 + CL.stop - F.z;
+  F.a += angDiff(0, F.a) * (1 - Math.exp(-dt * 2));
+  F.x += (0 - F.x) * (1 - Math.exp(-dt * 0.8));
+  F.v += ((d > 0.05 ? Math.min(AR_WALK * 0.75, d * 0.8) : 0) - F.v) * (1 - Math.exp(-dt * 3)); F.vs = 0;
+  const st0 = Math.floor(F.phase / Math.PI), oz = F.z;
+  F.z = Math.min(A.hall.Z1 + CL.stop, F.z + F.v * dt);
+  F.phase += (F.z - oz) / AR_STRIDE * Math.PI;
+  if (Math.floor(F.phase / Math.PI) !== st0) arStep(F, Math.floor(F.phase / Math.PI) & 1 ? 1 : -1);
+  F.still = F.v < 0.15 ? F.still + dt : 0;
 }
 
 function arEndUpdate(dt) {
   const A = ARCH, E = A.end, F = A.fig, H = A.hall;
   E.t += dt; E.T += dt;
   if (E.ph === 'out') {
-    // you walk out onto the plain on your own, and stop
-    const want = H.Z1 + CL.stop, d = want - F.z;
-    F.a += angDiff(0, F.a) * (1 - Math.exp(-dt * 2));
-    F.x += (0 - F.x) * (1 - Math.exp(-dt * 0.8));
-    F.v += ((d > 0.05 ? Math.min(AR_WALK * 0.75, d * 0.8) : 0) - F.v) * (1 - Math.exp(-dt * 3));
-    const st0 = Math.floor(F.phase / Math.PI), oz = F.z;
-    F.z = Math.min(want, F.z + F.v * dt);
-    F.phase += (F.z - oz) / AR_STRIDE * Math.PI;
-    if (Math.floor(F.phase / Math.PI) !== st0) arStep(F, Math.floor(F.phase / Math.PI) & 1 ? 1 : -1);
-    F.still = F.v < 0.15 ? F.still + dt : 0;
+    // a few steps out onto the plain on your own, the camera staying back in the doorway; then it comes
+    arEndWalkOut(dt);
     F.g += (0.3 - F.g) * (1 - Math.exp(-dt));
-    // the camera draws back into the doorway, and you walk on alone, until you're small under the pyramid
     arEndAim([0.4, 3.8, H.Z1 - 3], [0, 10.5, H.Z1 + 40], 0.45, dt);
     A.fogK += (3 - A.fogK) * (1 - Math.exp(-dt * 0.5));
-    if (E.t > 4 && d < 0.06 && F.still > 1.6) arEndPhase('come');
+    if (E.t > CL_OUT) arEndPhase('come');
   } else if (E.ph === 'come') {
-    // the pyramid comes to you: it broadens and leans over the plain, the ground shakes
+    // the pyramid comes to you: it broadens and leans over the plain, the ground shakes; you walk on
+    // out under it, and stop
     const g = smooth01(0.4, CL_COME - 0.8, E.t);
     E.grow = g;
     AR_PYR.el = 0.5 + 0.17 * g; AR_PYR.hw = 0.95 + 0.2 * g; AR_PYR.az = 0.1 * (1 - g); // (to where the real one will stand)
     E.ck = 1 + 5 * g;
     A.shake = 0.04 + 0.3 * smooth01(1, CL_COME, E.t);
     F.g += (0.3 + 0.5 * g - F.g) * (1 - Math.exp(-dt * 2));
-    F.v = 0; F.still += dt;
+    arEndWalkOut(dt);
+    A.fogK += (3 - A.fogK) * (1 - Math.exp(-dt * 0.5));
     if (Math.random() < dt * 30 * g) arEndDust(H.Z1 + 4 + Math.random() * 30, (Math.random() - 0.5) * 60, 0.1, 1);
     arEndAim([0.4, 3.4, H.Z1 - 3], [0, 11 + 5 * g, H.Z1 + 40], 0.6, dt);
     E.white = smooth01(CL_COME - 1.3, CL_COME, E.t);
@@ -352,7 +357,7 @@ function arEndFinish() {
 // (dev: on to the next part)
 function arEndSkip() {
   const A = ARCH, E = A.end, H = A.hall;
-  if (E.ph === 'out') { A.fig.z = H.Z1 + CL.stop; A.fig.v = 0; arEndPhase('come'); }
+  if (E.ph === 'out') arEndPhase('come');
   else if (E.ph === 'come') { E.white = 1; arEndPhase('climb'); E.t = 1.6; }
   else if (E.ph === 'climb') { if (E.c >= CL.NS) E.c = CL.NS + 10; else E.c = Math.min(CL.NS, Math.floor(E.c / (CL.NS / 4) + 1) * CL.NS / 4); }
   else if (E.ph === 'apart') arEndPhase('white');
