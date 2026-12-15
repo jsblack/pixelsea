@@ -14,8 +14,9 @@
 // their tablets are in exhibits.js.
 //
 // You walk (W, S; A and D step aside), look round with the mouse (click to
-// capture it; or the arrows turn you), and blink with Space: a few metres the
-// way you're walking, through whatever stands in the way but not the walls.
+// capture it; or the arrows turn you), blink with Shift (a few metres the way
+// you're walking, through whatever stands in the way but not the walls), and
+// jump with Space, though there's nowhere to jump to.
 //
 // It runs on its own (?archive=1; the end of a run brings you here with its
 // seed): its own frame, input and drawing, none of the sea's. The record
@@ -45,6 +46,7 @@ const AR_WALK = 2.5, AR_BACKW = 1.2, AR_SIDEW = 1.9, AR_TURN = 2.3; // walking (
 const AR_STRIDE = 0.95;                               // a step (m)
 const AR_MOUSE = 0.0026, AR_PITCH = [-0.55, 0.75];    // the mouse: radians a pixel; how far you can look down and up (rad)
 const AR_BLINK = { d: 6.5, cd: 0.45, cam: 9, fade: 0.55 }; // a blink: how far (m), how soon you can again (s), how fast the camera catches up, how long your afterimage lasts (s)
+const AR_JUMP = { v: 4.8, g: 13 };                    // a jump: up at (m/s), falling at (m/s²): about 0.9 m, and 0.75 s in the air
 const AR_FIG = 1.85;                                  // you (m)
 const AR_CAM = { back: 5.2, up: 2.3, pitch: -0.12, idle: 4, look: 0.36 }; // the camera: behind you, above, looking down; standing still this long (s), it looks up this much (rad)
 const AR_FOG = 60;                                    // the haze (m)
@@ -74,7 +76,7 @@ const AR_SEC_MAX = 8;                                 // plinths in a section, a
 const ARCH = {
   on: /[?&]archive=1/.test(location.search),
   t: 0, ht: 0, hall: null, rec: null, fig: null, cam: null, V: null, end: null, fogK: 4, cullZ: 200, view: null, shake: 0,
-  sec: -1, secSeen: new Set(), cardSec: -1, startSec: 0, ghosts: [], blinkCD: 0, spaceHeld: false,
+  sec: -1, secSeen: new Set(), cardSec: -1, startSec: 0, ghosts: [], blinkCD: 0, blinkHeld: false, jumpHeld: false,
   img: null, buf: null, zb: null, dith: null, w: 0, h: 0,
   arcs: [], arcT: 0, flash: 0, flashT: 6, trail: [], reading: null, readT: 0, panel: null, panelA: 0, leave: null, card: null, frags: null,
 };
@@ -92,13 +94,14 @@ if (ARCH.on) {
   });
   addEventListener('pointerdown', e => {
     AR_LOOK.mouse = e.pointerType === 'mouse';
+    if (ARCH.end) { if (!PAUSE.on) arEndClick(e.clientX, e.clientY); return; } // (out on the plain the mouse is free: a click brings down a meteor)
     if (!AR_LOOK.mouse || AR_LOOK.locked || !canvas.requestPointerLock) return;
     try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* (no capture: the mouse still looks while it's over the page) */ }
   });
   document.addEventListener('pointerlockchange', () => {
     const was = AR_LOOK.locked;
     AR_LOOK.locked = document.pointerLockElement === canvas;
-    if (was && !AR_LOOK.locked) setPause(true);
+    if (was && !AR_LOOK.locked && !ARCH.end) setPause(true); // (not when the set piece lets it go)
   });
 }
 
@@ -158,7 +161,7 @@ const AR_PT = {
 const AR_SKY = arRamp(['#05030a', '#0b0714', '#150e22', '#221832', '#2e2142', '#4a3470', '#8a6ac0', '#e8dcff'], 12);
 const AR_PYRC = arRamp(['#040307', '#09060e', '#110c1b', '#1d142f', '#30224f', '#4c3680', '#7a5cc0'], 8);
 const AR_STAR = [pk('#4a4260'), pk('#77708e'), pk('#a8a0c4')];
-const AR_FIGC = { body: pk('#07050b'), edge: pk('#1b1428'), ghost: pk('#2a1d4a'), rim: pk('#2c2142') };
+const AR_FIGC = { body: pk('#07050b'), edge: pk('#1b1428'), ghost: pk('#2a1d4a'), rim: pk('#2c2142'), lit: pk('#6a56a6') }; // (lit: your edges in the singularity's light, on the climb)
 const AR_FOGLUT = (() => { const t = new Float32Array(1024); for (let i = 0; i < 1024; i++) t[i] = 1 - Math.exp(-(i / 4) / AR_FOG); return t; })(); // (by z, quarter metres)
 
 // ---- meshes: flat-shaded triangles, 12 numbers each (three corners, then the normal) ----------
@@ -522,7 +525,7 @@ function archInit() {
   A.rec = rec;
   REC.name = (rec && rec.name) || runChant();
   const hm = /[?&]hall=(\d+)/.exec(location.search), climb = /[?&]climb=1/.test(location.search);
-  A.fig = { x: 0, y: 0, z: 0.4, a: 0, va: 0, v: 0, vs: 0, phase: 0, step: 0, g: 0.3, still: 0, bands: null, bandT: 0, ghost: 1, seed: 1 };
+  A.fig = { x: 0, y: 0, z: 0.4, a: 0, va: 0, v: 0, vs: 0, phase: 0, step: 0, g: 0.3, still: 0, bands: null, bandT: 0, ghost: 1, seed: 1, jy: 0, jv: 0, land: 0, minH: 0, wreck: 0 };
   A.cam = { yaw: 0, back: AR_CAM.back, look: 0, sh: 0, rise: 0, pu: 0, bx: 0, bz: 0 };
   const t0 = performance.now();
   A.hall = arBuild();
@@ -586,16 +589,17 @@ function archUpdate(dt) {
   if (vm > AR_WALK) { vf *= AR_WALK / vm; vs *= AR_WALK / vm; }
   const kv = 1 - Math.exp(-dt * 4);
   F.v += (vf - F.v) * kv; F.vs += (vs - F.vs) * kv;
-  // Space: blink, the way you're walking
-  const sp = !!keys.Space;
-  if (sp && !A.spaceHeld && ready && A.blinkCD <= 0) arBlink(fwd, side);
-  A.spaceHeld = sp;
+  // Shift: blink, the way you're walking. Space: jump
+  const sh = !!(keys.ShiftLeft || keys.ShiftRight);
+  if (sh && !A.blinkHeld && ready && A.blinkCD <= 0) arBlink(fwd, side);
+  A.blinkHeld = sh;
+  arJumpKey(F, dt, ready);
   const ox = F.x, oz = F.z, sa = Math.sin(F.a), ca = Math.cos(F.a);
   F.x += (sa * F.v + ca * F.vs) * dt; F.z += (ca * F.v - sa * F.vs) * dt;
   arCollide(H, F);
   const moved = Math.hypot(F.x - ox, F.z - oz);
   const st0 = Math.floor(F.phase / Math.PI);
-  F.phase += moved / AR_STRIDE * Math.PI;
+  if (!F.jy) F.phase += moved / AR_STRIDE * Math.PI; // (in the air your legs keep still)
   if (Math.floor(F.phase / Math.PI) !== st0) arStep(F, Math.floor(F.phase / Math.PI) & 1 ? 1 : -1);
   F.still = moved / Math.max(dt, 1e-3) < 0.15 && Math.abs(F.va) < 0.2 && L.idle > 0.5 ? F.still + dt : 0;
   if (F.z > H.Z1 + 0.9) { arEndStart(); return; } // (out through the great doors: the set piece)
@@ -629,8 +633,21 @@ function archUpdate(dt) {
   Cm.rise += ((A.near ? 1 : 0) - Cm.rise) * (1 - Math.exp(-dt * 2)); // (and up, to see over your shoulder)
 }
 
+// ---- the jump --------------------------------------------------------------------------------------------------
+// Space: up, and down again, legs tucked; you land on both feet, with a footstep for each. Nowhere to
+// go, but it's yours.
+function arJumpKey(F, dt, ok) {
+  const A = ARCH, jp = !!keys.Space;
+  if (jp && !A.jumpHeld && ok && !F.jy) { F.jv = AR_JUMP.v; F.jy = 1e-4; F.land = 0; }
+  A.jumpHeld = jp;
+  if (F.jy > 0) {
+    F.jv -= AR_JUMP.g * dt; F.jy += F.jv * dt;
+    if (F.jy <= 0) { F.jy = 0; F.jv = 0; F.land = 1; arStep(F, -1); arStep(F, 1); }
+  } else F.land = Math.max(0, F.land - dt * 6);
+}
+
 // ---- the blink ----------------------------------------------------------------------------------------------
-// Space: you blink a few metres the way you're walking (on ahead if you aren't), through columns,
+// Shift: you blink a few metres the way you're walking (on ahead if you aren't), through columns,
 // plinths and rubble but never through a wall, and land on the furthest clear spot. Where you were
 // your afterimage comes apart; between, a smear of broken pixels; you tear, and the camera catches up.
 function arBlink(fwd, side) {
@@ -648,7 +665,7 @@ function arBlink(fwd, side) {
   }
   if (best < 0.6) return;
   const ox = F.x, oz = F.z;
-  A.ghosts.push({ x: ox, y: 0, z: oz, a: F.a, v: F.v, vs: F.vs, phase: F.phase, g: 1, still: 0, bands: null, bandT: 0, ghost: 1, seed: 1, cut: 0, t: 0, after: true });
+  A.ghosts.push({ x: ox, y: 0, z: oz, a: F.a, v: F.v, vs: F.vs, phase: F.phase, g: 1, still: 0, bands: null, bandT: 0, ghost: 1, seed: 1, cut: 0, t: 0, after: true, jy: F.jy, jv: 0, land: 0 });
   F.x += dx * best; F.z += dz * best;
   A.cam.bx += ox - F.x; A.cam.bz += oz - F.z;
   F.g = Math.min(1, F.g + 0.55);
@@ -672,7 +689,12 @@ function arCrackle(dt, k = 1) {
   if (A.arcT <= 0) A.arcs = arMakeArcs();
   A.flashT -= dt * k; A.flash = Math.max(0, A.flash - dt * 4);
   if (A.flashT <= 0) { A.flash = 1; A.flashT = 4 + Math.random() * 7; A.arcT = 0; }
-  for (let i = A.trail.length - 1; i >= 0; i--) { const p = A.trail[i]; if (p.vy) { p.y += p.vy * dt; p.x += (p.vx || 0) * dt; p.z += (p.vz || 0) * dt; } if ((p.t += dt) > p.life) A.trail.splice(i, 1); }
+  for (let i = A.trail.length - 1; i >= 0; i--) {
+    const p = A.trail[i];
+    if (p.gy) { p.vy -= p.gy * dt; if (p.y < 0 && p.vy < 0) { p.y = 0; p.vy *= -0.25; p.vx *= 0.5; p.vz *= 0.5; } } // (thrown, and falling back: debris, embers)
+    if (p.vy || p.gy) { p.y += p.vy * dt; p.x += (p.vx || 0) * dt; p.z += (p.vz || 0) * dt; }
+    if ((p.t += dt) > p.life) A.trail.splice(i, 1);
+  }
 }
 // (angDiff(a, b): a's turn from b, in -π..π)
 
@@ -696,12 +718,12 @@ function arCamClear(H, x, z, dx, dz, max) {
   }
   return max;
 }
-// A footstep: a moment's trail of broken pixels on the marble.
+// A footstep: a moment's trail of broken pixels on the marble (or the stair).
 function arStep(F, sg) {
-  const fx = F.x + Math.cos(F.a) * 0.12 * sg, fz = F.z - Math.sin(F.a) * 0.12 * sg, fr = ARCH.frags;
+  const fx = F.x + Math.cos(F.a) * 0.12 * sg, fz = F.z - Math.sin(F.a) * 0.12 * sg, fy = F.y || 0, fr = ARCH.frags;
   for (let i = 0, n = 4 + ((F.g * 8) | 0); i < n; i++) {
     const c = Math.random() < 0.5 ? AR_FIGC.body : Math.random() < 0.5 ? AR_FIGC.ghost : fr[(Math.random() * fr.length) | 0][(Math.random() * 256) | 0];
-    ARCH.trail.push({ x: fx + (Math.random() - 0.5) * 0.35, z: fz + (Math.random() - 0.5) * 0.35, y: 0.02 + Math.random() * 0.05, t: 0, life: 0.5 + Math.random() * 0.9, c });
+    ARCH.trail.push({ x: fx + (Math.random() - 0.5) * 0.35, z: fz + (Math.random() - 0.5) * 0.35, y: fy + 0.02 + Math.random() * 0.05, t: 0, life: 0.5 + Math.random() * 0.9, c });
   }
 }
 
@@ -794,7 +816,7 @@ function arFragTiles(hi = 0) {
 function arBuffers() {
   const w = VW, h = VH, A = ARCH;
   if (A.img && A.w === w && A.h === h) return;
-  A.w = w; A.h = h; A.img = new ImageData(w, h); A.buf = new Uint32Array(A.img.data.buffer); A.zb = new Float32Array(w * h); A.dith = new Float32Array(w * h);
+  A.w = w; A.h = h; A.img = new ImageData(w, h); A.buf = new Uint32Array(A.img.data.buffer); A.zb = new Float32Array(w * h); A.dith = new Float32Array(w * h); A.cz = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) A.dith[y * w + x] = bayer(x, y);
 }
 
@@ -810,7 +832,7 @@ function archRender() {
     const pu = Cm.pu, lk = Cm.look * (1 - Math.max(0, pu) / AR_PITCH[1]);
     yaw = Cm.yaw; pitch = AR_CAM.pitch + lk * AR_CAM.look - Cm.rise * 0.12 + pu;
     const sy0 = Math.sin(yaw), cy0 = Math.cos(yaw), hb = Cm.back * Math.cos(pu);
-    const camY = Math.max(0.9, AR_CAM.up - lk * 0.5 + Cm.rise * 0.9 + (Cm.back < 3 ? (3 - Cm.back) * 0.25 : 0) - Cm.back * Math.sin(pu) * (pu > 0 ? 0.3 : 0.75));
+    const camY = Math.max(0.9, AR_CAM.up - lk * 0.5 + Cm.rise * 0.9 + (Cm.back < 3 ? (3 - Cm.back) * 0.25 : 0) - Cm.back * Math.sin(pu) * (pu > 0 ? 0.3 : 0.75)) + F.jy * 0.35; // (up a little with you, when you jump)
     C = [F.x - sy0 * hb + cy0 * Cm.sh + Cm.bx, camY, F.z - cy0 * hb - sy0 * Cm.sh + Cm.bz];
   }
   A.cullZ = 3.3 * AR_FOG * 4 / A.fogK; // (past this the haze has it all: don't draw it)
@@ -820,6 +842,7 @@ function archRender() {
   const f = Math.min(h * 0.78, w * 0.95), cx = w / 2, cy = h / 2;
   A.V = { C, Fw, Rt, Up, f, cx, cy };
   zb.fill(0);
+  if (A.end) { arEndBlastPrep(A.V); if (A.end.bv && A.end.bv.length) A.cz.fill(0); } // (the holes the meteors made: see arDrawMesh)
   for (const M of H.meshes) if (!M.gone) arDrawMesh(M, 0);
   for (const e of H.ex) if (!e.M.gone) arDrawMesh(e.M, e.lit * 1.3 + (e === A.reading ? 0.3 + Math.sin(A.t * 2.4) * 0.15 : 0));
   if (A.end) arEndMeshes();
@@ -859,6 +882,7 @@ function arBackdrop(H, V) {
   const { C, Fw, Rt, Up, f, cx, cy } = V, A = ARCH, w = A.w, h = A.h, buf = A.buf, zb = A.zb, D = A.dith;
   const marble = AR_RAMPS[AM.marble], stone = AR_RAMPS[AM.stone], Z0 = H.Z0, Z1 = H.Z1, fw = H.fw, fl = H.floor, roof = H.roof, rw = H.rw, X8 = AR_COLX;
   const glowK = 1 + A.flash * 2.5 + (Math.random() < 0.1 ? 0.4 : 0), fk = A.fogK, fs = H.fallS, VOID = AR_RAMPS[AM.black][0];
+  const CR = A.end && A.end.craters && A.end.craters.length ? A.end.cr : null, LAVA = AR_RAMPS[AM.lava], IRON = AR_RAMPS[AM.iron]; // (the meteors' craters, at the end)
   for (let y = 0; y < h; y++) {
     const v = (cy - (y + 0.5)) / f, bx = Fw[0] + Up[0] * v, by = Fw[1] + Up[1] * v, bz = Fw[2] + Up[2] * v, u0 = (0.5 - cx) / f, du = 1 / f;
     let o = y * w;
@@ -876,7 +900,17 @@ function arBackdrop(H, V) {
           lvl = (lit ? 5.5 : 3.0) + ((ix + iz) & 1 ? 0 : -0.45) + fl[(((pz - Z0 + 0.5) * 8) | 0) * fw + (((px + AR_FLX) * 8) | 0)] * 0.1;
           if (near && (tx - ix < 0.03 || tz - iz < 0.03)) lvl -= 1.4;
           ramp = marble;
-        } else { lvl = 1.5 + (hash01(Math.floor(px * 2), Math.floor(pz * 2), 9931) < 0.05 ? 1.2 : 0); ramp = stone; }
+        } else { lvl = 1.5 + (t < 50 && hash01(Math.floor(px * 2), Math.floor(pz * 2), 9931) < 0.05 ? 1.2 : 0); ramp = stone; } // (the specks only near: far off they'd crawl)
+        if (CR) { // a crater: a scorched pit (molten, at first), its rim thrown up, and what it threw out
+          const gx = Math.floor((px - CR.x0) * CR.ics), gz = Math.floor((pz - CR.z0) * CR.ics), cell = gx >= 0 && gz >= 0 && gx < CR.nx && gz < CR.nz ? CR.cells[gz * CR.nx + gx] : null;
+          if (cell) {
+            let cv = 9, ch = 0;
+            for (let k = 0; k < cell.length; k++) { const c = cell[k], d = ((px - c.x) * (px - c.x) + (pz - c.z) * (pz - c.z)) * c.iR2; if (d < cv) { cv = d; ch = c.heat; } }
+            if (cv < 1) { const hot = ch * (1.2 - cv); if (hot > 0.3) { ramp = LAVA; lvl = 1.5 + 6 * Math.min(1, hot); } else { ramp = IRON; lvl = 0.4 + cv * 1.8; } }
+            else if (cv < 1.45) lvl += 1.6 - (cv - 1) * 2.2;
+            else if (cv < 2.6 && hash01(Math.floor(px * 3), Math.floor(pz * 3), 9938) < 0.22) lvl += 1;
+          }
+        }
         const i = (lvl + (AR_HAZE - lvl) * fg + D[o]) | 0;
         buf[o] = ramp[i < 0 ? 0 : i > 9 ? 9 : i]; zb[o] = wv;
       }
@@ -952,10 +986,27 @@ function arDrawMesh(M, boost) {
   if (vz + r < AR_NEARZ || vz - r > A.cullZ) return;
   const vx = bx * Rt[0] + bz * Rt[2], vy = bx * Up[0] + by * Up[1] + bz * Up[2], tx = (A.w / 2 + 2) / f, ty = (A.h / 2 + 2) / f;
   if (Math.abs(vx) - r * 1.3 > (vz + r) * tx || Math.abs(vy) - r * 1.3 > (vz + r) * ty) return;
+  // the holes the meteors made near it, at the end (climb.js): looked for triangle by triangle, then
+  // pixel by pixel (arRasterHoles)
+  let BL = null;
+  const BV = A.end && A.end.bv, solid = M.solid || null;
+  if (BV && BV.length) {
+    const mx = bs[0], my = bs[1] - oy, mz = bs[2];
+    for (const b of BV) { const q = b.R + r; if ((b.x - mx) ** 2 + (b.y - my) ** 2 + (b.z - mz) ** 2 < q * q) (BL || (BL = [])).push(b); }
+  }
   const t = M.t, n = M.m.length, Cx = C[0], Cy = C[1] + oy, Cz = C[2], P = arDrawMesh.P; // (a sinking mesh: as if the camera rose)
   for (let i = 0, o = 0; i < n; i++, o += 12) {
     let nx = t[o + 9], ny = t[o + 10], nz = t[o + 11];
     if (nx * (t[o] - Cx) + ny * (t[o + 1] - Cy) + nz * (t[o + 2] - Cz) > 0) { if (!M.ds[i]) continue; nx = -nx; ny = -ny; nz = -nz; }
+    let TB = null;
+    if (BL) {
+      const gx = (t[o] + t[o + 3] + t[o + 6]) / 3, gy = (t[o + 1] + t[o + 4] + t[o + 7]) / 3 - oy, gz = (t[o + 2] + t[o + 5] + t[o + 8]) / 3;
+      let tr = 0;
+      for (let k = 0; k < 9; k += 3) tr = Math.max(tr, (t[o + k] - gx) ** 2 + (t[o + k + 1] - oy - gy) ** 2 + (t[o + k + 2] - gz) ** 2);
+      tr = Math.sqrt(tr); TB = arDrawMesh.TB; TB.length = 0;
+      for (const b of BL) { const q = b.R + tr; if ((b.x - gx) ** 2 + (b.y - gy) ** 2 + (b.z - gz) ** 2 < q * q) TB.push(b); }
+      if (!TB.length) TB = null;
+    }
     const s = nx * AR_LS[0] + ny * AR_LS[1] + nz * AR_LS[2], q = nx * AR_LV[0] + ny * AR_LV[1] + nz * AR_LV[2];
     const ks = s > 0 ? AR_KS * s : 0, kv = q > 0 ? AR_KV * q : 0;
     let mat = M.m[i];
@@ -969,7 +1020,7 @@ function arDrawMesh(M, boost) {
     }
     if (!inside) continue;
     const ramp = AR_RAMPS[mat];
-    if (inside === 3) { arRasterV(P, 0, 3, 6, ramp, lvl); continue; }
+    if (inside === 3) { arRasterV(P, 0, 3, 6, ramp, lvl, TB, solid); continue; }
     // clipped by the near plane: what's left is a triangle or a quad
     const Q = arDrawMesh.Q;
     let m = 0;
@@ -978,14 +1029,16 @@ function arDrawMesh(M, boost) {
       if (za >= AR_NEARZ) { Q[m++] = P[a]; Q[m++] = P[a + 1]; Q[m++] = za; }
       if ((za >= AR_NEARZ) !== (zb2 >= AR_NEARZ)) { const u = (AR_NEARZ - za) / (zb2 - za); Q[m++] = P[a] + (P[b] - P[a]) * u; Q[m++] = P[a + 1] + (P[b + 1] - P[a + 1]) * u; Q[m++] = AR_NEARZ; }
     }
-    for (let k = 3; k + 3 < m; k += 3) arRasterV(Q, 0, k, k + 3, ramp, lvl);
+    for (let k = 3; k + 3 < m; k += 3) arRasterV(Q, 0, k, k + 3, ramp, lvl, TB, solid);
   }
 }
 arDrawMesh.P = new Float32Array(9);
 arDrawMesh.Q = new Float32Array(12);
+arDrawMesh.TB = [];
 
-// One triangle (view-space corners at a, b, c in P): projected, and filled where it's nearest.
-function arRasterV(P, a, b, c, ramp, lvl) {
+// One triangle (view-space corners at a, b, c in P): projected, and filled where it's nearest. HB: the
+// meteors' holes that might cut it (solid: whether a point is inside the thing it's part of).
+function arRasterV(P, a, b, c, ramp, lvl, HB, solid) {
   const V = ARCH.V, f = V.f, cx = V.cx, cy = V.cy;
   let w0 = 1 / P[a + 2], w1 = 1 / P[b + 2], w2 = 1 / P[c + 2];
   let x0 = cx + f * P[a] * w0, y0 = cy - f * P[a + 1] * w0, x1 = cx + f * P[b] * w1, y1 = cy - f * P[b + 1] * w1, x2 = cx + f * P[c] * w2, y2 = cy - f * P[c + 1] * w2;
@@ -1008,6 +1061,25 @@ function arRasterV(P, a, b, c, ramp, lvl) {
     if (eA2 > 0) lo = Math.max(lo, Math.ceil(-K2 / eA2 - 0.5 - 1e-7)); else if (eA2 < 0) hi = Math.min(hi, Math.floor(-K2 / eA2 - 0.5 + 1e-7)); else if (K2 < 0) continue;
     if (lo > hi) continue;
     let wv = ga * (lo + 0.5) + gb * py + gc, o = y * W + lo;
+    if (HB) { // the holes this row's rays pass through, and exactly where along it (each a chord of a circle, on screen)
+      const act = arRasterV.act, xa = arRasterV.xa, xb = arRasterV.xb, uy = (cy - py) / f, Fw = V.Fw, Up = V.Up, e0 = Fw[0] + Up[0] * uy, e1 = Fw[1] + Up[1] * uy, e2 = Fw[2] + Up[2] * uy, E2 = 1 + uy * uy;
+      let na = 0;
+      for (const q of HB) {
+        if (y < q.y0 || y > q.y1 || q.x1 < lo || q.x0 > hi) continue;
+        let a = lo, z = hi;
+        if (!q.full) {
+          const a0 = e0 * q.mx + e1 * q.my + e2 * q.mz, A2 = q.a1 * q.a1 - q.K, B = 2 * a0 * q.a1, disc = B * B - 4 * A2 * (a0 * a0 - q.K * E2);
+          if (A2 < 0) {
+            if (disc < 0) continue;
+            const sq = Math.sqrt(disc);
+            a = Math.floor(cx + f * (-B + sq) / (2 * A2) - 0.5) - 1; z = Math.ceil(cx + f * (-B - sq) / (2 * A2) - 0.5) + 1;
+            if (z < lo || a > hi) continue;
+          }
+        }
+        act[na] = q; xa[na] = a; xb[na] = z; na++;
+      }
+      if (na) { arRasterHoles(y, lo, hi, wv, ga, o, ramp, lvl, act, na, solid); continue; }
+    }
     for (let x = lo; x <= hi; x++, o++, wv += ga) {
       if (wv <= zb[o]) continue;
       zb[o] = wv;
@@ -1015,6 +1087,66 @@ function arRasterV(P, a, b, c, ramp, lvl) {
       buf[o] = ramp[i < 0 ? 0 : i > 9 ? 9 : i];
     }
   }
+}
+
+arRasterV.act = []; arRasterV.xa = new Int32Array(512); arRasterV.xb = new Int32Array(512);
+// A row of a triangle where a meteor's hole might be: each pixel back into the world, and inside a hole
+// it's gone. Through it you see what's behind; or, in something solid (the pyramid), the hole's far
+// side. Round its edge, a rim: molten at first, then scorched.
+function arRasterHoles(y, lo, hi, wv, ga, o, ramp, lvl, act, na, solid) {
+  const A = ARCH, V = A.V, C = V.C, Rt = V.Rt, Up = V.Up, Fw = V.Fw, f = V.f, cx = V.cx, uy = (V.cy - (y + 0.5)) / f;
+  const buf = A.buf, zb = A.zb, D = A.dith, fk = A.fogK, LAVA = AR_RAMPS[AM.lava], xa = arRasterV.xa, xb = arRasterV.xb;
+  const ex = Fw[0] + Up[0] * uy, ey = Fw[1] + Up[1] * uy, ez = Fw[2] + Up[2] * uy; // (the ray's direction, its view z 1: along it, s is the depth)
+  for (let x = lo; x <= hi; x++, o++, wv += ga) {
+    if (wv <= zb[o]) continue;
+    let k = 0;
+    while (k < na && (x < xa[k] || x > xb[k])) k++;
+    if (k === na) { // (no hole near this pixel)
+      zb[o] = wv;
+      const z4 = fk / wv, fg = z4 < 1023 ? AR_FOGLUT[z4 | 0] : 1, i = (lvl + (AR_HAZE - lvl) * fg + D[o]) | 0;
+      buf[o] = ramp[i < 0 ? 0 : i > 9 ? 9 : i];
+      continue;
+    }
+    const ux = (x + 0.5 - cx) / f, dx = ex + Rt[0] * ux, dz = ez + Rt[2] * ux, vz = 1 / wv, wx = C[0] + dx * vz, wy = C[1] + ey * vz, wz = C[2] + dz * vz;
+    let hole = null, rim = 1, heat = 0;
+    for (; k < na; k++) {
+      const q = act[k];
+      if (x < xa[k] || x > xb[k] || vz < q.vz - q.R || vz > q.vz + q.R) continue; // (off its chord, or nearer or further than all of it)
+      const qx = wx - q.x, qy = wy - q.y, qz = wz - q.z, d2 = qx * qx + qy * qy + qz * qz;
+      if (d2 < q.r2) { hole = q; break; }
+      if (d2 < q.R2) { const u = (Math.sqrt(d2) - q.r) / (q.R - q.r); if (u < rim) { rim = u; heat = q.heat; } }
+    }
+    if (hole) { if (solid && !A.cz[o]) { A.cz[o] = 1; arCavity(o, x, dx, ey, dz, hole, act, na, solid); } continue; } // (once a pixel: its ray, through the holes, is the same whatever triangle finds it)
+    zb[o] = wv;
+    let L = lvl, rp = ramp;
+    if (rim < 1) { const hot = heat * Math.sqrt(heat) * (1 - rim) * 1.6; if (hot > 0.35) { rp = LAVA; L = 2 + 6 * Math.min(1, hot); } else L -= (1 - rim) * 2.4; }
+    const z4 = fk / wv, fg = z4 < 1023 ? AR_FOGLUT[z4 | 0] : 1, i = (L + (AR_HAZE - L) * fg + D[o]) | 0;
+    buf[o] = rp[i < 0 ? 0 : i > 9 ? 9 : i];
+  }
+}
+// Inside a hole in something solid: along the ray to the hole's far side (and on through any other hole
+// it runs into); if that's still inside the thing, it's the hole's inner wall, lit where it faces the sky.
+function arCavity(o, x, dx, dy, dz, b, act, na, solid) {
+  const A = ARCH, C = A.V.C, zb = A.zb, dd = dx * dx + dy * dy + dz * dz;
+  let s = 0, hb = b;
+  for (let it = 0; it < 4 && hb; it++) {
+    const mx = hb.x - C[0], my = hb.y - C[1], mz = hb.z - C[2], bm = (dx * mx + dy * my + dz * mz) / dd, disc = bm * bm - (mx * mx + my * my + mz * mz - hb.r2) / dd;
+    if (disc < 0) break;
+    s = bm + Math.sqrt(disc); b = hb; hb = null;
+    const px = C[0] + dx * s, py = C[1] + dy * s, pz = C[2] + dz * s;
+    for (let k = 0; k < na; k++) { const q = act[k]; if (q === b || x < arRasterV.xa[k] || x > arRasterV.xb[k]) continue; const qx = px - q.x, qy = py - q.y, qz = pz - q.z; if (qx * qx + qy * qy + qz * qz < q.r2 * 0.995) { hb = q; break; } }
+  }
+  const px = C[0] + dx * s, py = C[1] + dy * s, pz = C[2] + dz * s;
+  if (s <= 0 || !solid(px, py, pz)) return; // (out the other side: you see through)
+  const w2 = 1 / s;
+  if (w2 <= zb[o]) return;
+  zb[o] = w2;
+  const ir = 1 / b.r, ny = (b.y - py) * ir, l = ((b.x - px) * AR_LS[0] + (b.y - py) * AR_LS[1] + (b.z - pz) * AR_LS[2]) * ir, hot = b.heat * b.heat * smooth01(0.15, 0.85, ny);
+  let L, rp;
+  if (hot > 0.22) { rp = AR_RAMPS[AM.lava]; L = 1 + 7.5 * hot; } // (molten at the bottom, for a while)
+  else { rp = AR_RAMPS[AM.iron]; L = 0.4 + 2.8 * Math.max(0, l) + (b.heat > 0 && hash01(Math.floor(px * 3) + Math.floor(pz * 3) * 131, Math.floor(py * 3), 9937) < 0.08 * b.heat ? 4 : 0); } // (scorched walls, lit where they face the sky; embers)
+  const z4 = A.fogK * s, fg = z4 < 1023 ? AR_FOGLUT[z4 | 0] : 1, i = (L + (AR_HAZE - L) * fg + A.dith[o]) | 0;
+  A.buf[o] = rp[i < 0 ? 0 : i > 9 ? 9 : i];
 }
 
 function arProj(V, x, y, z) {
@@ -1027,15 +1159,20 @@ function arProj(V, x, y, z) {
 // A tall, thin, faceless figure in black, seen from behind, its edges soft. Rows of it slip sideways,
 // and through the tears show the things you ate: worse near what you destroyed, and while a tablet
 // reads; alone and still, it settles. (F: you, or an afterimage you left blinking, in the ghost's
-// colours and coming apart.)
+// colours and coming apart.) Jumping, your legs tuck and your shadow stays on the floor; you land
+// squashed. Far off, you're never less than F.minH pixels tall; wrecked by a meteor, there's only a
+// flicker of you left, still going.
 function arDrawFigure(V, F = ARCH.fig) {
-  const A = ARCH, fy = F.y || 0, ft = arProj(V, F.x, fy, F.z), hd = arProj(V, F.x, fy + AR_FIG, F.z);
+  const A = ARCH, jy = F.jy || 0, air = jy > 0 ? 1 : 0, land = F.land || 0, fy = (F.y || 0) + jy;
+  const tall = AR_FIG * (1 - 0.09 * land + air * 0.05 * clamp(F.jv / AR_JUMP.v, 0, 1));
+  const ft = arProj(V, F.x, fy, F.z), hd = arProj(V, F.x, fy + tall, F.z);
   if (!ft || !hd || F.hide) return;
-  const Hp = ft[1] - hd[1];
-  if (Hp < 2) return;
+  let Hp = ft[1] - hd[1];
+  if (Hp < (F.minH || 2)) { if (!F.minH || Hp < 0.2) return; Hp = F.minH; hd[1] = ft[1] - Hp; }
+  if (jy > 0.02) arDrawShadow(V, F, jy);
   if (!F.after) { setPlayerScreen(ft[0], hd[1] + Hp * 0.5); A.figS = [ft[0], hd[1] + Hp * 0.5]; }
-  const cBody = F.after ? AR_FIGC.ghost : AR_FIGC.body, cEdge = F.after ? AR_FIGC.rim : AR_FIGC.edge;
-  const w = A.w, h = A.h, buf = A.buf, zb = A.zb, wf = 1 / Math.max(AR_NEARZ, ft[2] - 0.35), g = F.g, R = Math.random;
+  const cBody = F.after ? AR_FIGC.ghost : AR_FIGC.body, cEdge = F.after ? AR_FIGC.rim : F.lit ? AR_FIGC.lit : AR_FIGC.edge;
+  const w = A.w, h = A.h, buf = A.buf, zb = A.zb, wf = 1 / Math.max(AR_NEARZ, ft[2] - 0.35), g = F.wreck ? 1 : F.g, R = Math.random, wr = F.wreck ? 0.3 : 0;
   const rows = Math.ceil(Hp) + 1, top = Math.round(hd[1]), cx0 = ft[0];
   // the glitch: bands of rows slipped sideways, some showing what you ate; remade every few frames
   if (!F.bands || F.bands.length !== rows || A.t > F.bandT) {
@@ -1057,11 +1194,11 @@ function arDrawFigure(V, F = ARCH.fig) {
     if (v < 0.145) { const q = (v - 0.075) / 0.07; if (q > -1 && q < 1) spans.push(0.064 * Math.sqrt(1 - q * q), 0); }
     else if (v < 0.175) spans.push(0.03, 0);
     if (v >= 0.165 && v < 0.47) spans.push(v < 0.215 ? 0.05 + 0.068 * smooth01(0.165, 0.215, v) : 0.118 - 0.03 * (v - 0.215) / 0.255, 0);
-    if (v >= 0.47 && v < 0.87) { const q = (v - 0.47) / 0.4; spans.push(0.088 + 0.034 * q, sway * q * q * 0.025); }
+    if (v >= 0.47 && v < 0.87) { const q = (v - 0.47) / 0.4; spans.push(0.088 + (0.034 + air * 0.025) * q, sway * q * q * 0.025); }
     for (const sg of [-1, 1]) {
-      const sw = Math.sin(ph + (sg > 0 ? Math.PI : 0)) * walk, end = 0.585 - 0.05 * Math.max(0, sw);
-      if (v >= 0.2 && v < end) spans.push(0.022, sg * (0.112 + (v - 0.2) * 0.035) + sway * 0.004);
-      const lift = 0.045 * Math.max(0, -sw);
+      const sw = Math.sin(ph + (sg > 0 ? Math.PI : 0)) * walk, end = 0.585 - 0.05 * Math.max(0, sw) - air * 0.07;
+      if (v >= 0.2 && v < end) spans.push(0.022, sg * (0.112 + air * 0.02 + (v - 0.2) * 0.035) + sway * 0.004);
+      const lift = 0.045 * Math.max(0, -sw) + air * 0.06;
       if (v >= 0.86 && v < 1 - lift) spans.push(v > 0.965 - lift ? 0.026 : 0.02, sg * 0.038);
     }
     if (!spans.length) continue;
@@ -1070,14 +1207,26 @@ function arDrawFigure(V, F = ARCH.fig) {
       const half = spans[k] * Hp, mid = cx0 + spans[k + 1] * Hp;
       let xl = Math.round(mid - half), xr = Math.round(mid + half) - 1;
       if (xr < xl) xr = xl;
-      if (g > 0.3 && dx) for (let x = xl; x <= xr; x++) plot(x + F.ghost * Math.round(1 + g * 3), y, AR_FIGC.ghost); // (a ghost of you, slipped)
+      if (g > 0.3 && dx && !wr) for (let x = xl; x <= xr; x++) plot(x + F.ghost * Math.round(1 + g * 3), y, AR_FIGC.ghost); // (a ghost of you, slipped)
       for (let x = xl; x <= xr; x++) {
-        const edge = x === xl || x === xr;
-        if (edge && R() < 0.22 + g * 0.3) continue; // (half there)
-        const c = tile ? tile[((y + F.seed) & 15) * 16 + ((x + F.seed * 3) & 15)] : edge ? cEdge : cBody;
+        const edge = x === xl || x === xr || (F.lit && r < 1);
+        if (edge && R() < (F.lit ? 0.12 : 0.22 + g * 0.3)) continue; // (half there)
+        if (wr && R() > wr) continue; // (wrecked: a flicker of you)
+        const c = tile ? tile[((y + F.seed) & 15) * 16 + ((x + F.seed * 3) & 15)] : wr ? (R() < 0.6 ? AR_FIGC.ghost : AR_FIGC.rim) : edge ? cEdge : cBody;
         plot(x + dx, y, c);
       }
     }
+  }
+}
+// Your shadow, on the floor under you while you're in the air: smaller the higher you are.
+function arDrawShadow(V, F, jy) {
+  const A = ARCH, c = arProj(V, F.x, F.y || 0, F.z);
+  if (!c) return;
+  const w = A.w, h = A.h, buf = A.buf, zb = A.zb, ws = 1 / Math.max(AR_NEARZ, c[2] - 0.5), rx = V.f * 0.3 * (1 - jy * 0.3) / c[2], ry = Math.max(0.6, rx * 0.3);
+  for (let y = Math.floor(c[1] - ry); y <= Math.ceil(c[1] + ry); y++) for (let x = Math.floor(c[0] - rx); x <= Math.ceil(c[0] + rx); x++) {
+    if (x < 0 || y < 0 || x >= w || y >= h || ((x + y) & 1) || ((x - c[0]) / rx) ** 2 + ((y - c[1]) / ry) ** 2 > 1) continue;
+    const o = y * w + x;
+    if (zb[o] <= ws) buf[o] = AR_FIGC.body; // (on the floor, not on what's in front of it)
   }
 }
 function arDrawTrail(V) {
@@ -1166,7 +1315,7 @@ function archOverlay() {
     const cap = clamp(Math.round(vh * 0.12), 14, 36);
     if (!A.card || A.card.cap !== cap) {
       const Hn = AR_HALLS[A.cardSec], sc = Math.max(2, Math.round(cap / 6));
-      A.card = { cap, sc, num: textSprite(Hn.n, TITLE_COL.top, sc, '#100a18'), h: FONT_H * sc + sc, name: hintSprite(Hn.name), hint: first ? hintSprite(matchMedia('(pointer: coarse)').matches ? 'hold to walk' : 'WASD to walk, mouse to look, space to blink') : null };
+      A.card = { cap, sc, num: textSprite(Hn.n, TITLE_COL.top, sc, '#100a18'), h: FONT_H * sc + sc, name: hintSprite(Hn.name), hint: first ? hintSprite(matchMedia('(pointer: coarse)').matches ? 'hold to walk' : 'WASD to walk, mouse to look, shift to blink, space to jump') : null };
     }
     const Cd = A.card, y0 = Math.round(vh * 0.16);
     ctx.save();

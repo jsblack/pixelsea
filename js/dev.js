@@ -2,7 +2,8 @@
 // ---------------------------------------------------------------------------
 // Dev overlay. Always available for now (single player); gate it again by
 // making DEV.enabled depend on something like ?dev before a public release.
-//   Shift+D  toggles dev mode: the stats panel (the build, stage, progress
+//   Shift+D  toggles dev mode (so does `, which in the Archive is the only
+//            way: Shift blinks there): the stats panel (the build, stage, progress
 //            to the next evolution, run time, fps, nearest coast) and the
 //            keys below.
 //            The keys below do nothing while dev mode is off.
@@ -33,7 +34,8 @@ const DEV = {
 
 addEventListener('keydown', e => {
   if (!DEV.enabled || e.repeat) return;
-  if (e.code === 'KeyD' && e.shiftKey) {
+  // Shift+D, or ` (in the Archive only `: there Shift is the blink, and D steps aside)
+  if (e.code === 'Backquote' || (e.code === 'KeyD' && e.shiftKey && !ARCH.on)) {
     DEV.panel = !DEV.panel;
     if (!DEV.panel) DEV.hit = false; // leaving dev mode hides the hitboxes too
     devPanel();
@@ -41,7 +43,7 @@ addEventListener('keydown', e => {
     e.preventDefault();
     return;
   }
-  if (!DEV.panel) return; // every other dev key needs dev mode (Shift+D)
+  if (!DEV.panel) return; // every other dev key needs dev mode (Shift+D or `)
   if (e.code === 'KeyH' && !e.shiftKey) {
     DEV.hit = !DEV.hit;
     devPanel();
