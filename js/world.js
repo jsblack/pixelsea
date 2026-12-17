@@ -22,35 +22,33 @@ function getCell(cx, cy) {
 }
 
 function genCell(cx, cy) {
-  const R = rng(ihash(cx, cy, 101));
-  const ox = cx * CELL, oy = cy * CELL;
   const islands = [];
-  const origin = cx === 0 && cy === 0;
-  // along a chain: nearly every cell has an island, bigger, often joined up with lobes along
-  // the chain; out in the gaps between chains, the odd small one
-  const A = origin ? 1 : archAt(ox + CELL / 2, oy + CELL / 2);
-  if (origin || R() < 0.05 + 0.92 * A) {
-    const r = origin ? 50 : 17 + R() * 14 + A * (8 + R() * 20);
-    const I = makeIsland(ox + 104 + R() * 112, oy + 104 + R() * 112, r, R, 'main', cx + ',' + cy + ',0');
-    if (origin) {
-      I.cx = ox + 160; I.cy = oy + 150; I.mtn = null; I.landScale = 0.46;
-      setBounds(I);
-    } else if (A > 0.3) alongChain(I, R, A);
-    if (origin || offshore(I)) islands.push(I);
-  }
-  const nIslets = R() < 0.85 - A * 0.55 ? 0 : 1 + Math.floor(R() * (1 + A * 2.5));
+  const M = mainIsland(cx, cy);
+  if (M) islands.push(M);
+  // islets: most of them crowd round the bigger islands close by (this cell's or a
+  // neighbour's), the rest lie loose; each keeps to its own cell, so they never collide
+  const R = rng(ihash(cx, cy, 103)), ox = cx * CELL, oy = cy * CELL;
+  const D = cx === 0 && cy === 0 ? 1 : crowdAt(ox + CELL / 2, oy + CELL / 2);
+  const near = [];
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const J = mainIsland(cx + i, cy + j); if (J) near.push(J); }
+  const big = near.filter(J => J.r > 24);
+  const nIslets = R() < 0.82 - D * 0.62 ? 0 : 1 + Math.floor(R() * (1 + D * 3));
   for (let k = 0; k < nIslets; k++) {
-    for (let tries = 0; tries < 8; tries++) {
-      const r = 4 + R() * 9;
-      const m = r * 1.75 + 3;
-      const x = ox + m + R() * (CELL - 2 * m), y = oy + m + R() * (CELL - 2 * m);
-      const I = makeIsland(x, y, r, R, 'islet', cx + ',' + cy + ',' + (k + 1));
-      let ok = true;
-      for (const J of islands) {
-        const d = Math.hypot(J.cx - x, J.cy - y);
-        if (d < J.Rmax + I.Rmax + 10) { ok = false; break; }
+    for (let tries = 0; tries < 10; tries++) {
+      const r = 4 + 9 * Math.pow(R(), 1.4), m = r * 1.75 + 3;
+      const A = big.length && R() < 0.75 ? big[(R() * big.length) | 0] : null;
+      let x, y;
+      if (A) {
+        const a = R() * Math.PI * 2, d = A.Rmax + r * 1.8 + 12 + R() * R() * 70;
+        x = A.cx + Math.cos(a) * d; y = A.cy + Math.sin(a) * d;
+        if (x < ox + m || x > ox + CELL - m || y < oy + m || y > oy + CELL - m) continue;
+      } else {
+        x = ox + m + R() * (CELL - 2 * m); y = oy + m + R() * (CELL - 2 * m);
       }
-      if (ok && offshore(I)) { islands.push(I); break; }
+      const I = makeIsland(x, y, r, R, 'islet', cx + ',' + cy + ',' + (k + 1));
+      const clash = J => Math.hypot(J.cx - x, J.cy - y) < J.Rmax + I.Rmax + 10;
+      if (near.some(clash) || islands.some(clash)) continue;
+      if (offshore(I)) { islands.push(I); break; }
     }
   }
   return { cx, cy, islands };
@@ -58,13 +56,23 @@ function genCell(cx, cy) {
 
 // ---- the archipelago's shape -----------------------------------------------------------------
 // Islands run in winding chains, along the ridges where a broad, warped noise field crosses
-// its middle, on shallow banks; between the chains, a few km of open sea. (Seen from a sky
-// ship a grid of lone round islands looked like polka dots.)
+// its middle, with a few km of open sea between the chains. Along a chain they bunch up into
+// groups (a finer field), with open water between the groups, and each group stands on its
+// own shallow bank. A group has a few big islands and many small ones, unevenly spaced, the
+// biggest where it's thickest, and islets crowd round the big ones. (Seen from a sky ship a
+// grid of lone round islands looked like polka dots; later, from the floating island, one
+// island to a cell, all much the same size and lying the same way, looked like a planted field.)
 const ARCH_S = 4600;
 let ARCH_OFF = null; // the field is shifted so that a chain runs through the home island
+// Value noise with less of its lattice's grain: two layers turned against each other, so
+// its contours don't keep to the lattice's axes (one layer gave boxy chains, all right angles).
+function vnoise2(x, y, s) {
+  const n = vnoise(x, y, s) + vnoise(x * 0.8 - y * 0.6 + 31.7, x * 0.6 + y * 0.8 - 12.9, s + 1);
+  return clamp(0.5 + (n - 1) * 0.7, 0, 1); // (as spread out as one layer)
+}
 function archRaw(x, y) {
   const wx = vnoise(x / 9000 + 3.1, y / 9000 - 1.7, 4411) - 0.5, wy = vnoise(x / 9000 - 5.3, y / 9000 + 2.9, 4412) - 0.5;
-  return 1 - Math.abs(vnoise(x / ARCH_S + wx * 1.6, y / ARCH_S + wy * 1.6, 4410) - 0.5) * 2;
+  return 1 - Math.abs(vnoise2(x / ARCH_S + wx * 1.6, y / ARCH_S + wy * 1.6, 4410) - 0.5) * 2;
 }
 function archRidge(x, y) { // 1 along a chain
   if (!ARCH_OFF) {
@@ -77,16 +85,124 @@ function archRidge(x, y) { // 1 along a chain
   }
   return archRaw(x + ARCH_OFF[0], y + ARCH_OFF[1]);
 }
+// Not every ridge carries islands: a broad field picks out stretches of the network, so the
+// chains are separate arcs with open ocean round them, not a mesh of loops over the whole sea.
+// (Shifted too, so the chain through the home island carries on a good way either side.)
+const ARC_S = 14000;
+let ARC_OFF = null;
+function arcRaw(x, y) { return vnoise2(x / ARC_S + 1.9, y / ARC_S - 4.6, 4440); }
+function arcAt(x, y) {
+  if (!ARC_OFF) {
+    ARC_OFF = [0, 0];
+    for (let k = 0, best = -1; k < 400; k++) {
+      const a = k * 2.39996, r = Math.sqrt(k) * 900, px = Math.cos(a) * r, py = Math.sin(a) * r, v = arcRaw(px, py);
+      if (v > best) { best = v; ARC_OFF = [px - 160, py - 150]; }
+      if (v > 0.8) break;
+    }
+  }
+  return smooth01(0.44, 0.6, arcRaw(x + ARC_OFF[0], y + ARC_OFF[1]));
+}
 function archAt(x, y) {
   const home = 1 - Math.hypot(x - 160, y - 150) / 1400; // (the home waters are always busy)
-  return Math.max(smooth01(0.8, 0.95, archRidge(x, y)), home);
+  return Math.max(smooth01(0.8, 0.95, archRidge(x, y)) * arcAt(x, y), home);
 }
+// Where along a chain its islands bunch up: 1 in the thick of a group, 0 between groups.
+// (Shifted so the home island is in the thick of one.)
+const GROUP_S = 2600;
+let GROUP_OFF = null;
+function groupRaw(x, y) { return vnoise2(x / GROUP_S + 7.7, y / GROUP_S - 3.3, 4430); }
+function groupAt(x, y) {
+  if (!GROUP_OFF) {
+    GROUP_OFF = [0, 0];
+    for (let k = 0, best = -1; k < 400; k++) {
+      const a = k * 2.39996, r = Math.sqrt(k) * 180, px = Math.cos(a) * r, py = Math.sin(a) * r, v = groupRaw(px, py);
+      if (v > best) { best = v; GROUP_OFF = [px - 160, py - 150]; }
+      if (v > 0.78) break;
+    }
+  }
+  return smooth01(0.4, 0.62, groupRaw(x + GROUP_OFF[0], y + GROUP_OFF[1]));
+}
+// How crowded with islands a spot is, 0 to 1: a little all along a chain, most in its groups.
+function crowdAt(x, y) {
+  const home = 1 - Math.hypot(x - 160, y - 150) / 1400;
+  return Math.max(archAt(x, y) * (0.12 + 0.88 * groupAt(x, y)), home);
+}
+
+// The shallow banks the islands stand on: broad under a group, a thin ridge along the rest of
+// the chain. It changes over hundreds of units and every pixel of sea needs it, so it's worked
+// out on a lattice (kept in a small hash table) and blended between.
+const BANK_G = 48, BANK_N = 8192;
+const bankI = new Int32Array(BANK_N).fill(-2147483648), bankJ = new Int32Array(BANK_N), bankV = new Float32Array(BANK_N);
+function bankNode(i, j) {
+  const h = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) & (BANK_N - 1);
+  if (bankI[h] === i && bankJ[h] === j) return bankV[h];
+  const x = i * BANK_G, y = j * BANK_G, ch = smooth01(0.6, 0.97, archRidge(x, y));
+  const v = ch > 0 ? ch * arcAt(x, y) * (0.3 + 0.7 * groupAt(x, y)) * 0.55 : 0;
+  bankI[h] = i; bankJ[h] = j; bankV[h] = v;
+  return v;
+}
+function bankAt(x, y) {
+  const fx = x / BANK_G, fy = y / BANK_G, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
+  const a = bankNode(i, j), b = bankNode(i + 1, j), c = bankNode(i, j + 1), d = bankNode(i + 1, j + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+// Each cell has at most one main island, anywhere in it. Where two from neighbouring cells
+// would crowd each other the smaller is left out, so they space out unevenly but never
+// overlap. (rawMain is a cell's candidate; mainIsland is what's left of it after that.)
+const MAIN_GAP = 26;    // open water kept between main islands, beyond their reach
+const ISLE_RMAX = 165;  // the furthest any island reaches from its middle, lobes and all
+const mainCache = new Map();
+function rawMain(cx, cy) {
+  const key = cx + ',' + cy;
+  let I = mainCache.get(key);
+  if (I !== undefined) return I;
+  const R = rng(ihash(cx, cy, 101)), ox = cx * CELL, oy = cy * CELL, id = key + ',0';
+  I = null;
+  if (cx === 0 && cy === 0) { // the home island (drawn from its rolls exactly as it always was)
+    R(); R();
+    I = makeIsland(ox + 160, oy + 150, 50, R, 'main', id);
+    I.mtn = null; I.landScale = 0.46; I.rank = Infinity;
+    setBounds(I);
+  } else {
+    const x = ox + 40 + R() * (CELL - 80), y = oy + 40 + R() * (CELL - 80), D = crowdAt(x, y);
+    if (R() < 0.03 + 0.93 * D) {
+      // many small, a few big: the big ones where the group is thickest
+      I = makeIsland(x, y, 14 + (16 + 58 * D) * R() ** 1.5, R, 'main', id);
+      const A = archAt(x, y);
+      if (A > 0.3) alongChain(I, R, A);
+      if (I.Rmax > ISLE_RMAX) scaleIsland(I, ISLE_RMAX / I.Rmax);
+      I.rank = I.Rmax + hash01(cx, cy, 105);
+      if (!offshore(I)) I = null;
+    }
+  }
+  mainCache.set(key, I);
+  return I;
+}
+function mainIsland(cx, cy) {
+  const I = rawMain(cx, cy);
+  if (!I) return null;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    if (!i && !j) continue;
+    const J = rawMain(cx + i, cy + j);
+    if (J && J.rank > I.rank && Math.hypot(J.cx - I.cx, J.cy - I.cy) < J.Rmax + I.Rmax + MAIN_GAP) return null;
+  }
+  return I;
+}
+function scaleIsland(I, f) {
+  I.r *= f;
+  for (const lb of I.lobes) { lb.x *= f; lb.y *= f; }
+  if (I.mtn) { I.mtn.x = I.cx + (I.mtn.x - I.cx) * f; I.mtn.y = I.cy + (I.mtn.y - I.cy) * f; I.mtn.r *= f; }
+  setBounds(I);
+}
+
 // An island on a chain lies along it (the way the chain runs: across the ridge field's
 // slope), drawn out long, and the bigger ones grow a lobe or two along it, so neighbours
-// reach toward each other and join up.
+// reach toward each other and join up. The small ones lie any which way.
 function alongChain(I, R, A) {
   const e = 60, g1 = archRidge(I.cx + e, I.cy) - archRidge(I.cx - e, I.cy), g2 = archRidge(I.cx, I.cy + e) - archRidge(I.cx, I.cy - e), gl = Math.hypot(g1, g2) || 1;
-  const tx = -g2 / gl, ty = g1 / gl, rot = Math.atan2(ty, tx) + (R() - 0.5) * 1.1, el = 1.05 + R() * 0.6 * A;
+  const big = clamp((I.r - 14) / 36, 0, 1);
+  const tx = -g2 / gl, ty = g1 / gl, rot = Math.atan2(ty, tx) + (R() - 0.5) * (1.1 + 2 * (1 - big)), el = 1.05 + R() * 0.6 * A * (0.4 + 0.6 * big);
   I.cos = Math.cos(rot); I.sin = Math.sin(rot); I.sx = el; I.sy = 1 / el;
   if (I.r > 22 && R() < A * 0.9) {
     const n = 1 + (R() < 0.55 ? 1 : 0);
@@ -181,7 +297,7 @@ function landHeight(I, f, x, y) {
 // is drawn from a much broader, smoother field instead.
 let BASE_OCT = 5;
 function baseDepth(x, y) {
-  const bank = smooth01(0.6, 0.97, archRidge(x, y)) * 0.55; // (the chains stand on shallow banks)
+  const bank = bankAt(x, y);
   if (BASE_OCT <= 0) return Math.min(-0.25, -0.79 + (fbm(x / 30000, y / 30000, 998, 2) - 0.5) * 0.42 + (vnoise(x / 6000, y / 6000, 997) - 0.5) * 0.12 + bank * 0.5); // open ocean, seen from very high
   // domain-warped so the deep-sea basins get organic, wandering edges
   const qx = x * 0.0034 + (fbm(x * 0.006, y * 0.006, 555, 2) - 0.5) * 2.2;
@@ -221,7 +337,7 @@ function fieldAt(x, y, list, cb, cs, mm) {
 }
 
 function islandsNear(x0, y0, x1, y1) {
-  const M = 260;
+  const M = 330; // (an island's shallows reach up to about 2.15 ISLE_RMAX, from up to 40 inside its cell)
   const cx0 = Math.floor((x0 - M) / CELL), cx1 = Math.floor((x1 + M) / CELL);
   const cy0 = Math.floor((y0 - M) / CELL), cy1 = Math.floor((y1 + M) / CELL);
   const out = [];
@@ -238,8 +354,9 @@ function islandsNear(x0, y0, x1, y1) {
 
 // islands whose content box intersects a rect
 function islandsInRect(x0, y0, x1, y1) {
-  const cx0 = Math.floor((x0 - 140) / CELL), cx1 = Math.floor((x1 + 140) / CELL);
-  const cy0 = Math.floor((y0 - 140) / CELL), cy1 = Math.floor((y1 + 140) / CELL);
+  const M = 180; // (its box reaches ISLE_RMAX and some past its middle)
+  const cx0 = Math.floor((x0 - M) / CELL), cx1 = Math.floor((x1 + M) / CELL);
+  const cy0 = Math.floor((y0 - M) / CELL), cy1 = Math.floor((y1 + M) / CELL);
   const out = [];
   for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
     for (const I of getCell(cx, cy).islands) {
@@ -562,13 +679,16 @@ function genChunk(R, kx, ky) {
 
 const T_DECK = 11; // decal over water (piers): not sailable, no surf
 const ISLAND_LOD = 0.25; // zoomed out further, islands are bare terrain (no buildings, decals or harbour life)
-const ISLAND_FIT_MAX = 300;      // the biggest island's size (lobes and all), for the fade-out rule
+const ISLAND_FIT_MAX = Math.ceil(2 * ISLE_RMAX * 0.85); // the biggest island's size (lobes and all), for the fade-out rule
 // Zoomed out as far as the floating island sees, islands under a few pixels
 // are left out of the terrain (they would only speckle the sea), so the
 // archipelago thins out smallest first and is gone a few km into its growth.
-const ISLAND_FADE_R = 0.065, ISLAND_MIN_PX = 4.5;
-const ISLAND_TERRAIN_R = ISLAND_MIN_PX / ISLAND_FIT_MAX; // below this zoom none are left
-function islandShown(I, R) { return R >= ISLAND_FADE_R || 2 * I.Rmax * 0.85 * R >= ISLAND_MIN_PX; }
+// The cut grows as the view widens (4.5px as it starts, 8px by the floating
+// island's first view), so from up there a group shows only its bigger islands.
+const ISLAND_FADE_R = 0.065, ISLAND_MIN_PX = 4.5, ISLAND_MIN_PX_FAR = 8;
+function islandMinPx(R) { return ISLAND_MIN_PX + (ISLAND_MIN_PX_FAR - ISLAND_MIN_PX) * smooth01(ISLAND_FADE_R, 0.04, R); }
+const ISLAND_TERRAIN_R = ISLAND_MIN_PX_FAR / ISLAND_FIT_MAX; // below this zoom none are left
+function islandShown(I, R) { return R >= ISLAND_FADE_R || 2 * I.Rmax * 0.85 * R >= islandMinPx(R); }
 
 // Forget cached chunks overlapping a world rect (e.g. after a pier is eaten).
 function invalidateChunks(x0, y0, x1, y1) {
@@ -597,6 +717,13 @@ function evictCaches(camx, camy) {
     const ccx = camx / CELL, ccy = camy / CELL;
     for (const [k, c] of cellCache) {
       if (Math.abs(c.cx - ccx) > 6 || Math.abs(c.cy - ccy) > 6) cellCache.delete(k);
+    }
+  }
+  if (mainCache.size > 600) {
+    const ccx = Math.floor(camx / CELL), ccy = Math.floor(camy / CELL);
+    for (const k of mainCache.keys()) {
+      const i = k.indexOf(','), cx = +k.slice(0, i), cy = +k.slice(i + 1);
+      if (Math.abs(cx - ccx) > 8 || Math.abs(cy - ccy) > 8) mainCache.delete(k);
     }
   }
 }
