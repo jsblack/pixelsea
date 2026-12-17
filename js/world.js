@@ -26,12 +26,18 @@ function genCell(cx, cy) {
   const ox = cx * CELL, oy = cy * CELL;
   const islands = [];
   const origin = cx === 0 && cy === 0;
-  // along a chain: nearly every cell has an island, bigger, often joined up with lobes along
-  // the chain; out in the gaps between chains, the odd small one
-  const A = origin ? 1 : archAt(ox + CELL / 2, oy + CELL / 2);
+  // along a chain: nearly every cell in one of its groups has an island, often joined up
+  // with lobes along the chain; out in the gaps between groups and chains, the odd small one
+  const mx = ox + CELL / 2, my = oy + CELL / 2;
+  const A = origin ? 1 : archAt(mx, my);
   if (origin || R() < 0.05 + 0.92 * A) {
-    const r = origin ? 50 : 17 + R() * 14 + A * (8 + R() * 20);
-    const I = makeIsland(ox + 104 + R() * 112, oy + 104 + R() * 112, r, R, 'main', cx + ',' + cy + ',0');
+    // mostly small, the odd big one, and the big ones bunched in some groups and not others
+    // (a cell grid of look-alikes read as polka dots from the sky ship and floating island)
+    const big = Math.pow(R(), 1.8) * (18 + 20 * vnoise(mx / 2600, my / 2600, 4421));
+    const r = origin ? 50 : 15 + R() * 8 + A * (3 + R() * 2 + big);
+    // small ones wander right across their cell; big ones keep clear of the neighbours
+    const j = Math.max(40, Math.min(100, 150 - r * 1.6));
+    const I = makeIsland(mx + (R() * 2 - 1) * j, my + (R() * 2 - 1) * j, r, R, 'main', cx + ',' + cy + ',0');
     if (origin) {
       I.cx = ox + 160; I.cy = oy + 150; I.mtn = null; I.landScale = 0.46;
       setBounds(I);
@@ -39,11 +45,17 @@ function genCell(cx, cy) {
     if (origin || offshore(I)) islands.push(I);
   }
   const nIslets = R() < 0.85 - A * 0.55 ? 0 : 1 + Math.floor(R() * (1 + A * 2.5));
+  const host = islands[0];
   for (let k = 0; k < nIslets; k++) {
     for (let tries = 0; tries < 8; tries++) {
       const r = 4 + R() * 9;
       const m = r * 1.75 + 3;
-      const x = ox + m + R() * (CELL - 2 * m), y = oy + m + R() * (CELL - 2 * m);
+      let x, y;
+      if (host && R() < 0.65) { // most hug a bigger island, off its shore, as real islets do
+        const a = R() * Math.PI * 2, d = host.Rmax + r * 1.75 + 12 + R() * 50;
+        x = host.cx + Math.cos(a) * d; y = host.cy + Math.sin(a) * d;
+        if (x < ox + m || x > ox + CELL - m || y < oy + m || y > oy + CELL - m) continue;
+      } else { x = ox + m + R() * (CELL - 2 * m); y = oy + m + R() * (CELL - 2 * m); }
       const I = makeIsland(x, y, r, R, 'islet', cx + ',' + cy + ',' + (k + 1));
       let ok = true;
       for (const J of islands) {
@@ -78,15 +90,18 @@ function archRidge(x, y) { // 1 along a chain
   return archRaw(x + ARCH_OFF[0], y + ARCH_OFF[1]);
 }
 function archAt(x, y) {
-  const home = 1 - Math.hypot(x - 160, y - 150) / 1400; // (the home waters are always busy)
-  return Math.max(smooth01(0.8, 0.95, archRidge(x, y)), home);
+  const dh = Math.hypot(x - 160, y - 150), home = 1 - dh / 1400; // (the home waters are always busy)
+  // a chain runs in groups of islands a few km long, with open sea between them (but the
+  // chain through the home waters runs unbroken for the first few km)
+  const groups = Math.max(smooth01(0.38, 0.62, fbm(x / 1500, y / 1500, 4420, 2)), 1 - dh / 3500);
+  return Math.max(smooth01(0.8, 0.95, archRidge(x, y)) * groups, home);
 }
 // An island on a chain lies along it (the way the chain runs: across the ridge field's
 // slope), drawn out long, and the bigger ones grow a lobe or two along it, so neighbours
 // reach toward each other and join up.
 function alongChain(I, R, A) {
   const e = 60, g1 = archRidge(I.cx + e, I.cy) - archRidge(I.cx - e, I.cy), g2 = archRidge(I.cx, I.cy + e) - archRidge(I.cx, I.cy - e), gl = Math.hypot(g1, g2) || 1;
-  const tx = -g2 / gl, ty = g1 / gl, rot = Math.atan2(ty, tx) + (R() - 0.5) * 1.1, el = 1.05 + R() * 0.6 * A;
+  const tx = -g2 / gl, ty = g1 / gl, rot = Math.atan2(ty, tx) + (R() - 0.5) * 1.8, el = 1.05 + R() * 0.6 * A;
   I.cos = Math.cos(rot); I.sin = Math.sin(rot); I.sx = el; I.sy = 1 / el;
   if (I.r > 22 && R() < A * 0.9) {
     const n = 1 + (R() < 0.55 ? 1 : 0);
@@ -566,7 +581,7 @@ const ISLAND_FIT_MAX = 300;      // the biggest island's size (lobes and all), f
 // Zoomed out as far as the floating island sees, islands under a few pixels
 // are left out of the terrain (they would only speckle the sea), so the
 // archipelago thins out smallest first and is gone a few km into its growth.
-const ISLAND_FADE_R = 0.065, ISLAND_MIN_PX = 4.5;
+const ISLAND_FADE_R = 0.065, ISLAND_MIN_PX = 7;
 const ISLAND_TERRAIN_R = ISLAND_MIN_PX / ISLAND_FIT_MAX; // below this zoom none are left
 function islandShown(I, R) { return R >= ISLAND_FADE_R || 2 * I.Rmax * 0.85 * R >= ISLAND_MIN_PX; }
 
