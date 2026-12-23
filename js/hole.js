@@ -13,8 +13,8 @@
 // toward the core and swings back out through the arms, turning a little each
 // time round (a rosette). Speed up or slow down to swing out wider or dive in
 // deeper (there's no aiming: since 2026-12-08 the rosette alone carries you
-// across the disk). A dotted line shows where you'll go. Everything within your reach is torn in, and you
-// leave a dark trail through the glow of the arms.
+// across the disk, so there's no dotted line ahead either). Everything within
+// your reach is torn in, and you leave a dark trail through the glow of the arms.
 // What you catch goes into your accretion disk, and you swallow it from there
 // only so fast (a share of yourself a second: the more you are, the faster you
 // grow); the fuller the disk, the brighter it burns and the harder your jets
@@ -367,7 +367,6 @@ function holeRender() {
     const ramp = b2 > a * 0.95 ? 1 : a > g2 * 1.4 ? 2 : 0;
     buf[o] = GAL_RAMPS[ramp][Math.min(nL - 1, l | 0)];
   }
-  ballDrawPath(GAL_PATH, true);
   // the core's black hole: its disk, then it bends everything round it
   const cr = CORE_R * 0.3;
   if (!G.merge || G.merge.t < MERGE_ONE) {
@@ -387,8 +386,6 @@ function holeRender() {
   if (bp) setPlayerScreen(bp[0], bp[1]);
   if (G.open && !G.merge && !B.intro) ballPointTo(G.core, CORE_R, '#e0b0ff', '#f4e4ff', 'THE CORE');
 }
-
-const GAL_PATH = ['#ffffff', '#f4e4ff', '#e0b0ff', '#b070f0'].map(c => pk(c)); // (the line ahead, over the disk)
 
 // The swirl, at the very end: everything drawn pulled in toward the middle (by scale s) and
 // wound round (by up to tw radians, the inner parts most); galSwirlBack undoes it, for the glow.
