@@ -9,7 +9,6 @@
 //   hards()   spheres you glance off (a core too hard for you yet): [{ c, R, b }]
 //   targets(tau)  the spheres you'd slam into, tau s from now (for the line
 //             ahead): [{ c, R, b }]
-//   flat      (the galaxy) stay in its plane, y = 0
 //   light     { L } a sun at infinity (unit vector), or { Lpos } a point light
 //   intro(I, e, cam)  the camera's way in (e: 0..1), changing cam in place
 //   drawBack / drawMid / drawPost / drawOver  hooks while drawing (see ballRender)
@@ -89,11 +88,10 @@ function wellPull(W, p, out) {
   const dx = p[0] - W.c[0], dy = p[1] - W.c[1], dz = p[2] - W.c[2], r = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9, k = -W.g(r) / r;
   out[0] = dx * k; out[1] = dy * k; out[2] = dz * k;
 }
-function orbitStep(st, W, hards, h, flat) {
+function orbitStep(st, W, hards, h) {
   wellPull(W, st.p, _oa); st.v = vadd(st.v, _oa, h / 2);
   st.p = vadd(st.p, st.v, h);
   wellPull(W, st.p, _oa); st.v = vadd(st.v, _oa, h / 2);
-  if (flat) { st.p[1] = 0; st.v[1] = 0; }
   let hit = null;
   for (const s of hards) {
     const d = vsub(st.p, s.c), dl = vlen(d), lim = s.R + st.r;
@@ -109,19 +107,17 @@ function orbitStep(st, W, hards, h, flat) {
 }
 
 // The controls: thr (+1 speed up, -1 slow down) and aim (-1 left .. +1 right). None while locked
-// (set pieces). canAim false: speed only (the galaxy, where you just sweep round the disk).
-function ballInput(lock, canAim = true) {
+// (set pieces).
+function ballInput(lock) {
   let thr = 0, aim = 0;
   if (!lock) {
     if (keys.KeyW || keys.ArrowUp || keys.Space || keys.ShiftLeft || keys.ShiftRight) thr += 1;
     if (keys.KeyS || keys.ArrowDown) thr -= 1;
-    if (canAim && (keys.KeyA || keys.ArrowLeft)) aim -= 1;
-    if (canAim && (keys.KeyD || keys.ArrowRight)) aim += 1;
+    if (keys.KeyA || keys.ArrowLeft) aim -= 1;
+    if (keys.KeyD || keys.ArrowRight) aim += 1;
     thr = clamp(thr, -1, 1);
     if (!thr && !aim && touch.active) { // (the pointer: above you speeds you up, below slows you, to the side aims)
-      let [dx, dy] = pointerFromPlayer();
-      if (!canAim) dx = 0;
-      const l = Math.hypot(dx, dy);
+      const [dx, dy] = pointerFromPlayer(), l = Math.hypot(dx, dy);
       if (l > 12) { const k = clamp(l / (innerHeight * 0.25), 0, 1) / l; aim = dx * k; thr = -dy * k; }
     }
   }
@@ -131,7 +127,7 @@ function ballInput(lock, canAim = true) {
 
 // Speeding up and slowing down (the orbit's energy follows, within the well's bounds), and aiming:
 // your way swung toward the side you push on screen.
-function ballSteer(st, W, ctl, h, flat) {
+function ballSteer(st, W, ctl, h) {
   const sp = vlen(st.v), u = sp > 1e-9 ? vscale(st.v, 1 / sp) : BALL.F, push = W.vs * speedMult(); // (Full Steam)
   if (ctl.thr) {
     const s2 = Math.max(0, sp + ctl.thr * BALL_THRUST * push * h);
@@ -140,7 +136,6 @@ function ballSteer(st, W, ctl, h, flat) {
   }
   if (ctl.aim && sp > 1e-9) {
     let s = vsub(VCAM.R, vscale(u, vdot(VCAM.R, u)));
-    if (flat) s[1] = 0;
     const sl = vlen(s);
     if (sl > 1e-3) {
       s = vscale(s, 1 / sl);
@@ -191,8 +186,8 @@ function ballFly(dt, Wd, ctl) {
       else { tr.t += h; [st.p, st.v] = transitAt(tr, tr.t); }
       if (tr.step ? tr.done : tr.t >= tr.T) { const a = tr.arrive; B.tr = null; B.p = st.p; B.v = st.v; if (a) a(); st.E = B.E; st.v = B.v; }
     } else if (Wd.prim) {
-      ballSteer(st, Wd.prim, ctl, h, Wd.flat);
-      const hit = orbitStep(st, Wd.prim, hards, h, Wd.flat);
+      ballSteer(st, Wd.prim, ctl, h);
+      const hit = orbitStep(st, Wd.prim, hards, h);
       if (hit && hit.vn < -Wd.prim.vs * 0.05) { ballSparks(vadd(st.p, hit.n, -r), 30, (hit.s.b && hit.s.b.hardCols) || ['#ffffff', '#fff2d0', '#ffd88a']); boat.bump = 0.25; if (hit.s.b && hit.s.b.onBounce) hit.s.b.onBounce(); }
     } else st.p = vadd(st.p, st.v, h);
     // carving out everything in the way
@@ -401,7 +396,7 @@ function ballAhead(Wd) {
   let hit = null;
   for (let k = 1; k <= BALL_AHEAD / h && !hit; k++) {
     const q0 = st.p;
-    orbitStep(st, W, hards, h, Wd.flat);
+    orbitStep(st, W, hards, h);
     pts.push(st.p);
     for (const s of Wd.targets(k * h)) {
       const was = inside.get(s.b), d1 = vlen(vsub(st.p, s.c)), now = d1 < s.R;

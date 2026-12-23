@@ -3,7 +3,7 @@
 // Dev overlay. Always available for now (single player); gate it again by
 // making DEV.enabled depend on something like ?dev before a public release.
 //   Shift+D  toggles dev mode (so does `, which in the Archive is the only
-//            way: Shift blinks there): the stats panel (the build, stage, progress
+//            way: Shift sprints there): the stats panel (the build, stage, progress
 //            to the next evolution, run time, fps, nearest coast) and the
 //            keys below.
 //            The keys below do nothing while dev mode is off.
@@ -34,7 +34,7 @@ const DEV = {
 
 addEventListener('keydown', e => {
   if (!DEV.enabled || e.repeat) return;
-  // Shift+D, or ` (in the Archive only `: there Shift is the blink, and D steps aside)
+  // Shift+D, or ` (in the Archive only `: there Shift is the sprint, and D steps aside)
   if (e.code === 'Backquote' || (e.code === 'KeyD' && e.shiftKey && !ARCH.on)) {
     DEV.panel = !DEV.panel;
     if (!DEV.panel) DEV.hit = false; // leaving dev mode hides the hitboxes too
@@ -126,12 +126,12 @@ function devPanel() {
       lines.push(`way      ${tg ? 'to ' + tg.name + (tg !== S.sun ? ' (worn ' + (tg.dmg * 100).toFixed(0) + '%, ' + tg.hits + ' hits, punched lately ' + tg.seen.toFixed(1) + ', its radius ' + (tg.R / boat.len * 2).toFixed(1) + ' of yours)' : '') : 'none'}${L && L.X ? '   round ' + L.X.name : ''}${L ? '   ' + ((L.len - L.l) / SUN_R).toFixed(1) + ' Sun radii to go' : ''}${S.want ? '   next ' + S.want.name : ''}`);
       lines.push(`system   ${S.bodies.filter(b => !b.gone).length} of ${S.bodies.length} worlds and moons left, ${S.rocks.filter(k => !k.gone).length} belt rocks, ${S.shards.length} shards falling in   the Sun ${S.open ? 'the target' : 'the target at ' + SUN_OPEN * 100 + '% grown, or with nothing else left'}${S.col ? '   collapsing ' + S.col.t.toFixed(1) + ' s' : ''}   debris ${VX.parts.length} sparks`);
     } else {
-      const B = BALL, u = boat.cls.space === 'galaxy' ? 'ly' : 'km', Wd = WRECK.on ? WRECK.world : SOL.on ? SOL.world : GAL3.world, W = Wd && Wd.prim;
-      const orbit = W ? `${(vlen(B.v) / W.vs).toFixed(2)}x a skimming orbit (${Math.round(vlen(B.v))} ${u}/s)   apogee ${(W.apoOf(B.E) / W.R).toFixed(2)} radii (${W.lo} to ${W.hi})   ${B.path && B.path.hit ? 'slam in ' + B.path.hit.t.toFixed(1) + ' s' : 'no slam ahead'}` : `in transit ${B.tr ? (B.tr.step ? 'dashing' : B.tr.t.toFixed(1) + ' of ' + B.tr.T.toFixed(1) + ' s') : ''}   ${B.path && B.path.hit ? 'slam in ' + B.path.hit.t.toFixed(1) + ' s' : ''}`;
+      const B = BALL, gal = boat.cls.space === 'galaxy', Wd = WRECK.on ? WRECK.world : SOL.on ? SOL.world : GAL3.world, W = Wd && Wd.prim;
+      const orbit = gal ? `${Math.round(vlen(B.v))} ly/s` : W ? `${(vlen(B.v) / W.vs).toFixed(2)}x a skimming orbit (${Math.round(vlen(B.v))} km/s)   apogee ${(W.apoOf(B.E) / W.R).toFixed(2)} radii (${W.lo} to ${W.hi})   ${B.path && B.path.hit ? 'slam in ' + B.path.hit.t.toFixed(1) + ' s' : 'no slam ahead'}` : `in transit ${B.tr ? (B.tr.step ? 'dashing' : B.tr.t.toFixed(1) + ' of ' + B.tr.T.toFixed(1) + ' s') : ''}   ${B.path && B.path.hit ? 'slam in ' + B.path.hit.t.toFixed(1) + ' s' : ''}`;
       lines.push(`flight   ${orbit}   ${B.slams} slams   heat ${B.heat.toFixed(2)}${B.intro ? '   intro ' + B.intro.t.toFixed(1) + ' s' : ''}${B.fin ? '   finale' : ''}`);
-      if (boat.cls.space !== 'galaxy') lines.push(`camera   ${B.pov > 0.5 ? 'in you' : B.dive > 0.5 ? 'behind you' : 'over you'} (in ${(B.pov * 100).toFixed(0)}%, behind ${(B.dive * 100).toFixed(0)}%)   debris ${CHUNKS.length} chunks, ${VX.parts.length} sparks`);
+      if (!gal) lines.push(`camera   ${B.pov > 0.5 ? 'in you' : B.dive > 0.5 ? 'behind you' : 'over you'} (in ${(B.pov * 100).toFixed(0)}%, behind ${(B.dive * 100).toFixed(0)}%)   debris ${CHUNKS.length} chunks, ${VX.parts.length} sparks`);
       if (boat.cls.space === 'core') lines.push(`planet   ${(WRECK.planet.vol / WRECK.planet.vol0 * 100).toFixed(0)}% left   moon ${WRECK.moon.gone ? 'eaten' : (WRECK.moon.vol / WRECK.moon.vol0 * 100).toFixed(0) + '% left'}   the core gives at ${WK_HARD_UNTIL * 100}% grown`);
-      if (boat.cls.space === 'galaxy') lines.push(`galaxy   ${(vlen(BALL.p) / 1000).toFixed(1)}k ly from the core   eaten ${GAL3.eaten} of ${GAL3.n} clouds   disk ${(GAL3.disk / boat.lenTarget ** 2).toFixed(2)} of you   the core ${GAL3.merge ? 'merging ' + GAL3.merge.t.toFixed(1) + ' s' : GAL3.open ? 'open' : 'gives at ' + CORE_OPEN * 100 + '% grown'}`);
+      if (gal) lines.push(`galaxy   ${(vlen(BALL.p) / 1000).toFixed(1)}k ly from the core   eaten ${GAL3.eaten} of ${GAL3.n} clouds   disk ${(GAL3.disk / boat.lenTarget ** 2).toFixed(2)} of you   the core ${GAL3.merge ? 'merging ' + GAL3.merge.t.toFixed(1) + ' s' : GAL3.open ? 'open' : 'gives at ' + CORE_OPEN * 100 + '% grown'}`);
     }
   }
   if (boat.cls.space === 'web') { // the end (web.js)

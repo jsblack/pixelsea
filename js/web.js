@@ -266,7 +266,7 @@ function webEnter() {
   const G = WEB;
   webBuild();
   Object.assign(G, { t: 0, disk: 0, feed: 0, eaten: 0, sc: 0, end: null, wide: 0, waves: [], up: null, a0: 0, at: null });
-  G.world = { bodies: [], prim: webWell(), flat: false, light: { L: null }, hards: () => [], targets: () => [] };
+  G.world = { bodies: [], prim: webWell(), light: { L: null }, hards: () => [], targets: () => [] };
   // you: half way out, in the longest filament there, heading along it (round, and a little in)
   let f = null;
   for (const q of G.fils) { const d = vlen(vlerp(q.a.c, q.b.c, 0.5)); if (d > UNI_R * 0.4 && d < UNI_R * 0.5 && (!f || q.len > f.len)) f = q; }
@@ -381,7 +381,7 @@ function webEat(a, b) {
 // The run is over: into the Archive (archive.js), out of the white, with this run's record and seed.
 function newWorld() {
   recordSave();
-  location.href = location.pathname + '?seed=' + WORLD_SEED + '&archive=1';
+  goTo(location.pathname + '?seed=' + WORLD_SEED + '&archive=1');
 }
 
 // ---- the camera -----------------------------------------------------------------------------------

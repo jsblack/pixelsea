@@ -8,21 +8,19 @@
 // of the billions too faint to pick out.
 //
 // The camera hangs high above and behind you, way out, so you see the arms
-// sweep by under you. You're on rails, as the wrecking ball was (ball.js): in
-// orbit round the galaxy's middle, in its plane, on a long loop that dives in
-// toward the core and swings back out through the arms, turning a little each
-// time round (a rosette). Speed up or slow down to swing out wider or dive in
-// deeper (there's no aiming: since 2026-12-08 the rosette alone carries you
-// across the disk, so there's no dotted line ahead either). Everything within
-// your reach is torn in, and you leave a dark trail through the glow of the arms.
-// What you catch goes into your accretion disk, and you swallow it from there
-// only so fast (a share of yourself a second: the more you are, the faster you
-// grow); the fuller the disk, the brighter it burns and the harder your jets
-// blaze. Keep it fed: the gaps between the arms leave you hungry. The core's
-// black hole flings you back out until you're nearly full grown; then it
-// takes hold, dragging your orbit down into a plunge (or dive in sooner):
-// you circle each other, merge, and swallow what's left of the galaxy. On to
-// the end (web.js).
+// sweep by under you. You steer freely in the plane of the disk, as at sea:
+// left and right turn you, up and down speed you up and slow you down
+// (galSteer; it was an orbit you could only speed up or slow down until
+// 2026-12-23). Fly out past the disk's edge and you're turned back in.
+// Everything within your reach is torn in, and you leave a dark trail through
+// the glow of the arms. What you catch goes into your accretion disk, and you
+// swallow it from there only so fast (a share of yourself a second: the more
+// you are, the faster you grow); the fuller the disk, the brighter it burns and
+// the harder your jets blaze. Keep it fed: the gaps between the arms leave you
+// hungry. The core's black hole throws you off until you're nearly full grown;
+// then it takes hold and draws you in (or steer for it yourself): you circle
+// each other, merge, and swallow what's left of the galaxy. On to the end
+// (web.js).
 // ---------------------------------------------------------------------------
 
 const GAL3 = { on: false, t: 0, n: 0, pos: null, kind: null, alive: null, grid: null, glow: null, dustT: null, mask: null, acc: null, dust: null, disk: 0, feed: 0, eaten: 0, world: null, merge: null, open: false, reach: 0, core: [0, 0, 0], last: null };
@@ -33,11 +31,12 @@ const GMASK = 2048, GMX = GSPAN / GMASK;          // what's been eaten out of it
 const GCELL = 1000, GGRID = 120;                  // the grid that finds the clouds near you (ly a cell, cells a side)
 const CORE_R = 2600;                              // the core's black hole: its reach (ly)
 const CORE_OPEN = 0.86;                           // grown this far, it lets you in
-const HOLE_REACH = 0.6;                           // ...then takes hold: it drags your circling down by up to this share a second
+const HOLE_REACH = 4.5;                           // ...then takes hold: it turns you toward it, up to this fast (rad/s), harder than you can turn away
 const HOLE_CHASE = 14;                            // the camera hangs this many of your radii away...
 const HOLE_VIEW = 12000;                          // ...but never closer than this (ly)
-const GAL_V0 = 10500, GAL_RC = 3000;              // the galaxy's pull: a circular orbit goes at this speed (ly/s) all the way out, softened within GAL_RC (ly) of the middle
-const GAL_APO = [4.5, 18.5], GAL_APO0 = 14;       // how far out your orbit may swing, and where it starts (in the core's reach, CORE_R)
+const GAL_SPD = { slow: 3500, cruise: 9500, fast: 17000, grown: 1.6, ease: 2.6 }; // how fast you fly (ly/s): slowing, left alone, speeding up; times this by full size; and how fast you change (a second)
+const GAL_TURN = 2.3, GAL_TURN_EASE = 9;          // how fast you turn (rad/s), and how quickly the turn bites (a second)
+const GAL_EDGE = [44000, 54000];                  // past here (ly) you're turned back in, harder and harder
 const HOLE_PITCH = 0.78;                          // looking down on the disk at this angle (rad)
 const GAL_PER = 6000;                             // a cloud is worth this much length² (ly²), times its kind's worth
 const HOLE_EAT = 0.3;                             // you swallow at most this share of your length² a second...
@@ -135,15 +134,15 @@ function holeEnter() {
   galBuild();
   Object.assign(G, { t: 0, disk: 0, feed: 0, eaten: 0, merge: null, open: false, reach: 0, core: [0, 0, 0] });
   G.world = {
-    bodies: [], prim: holeWell(), flat: true, light: { L: null }, intro: holeIntro,
-    hards: () => GAL3.open ? [] : [{ c: [0, 0, 0], R: CORE_R }], targets: () => GAL3.open ? [{ c: [0, 0, 0], R: CORE_R }] : [],
+    bodies: [], prim: null, light: { L: null }, intro: holeIntro,
+    targets: () => [],
   };
   // you: where the Sun would be, half way out, in an arm, heading along it (round, and a little in)
-  const r0 = 26000, a0 = galArm(r0, 0), p = [Math.cos(a0) * r0, 0, Math.sin(a0) * r0], W = G.world.prim;
+  const r0 = 26000, a0 = galArm(r0, 0), p = [Math.cos(a0) * r0, 0, Math.sin(a0) * r0];
   const tan = vnorm([-Math.sin(a0), 0, Math.cos(a0)]);
   ballReset(p, vnorm(vadd(tan, vscale(p, 1 / r0), -0.35)), [0, 1, 0]);
-  BALL.E = wellE(W, GAL_APO0);
-  BALL.v = vscale(BALL.v, Math.sqrt(2 * (BALL.E - W.phi(r0))));
+  BALL.v = vscale(vnorm(BALL.v), GAL_SPD.cruise);
+  G.turn = 0;
   BALL.hole = 1;
   G.last = BALL.p.slice();
   // the camera falls back from right by you (as the star collapsed) out to high above the disk
@@ -155,15 +154,45 @@ function holeEnter() {
 function holeLeave() { GAL3.on = false; }
 function holeIntro(I, e, cam) { camSwing(BALL.p, I, e, cam); }
 
-// The galaxy's pull, as a well (ball.js): toward its middle, about as strong all the way out (so
-// orbits wind round in rosettes), and soft at the very middle.
-function holeWell() {
-  const v2 = GAL_V0 * GAL_V0, rc2 = GAL_RC * GAL_RC;
-  return {
-    c: [0, 0, 0], R: CORE_R, lo: GAL_APO[0], hi: GAL_APO[1], vs: GAL_V0,
-    phi: r => 0.5 * v2 * Math.log(r * r + rc2), g: r => v2 * r / (r * r + rc2),
-    apoOf: E => Math.sqrt(Math.max(0, Math.exp(2 * E / v2) - rc2)),
-  };
+// Steering: left and right turn you, up and down set your speed. The pointer, held, leads you: you
+// turn toward it, faster the further ahead of you it is.
+function galControls(lock) {
+  let turn = 0, thr = 0;
+  if (!lock) {
+    if (keys.KeyA || keys.ArrowLeft) turn -= 1;
+    if (keys.KeyD || keys.ArrowRight) turn += 1;
+    if (keys.KeyW || keys.ArrowUp || keys.Space || keys.ShiftLeft || keys.ShiftRight) thr += 1;
+    if (keys.KeyS || keys.ArrowDown) thr -= 1;
+    thr = clamp(thr, -1, 1);
+    if (!turn && !thr && touch.active) {
+      const [dx, dy] = pointerFromPlayer(), l = Math.hypot(dx, dy);
+      if (l > 12) { const a = Math.atan2(dx, -dy); turn = clamp(a * 1.6, -1, 1); thr = Math.cos(a) * clamp(l / (innerHeight * 0.3), 0, 1); }
+    }
+  }
+  boat.thrust = turn || thr ? 1 : 0;
+  return { turn, thr };
+}
+function galSteer(dt, lock) {
+  const G = GAL3, B = BALL, { turn, thr } = galControls(lock), S = GAL_SPD, r = boat.len / 2;
+  const grown = 1 + (S.grown - 1) * growthProgress(), want = (thr >= 0 ? S.cruise + (S.fast - S.cruise) * thr : S.cruise + (S.cruise - S.slow) * thr) * grown * speedMult(); // (Full Steam)
+  let sp = vlen(B.v), a = sp > 1e-6 ? Math.atan2(B.v[2], B.v[0]) : Math.atan2(B.F[2], B.F[0]);
+  sp += (want - sp) * (1 - Math.exp(-dt * S.ease));
+  G.turn += (turn * GAL_TURN - G.turn) * (1 - Math.exp(-dt * GAL_TURN_EASE));
+  a += G.turn * dt; // (seen from above with x to the right, z comes toward you: clockwise is right)
+  const d = Math.hypot(B.p[0], B.p[2]), home = Math.atan2(-B.p[2], -B.p[0]);
+  // past the disk's edge you're turned back in; and once it'll have you, the core draws you in
+  const edge = smooth01(GAL_EDGE[0], GAL_EDGE[1], d) * 4;
+  if (G.open && !B.intro) G.reach = Math.min(1, G.reach + dt / 3);
+  const pull = Math.max(edge, G.open ? HOLE_REACH * G.reach : 0) * dt;
+  if (pull > 0) a += clamp(angDiff(home, a), -pull, pull);
+  // not yet: it throws you off
+  const lim = CORE_R + r;
+  if (!G.open && d < lim && d > 1e-6) {
+    const n = [B.p[0] / d, 0, B.p[2] / d], vn = Math.cos(a) * n[0] + Math.sin(a) * n[2];
+    B.p = [n[0] * lim, 0, n[2] * lim];
+    if (vn < 0) { a = Math.atan2(Math.sin(a) - 2 * vn * n[2], Math.cos(a) - 2 * vn * n[0]); ballSparks(vadd(B.p, n, -r), 30, ['#ffffff', '#fff2d0', '#ffd88a']); boat.bump = 0.25; }
+  }
+  B.v = [Math.cos(a) * sp, 0, Math.sin(a) * sp];
 }
 
 // ---- a frame ------------------------------------------------------------------------------------
@@ -183,20 +212,9 @@ function holeUpdate(dt) {
   if (G.merge) { holeMerge(dt); return; }
   const lock = !!(B.intro && B.intro.t < B.intro.dur * 0.4);
   G.last = B.p.slice();
-  // once it'll have you, the core takes hold: it drags your circling down (your speed swung from
-  // round it to in and out, harder and harder), so left alone your orbit narrows into a plunge
-  // within several seconds (slowing at apogee drops you in sooner)
-  if (G.open && !B.intro) {
-    G.reach = Math.min(1, G.reach + dt / 4);
-    const d = Math.hypot(B.p[0], B.p[2]), sp = vlen(B.v);
-    if (d > 1 && sp > 1e-9) {
-      const n = [B.p[0] / d, 0, B.p[2] / d], vr = vdot(B.v, n), t = vadd(B.v, n, -vr);
-      const t2 = vscale(t, Math.exp(-HOLE_REACH * G.reach * dt)), vr2 = (vr > 0 ? 1 : -1) * Math.sqrt(Math.max(0, sp * sp - vdot(t2, t2)));
-      B.v = vadd(t2, n, vr2);
-    }
-  }
-  ballFly(dt, G.world, ballInput(lock, false)); // (no aiming here: you sweep round the disk, faster or slower)
-  // the core: it flings you back out until it'll have you (ball.js); then dive in and merge
+  galSteer(dt, lock);
+  ballFly(dt, G.world, { thr: 0, aim: 0 }); // (straight on, the way you're steered)
+  // the core: once it'll have you, reach it and merge
   if (G.open && Math.hypot(B.p[0], B.p[2]) < CORE_R + r * 0.5) { G.merge = { t: 0, L0: boat.lenTarget, a: Math.atan2(B.p[2], B.p[0]), v: B.v.slice() }; VX.flash = 0.5; B.path = null; ateSpace(spaceThing('galcore', 0)); return; }
   holeEat(G.last, B.p);
   // swallowing what's in your disk, as fast as you can
@@ -277,7 +295,7 @@ function holeMerge(dt) {
 function holeCamera(dt) {
   const B = BALL, r = boat.len / 2, sp = vlen(B.v), fast = clamp((sp / boat.cls.maxSpd - 1) / 3, 0, 1), m = GAL3.merge;
   const vh = [B.v[0], 0, B.v[2]], hl = vlen(vh);
-  if (hl > 1e-9) B.F = vnorm(vlerp(B.F, vscale(vh, 1 / hl), 1 - Math.exp(-dt * 1.8)));
+  if (hl > 1e-9) B.F = vnorm(vlerp(B.F, vscale(vh, 1 / hl), 1 - Math.exp(-dt * 3.2)));
   const Fs = vnorm([B.F[0], 0, B.F[2]]);
   const D = Math.max(r * HOLE_CHASE, HOLE_VIEW) * (1 + fast * 0.1) * (m ? (1 + 0.7 * smooth01(0, MERGE_ONE, m.t)) * (1 - 0.72 * (m.sw || 0)) : 1);
   const pitch = HOLE_PITCH - fast * 0.22 + (m ? 0.45 * smooth01(0, MERGE_ONE, m.t) - 0.25 * (m.sw || 0) : 0);
