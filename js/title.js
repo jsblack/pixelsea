@@ -1,7 +1,8 @@
 'use strict';
 // ---------------------------------------------------------------------------
 // Title card: the game's name in big off-white letters over the opening sea,
-// "WASD to move" beneath it. Both fade out as the boat gets under way.
+// "WASD to move" beneath it, and an address to write to at the bottom of the
+// screen. They fade out as the boat gets under way, the address last.
 //
 // Drawn straight into the low-res canvas, so its pixels are the world's
 // pixels. The logo uses a rounded stroke font rasterised at whatever size
@@ -26,6 +27,9 @@ const TITLE_HINT = 'WASD to move';
 // fade by distance sailed, in boat lengths: [starts fading, gone]
 const TITLE_FADE = [1, 9];
 const HINT_FADE = [0.3, 3.5];
+const TITLE_MAIL = 'hi@pixelsea.com.au';
+const MAIL_FADE = [4, 12];
+const MAIL_CLEAR = 8;     // px kept clear between the address and the progress bar
 const TITLE_COL = { top: '#fbf6e9', hi: '#ffffff', side: '#c9d3e6', sideDark: '#9eabc9', shadow: '#22184c' };
 const TITLE_SMALL = 0.5;  // a '~' line's letter height, relative to the big lines
 const TITLE_LIFT = 0.15;  // camera frames the boat this much of the screen below centre
@@ -197,7 +201,7 @@ const HINT_FONT = (() => {
     '?': '.##./#..#/...#/..#./.#../..../.#..', "'": '#/#/././././.', '-': '.../.../.../###/.../.../...', ':': './#/./././#/.',
     '/': '..#/..#/.#./.#./.#./#../#..', '(': '.#/#./#./#./#./#./.#', ')': '#./.#/.#/.#/.#/.#/#.', '+': '.../.../.#./###/.#./.../...',
     '"': '#.#/#.#/.../.../.../.../...', '_': '..../..../..../..../..../..../####', ';': './#/./././#/#', '=': '.../.../###/.../###/.../...',
-    '%': '##..#/##.#./...#./..#../.#.../.#.##/#..##', '#': '.#.#./#####/.#.#./.#.#./#####/.#.#./.....', '&': '.#../#.#./#.#./.#../#.#./#..#/.##.', '*': '.../#.#/.#./#.#/.../.../...',
+    '%': '##..#/##.#./...#./..#../.#.../.#.##/#..##', '#': '.#.#./#####/.#.#./.#.#./#####/.#.#./.....', '@': '.###./#...#/#.###/#.#.#/#.###/#..../.###.', '&': '.#../#.#./#.#./.#../#.#./#..#/.##.', '*': '.../#.#/.#./#.#/.../.../...',
   };
   const out = {};
   for (const k in src) {
@@ -285,9 +289,9 @@ function titleLayout(visW, visH) {
     rows.push({ y, w: M.w, letters });
     y += titleLineH(c) + titleLineGap(cap);
   }
-  const hint = hintSprite(TITLE_HINT);
+  const hint = hintSprite(TITLE_HINT), mail = hintSprite(TITLE_MAIL);
   TITLE.cache = {
-    key, cap, rows, hint, logoH: y - titleLineGap(cap), blockH: titleBlockH(lines, cap),
+    key, cap, rows, hint, mail, logoH: y - titleLineGap(cap), blockH: titleBlockH(lines, cap),
     shx: Math.max(2, Math.round(cap * 0.1)), shy: Math.max(4, Math.round(cap * 0.28)),
   };
   return TITLE.cache;
@@ -299,7 +303,7 @@ function updateTitle(dt) {
   if (BEACH.on) { TITLE.t0 = T; TITLE.lx = NaN; return; } // the raft drifting ashore isn't the player sailing
   if (Number.isFinite(TITLE.lx)) TITLE.travel += Math.hypot(boat.x - TITLE.lx, boat.y - TITLE.ly) / Math.max(0.1, boat.len);
   TITLE.lx = boat.x; TITLE.ly = boat.y;
-  if (TITLE.travel > Math.max(TITLE_FADE[1], HINT_FADE[1]) + 1) TITLE.on = false; // gone for good
+  if (TITLE.travel > Math.max(TITLE_FADE[1], HINT_FADE[1], MAIL_FADE[1]) + 1) TITLE.on = false; // gone for good
 }
 
 function fadeBy(range, d) {
@@ -320,8 +324,8 @@ function titleCamShift(leadY) {
 function drawTitle() {
   if (!TITLE.on || BEACH.on) return;
   const appear = clamp((T - TITLE.t0) / 0.8, 0, 1);
-  const aLogo = fadeBy(TITLE_FADE, TITLE.travel) * appear, aHint = fadeBy(HINT_FADE, TITLE.travel) * appear;
-  if (aLogo <= 0 && aHint <= 0) return;
+  const aLogo = fadeBy(TITLE_FADE, TITLE.travel) * appear, aHint = fadeBy(HINT_FADE, TITLE.travel) * appear, aMail = fadeBy(MAIL_FADE, TITLE.travel) * appear;
+  if (aLogo <= 0 && aHint <= 0 && aMail <= 0) return;
   const [visW, visH] = titleVis();
   const L = titleLayout(visW, visH);
   // centred in the space between the top margin and the boat (on a wide
@@ -347,6 +351,12 @@ function drawTitle() {
     ctx.globalAlpha = aHint;
     ctx.drawImage(L.hint.sh, hx + 1, hy + 2);
     ctx.drawImage(L.hint.cv, hx, hy);
+  }
+  if (aMail > 0) {
+    const mx = Math.round((visW - L.mail.W) / 2), my = visH - BAR_H - MAIL_CLEAR - L.mail.H;
+    ctx.globalAlpha = aMail;
+    ctx.drawImage(L.mail.sh, mx + 1, my + 2);
+    ctx.drawImage(L.mail.cv, mx, my);
   }
   ctx.globalAlpha = 1;
 }
