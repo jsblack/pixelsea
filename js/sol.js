@@ -32,9 +32,9 @@ const SUN_R = 17500;                                    // the Sun's radius (km)
 // out (Sun radii), the Sun this many px across (its radius), and aimed this far (Sun radii) your
 // side of the Sun, so it sits a little above the middle
 const SOL_VIEW = { elev: 0.44, az: -1.95, dist: 44, px: 19, lift: 1.4 };
-const SOL_INTRO = 5;                                    // the pull back out to the view (s)
+const SOL_INTRO = 4;                                    // the pull back out to the view (s)
 const SOL_YEAR = 26;                                    // a world 2 Sun radii out goes round in this long (s); further out, longer (Kepler)
-const SOL_V0 = 2.4, SOL_VMAX = 7.5;                      // your cruising speed (Sun radii/s), at first and at most
+const SOL_V0 = 3.6, SOL_VMAX = 11;                       // your cruising speed (Sun radii/s), at first and at most
 const SOL_ASSIST = { sun: 0.09, giant: 0.07, body: 0.04 }; // a gravity assist speeds you up by this share
 const SOL_SWING = { sun: 1.3, body: 1.8 };              // swung round at this many of its radii from its middle...
 const SOL_PERI = { sun: 1.4, body: 0.7 };               // ...faster by up to this share, nearest it

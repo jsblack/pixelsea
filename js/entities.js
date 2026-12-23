@@ -125,11 +125,33 @@ function makeClass() {
 }
 
 function solidAt(x, y) {
-  if (fieldPoint(x, y) > -0.004) return true;
+  return fieldPoint(x, y) > -0.004;
+}
+
+// How deep the hull (a capsule: hullCapsule) is into the piers: 0 clear of them, up to its
+// radius for each one the keel lies across. (Not by the hull's probes: a pier is thin enough to
+// slip between them, and then nothing let the boat off it again. Lying right across one you're
+// as deep as you can be, so every way off is open: see updateBoat.)
+function pierDepth(x, y, a) {
+  if (!activePiers.length) return 0;
+  const [ax, ay, bx, by, rb] = hullCapsule(x, y, a);
+  let depth = 0;
   for (const p of activePiers) {
-    if (x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h + 0.8) return true;
+    const x0 = p.x, y0 = p.y, x1 = p.x + p.w, y1 = p.y + p.h + 0.8;
+    if (Math.max(ax, bx) + rb < x0 || Math.min(ax, bx) - rb > x1 || Math.max(ay, by) + rb < y0 || Math.min(ay, by) - rb > y1) continue;
+    depth += Math.max(0, rb - segRectDist(ax, ay, bx, by, x0, y0, x1, y1));
   }
-  return false;
+  return depth;
+}
+// The distance from the segment a-b to a rectangle (0 if it touches or crosses it).
+function segRectDist(ax, ay, bx, by, x0, y0, x1, y1) {
+  if (ax >= x0 && ax <= x1 && ay >= y0 && ay <= y1) return 0;
+  let d = Infinity;
+  for (const [cx, cy, dx, dy] of [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]]) {
+    const [px, py, qx, qy] = closestSegSeg(ax, ay, bx, by, cx, cy, dx, dy);
+    d = Math.min(d, Math.hypot(px - qx, py - qy));
+  }
+  return d < 1e-6 ? 0 : d;
 }
 
 // The hull as a capsule: a segment along the keel plus a radius.
@@ -200,6 +222,7 @@ function hullHits(x, y, a, pts = boat.cls.probes) {
     const px = x + u * ca - v * sa, py = y + u * sa + v * ca;
     if (fly ? flySolidAt(px, py) : solidAt(px, py)) return true;
   }
+  if (!fly && pierDepth(x, y, a) > 0) return true;
   if (!fly && activeObstacles.length) {
     const [ax, ay, bx, by, rb] = hullCapsule(x, y, a);
     for (const [ox, oy, r] of activeObstacles) {
@@ -209,7 +232,7 @@ function hullHits(x, y, a, pts = boat.cls.probes) {
   return false;
 }
 
-// How badly the hull overlaps solid things (probes inside walls, plus obstacles touched).
+// How badly the hull overlaps solid things (probes inside walls, obstacles touched, and how deep it is into piers).
 function hullHitCount(x, y, a) {
   if (boat.cls.space) return 0;
   const ca = Math.cos(a), sa = Math.sin(a), fly = boat.cls.fly;
@@ -218,6 +241,7 @@ function hullHitCount(x, y, a) {
     const px = x + u * ca - v * sa, py = y + u * sa + v * ca;
     if (fly ? flySolidAt(px, py) : solidAt(px, py)) n++;
   }
+  if (!fly) n += pierDepth(x, y, a);
   if (!fly && activeObstacles.length) {
     const [ax, ay, bx, by, rb] = hullCapsule(x, y, a);
     for (const [ox, oy, r] of activeObstacles) if (segDist2(ox, oy, ax, ay, bx, by) < (r + rb) * (r + rb)) n++;
@@ -300,9 +324,11 @@ function spaceMove(dt) {
 }
 
 // Rotate the hull, shuffling it slightly away from the coast if the swing
-// would clip land, so the boat can always turn its way out.
+// would clip land, so the boat can always turn its way out. (A flyer just turns: if that
+// swings it into a wall it's eased out again, below. Hemmed in between a downtown and a
+// mountain it could hardly turn or move at all.)
 function rotateBoat(na, stuck) {
-  if (stuck || !hullHits(boat.x, boat.y, na)) { boat.a = na; return; }
+  if (stuck || boat.cls.fly || !hullHits(boat.x, boat.y, na)) { boat.a = na; return; }
   const bx = Math.cos(na), by = Math.sin(na), step = boat.cls.len * 0.03;
   for (const [ux, uy] of [[-bx, -by], [-by, bx], [by, -bx], [bx, by]]) {
     if (!hullHits(boat.x + ux * step, boat.y + uy * step, na)) {
@@ -312,6 +338,7 @@ function rotateBoat(na, stuck) {
 }
 
 function updateBoat(dt) {
+  stageT += dt; // (the stage's clock, for its pace: growth.js)
   // ease toward the grown length; physics follow the current size
   boat.len += (boat.lenTarget - boat.len) * (1 - Math.exp(-dt * 4));
   boat.cls = makeClass();
@@ -355,7 +382,7 @@ function updateBoat(dt) {
     }
     if (best < depth) { boat.x += mx; boat.y += my; depth = best; }
   }
-  const ok = (x, y) => stuck ? hullHitCount(x, y, boat.a) <= depth : !hullHits(x, y, boat.a);
+  const ok = (x, y) => stuck ? hullHitCount(x, y, boat.a) <= depth + 1e-6 : !hullHits(x, y, boat.a);
   if (ok(nx, ny)) { boat.x = nx; boat.y = ny; }
   else if (ok(nx, boat.y)) { boat.x = nx; boat.vy *= 0.4; }
   else if (ok(boat.x, ny)) { boat.y = ny; boat.vx *= 0.4; }

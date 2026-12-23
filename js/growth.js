@@ -34,26 +34,39 @@
 // screen: how long (px) the form likes to look; minZoom: the camera never
 // zooms out further than this while in that form.
 const STAGES = [
-  { def: 'raft', len0: 2.3, evolveAt: 4.6, screen: 20, minZoom: 1 },
-  { def: 'tug', len0: 8, evolveAt: 20, screen: 22, minZoom: 1 },
-  { def: 'ship', len0: 24, evolveAt: 45, screen: 24, minZoom: 1 },
-  { def: 'carrier', len0: 55, evolveAt: 160, screen: 44, minZoom: 0.1 },
-  { def: 'sky', len0: 200, evolveAt: 700, screen: 48, minZoom: 0.02 },
-  { def: 'isle', len0: 1200, evolveAt: Infinity, maxLen: 18000, screen: 52, minZoom: 0.002, finale: 'moon' },
+  { def: 'raft', pace: 0.7, par: 175, len0: 2.3, evolveAt: 4.6, screen: 20, minZoom: 1 },
+  { def: 'tug', pace: 0.87, par: 160, len0: 8, evolveAt: 20, screen: 22, minZoom: 1 },
+  { def: 'ship', pace: 1, par: 145, len0: 24, evolveAt: 45, screen: 24, minZoom: 1 },
+  { def: 'carrier', pace: 0.8, par: 125, len0: 55, evolveAt: 160, screen: 44, minZoom: 0.1 },
+  { def: 'sky', pace: 1.45, par: 112, len0: 200, evolveAt: 700, screen: 48, minZoom: 0.02 },
+  { def: 'isle', pace: 1, par: 95, len0: 1200, evolveAt: Infinity, maxLen: 18000, screen: 52, minZoom: 0.002, finale: 'moon' },
   // (lengths in km from here on: the orbit realm has its own units)
-  { def: 'planetoid', len0: 25, evolveAt: Infinity, maxLen: 120, screen: 40, minZoom: () => planetoidMinZoom(), finale: 'drop' },
+  { def: 'planetoid', pace: 1.25, par: 66, len0: 25, evolveAt: Infinity, maxLen: 120, screen: 40, minZoom: () => planetoidMinZoom(), finale: 'drop' },
   // the wrecking ball: the planet in 3D, tunnelled through (wreck.js); still km
-  { def: 'wreck', len0: 12, evolveAt: Infinity, maxLen: 140, screen: 40, minZoom: 1e-9, finale: 'shatter' },
+  { def: 'wreck', pace: 1, par: 50, len0: 12, evolveAt: Infinity, maxLen: 140, screen: 40, minZoom: 1e-9, finale: 'shatter' },
   // the wrecking ball in the star system, growing by orders of magnitude (sol.js); still km
-  { def: 'sol', len0: 140, evolveAt: Infinity, maxLen: 10500, screen: 40, minZoom: 1e-9, finale: 'collapse', log: true },
+  { def: 'sol', pace: 1, par: 42, len0: 140, evolveAt: Infinity, maxLen: 10500, screen: 40, minZoom: 1e-9, finale: 'collapse', log: true },
   // (light-years from here on) the black hole, eating the galaxy in 3D (hole.js)
-  { def: 'hole', len0: 300, evolveAt: Infinity, maxLen: 9000, screen: 40, minZoom: 1e-9, finale: 'merge', log: true },
+  { def: 'hole', pace: 1, par: 35, len0: 300, evolveAt: Infinity, maxLen: 9000, screen: 40, minZoom: 1e-9, finale: 'merge', log: true },
   // (millions of light-years from here on) the end: the black hole loose in the cosmic web, in 3D (web.js)
   { def: 'end', len0: 800, evolveAt: Infinity, maxLen: 36000, screen: 40, minZoom: 1e-9, finale: 'end', log: true },
 ];
 // (a stage with a finale plays it at full size and evolves when it ends: the moon passing
 // (planet.js), the drop into the planet (space.js), the planet shattering (wreck.js), the
 // collapse (sol.js), the merger (hole.js); the end's implodes and starts a new world (web.js). log: progress counts in doublings, not length)
+// The run's times fall from stage to stage: a slow start, each form quicker than the last, and the
+// three before the end over in a rush. pace: what this form's food is worth, against its mass. par:
+// how long the stage should take, near enough (s): fall behind it (a sparse corner of the sea) and
+// what you eat is worth more and more, up to PACE_MAX times; run ahead and it's worth a little less,
+// down to PACE_MIN (not with powerups on: skills are meant to put you ahead).
+const PACE_MAX = 10, PACE_MIN = 0.45, PACE_UP = 6, PACE_DOWN = 1.6;
+let stageT = 0; // how long you've been in this form (s)
+function paceBoost() {
+  const S = STAGES[boat.stage];
+  if (!S.par) return 1;
+  const behind = stageT / S.par - growthProgress();
+  return S.pace * (behind > 0 ? Math.min(PACE_MAX, 1 + PACE_UP * behind) : POWERUPS.on ? 1 : Math.max(PACE_MIN, 1 + PACE_DOWN * behind));
+}
 // first stage that can eat each kind of thing
 const EAT_STAGE = {
   part: 0, fish: 0,
@@ -83,6 +96,7 @@ function canEat(kind, fit) {
 function setStage(i, len) {
   const from = (boat.cls && boat.cls.space) || '';
   boat.stage = i;
+  stageT = 0;
   boat.len = boat.lenTarget = len || STAGES[i].len0;
   boat.cls = makeClass();
   syncLevelUps(); // (a new form starts its own level-ups)
@@ -109,7 +123,7 @@ function setStage(i, len) {
 function grow(mass, how, x = boat.x, y = boat.y) {
   const S = STAGES[boat.stage];
   if (!how) { comboHit(); mass *= COMBO.mult; }
-  if (how !== 'raw') mass *= growthBoost(x, y);
+  if (how !== 'raw') mass *= growthBoost(x, y) * paceBoost();
   boat.lenTarget = Math.min(S.maxLen || Infinity, Math.sqrt(boat.lenTarget * boat.lenTarget + GROW_K * mass));
   boat.flash = 0.12;
   checkLevelUps(); // (before evolving, so the old form's level-ups still count)
@@ -553,6 +567,9 @@ function captureCells(m, budget = Infinity, rin = 0) {
 }
 
 // ---- the carrier mows down islands ------------------------------------------------
+// What an island is worth, times its radius squared, to the carrier and to the sky ship (which
+// sweeps up so many that each is worth less: land is its real meal).
+const ISLE_WORTH = 0.35, ISLE_WORTH_SKY = 0.1;
 // The hull probes, pushed out a little: any land they touch belongs to an island.
 // The sky ship takes every island under or near its hull. The skills' mouths
 // (escort gulls, the foghorn) take islands whose middle they reach.
@@ -565,7 +582,7 @@ function captureIslands(mouths) {
     GONE.add(I.id);
     I.content = null;
     invalidateChunks(I.cx - I.Rinf, I.cy - I.Rinf, I.cx + I.Rinf, I.cy + I.Rinf);
-    absorb(null, I.cx, I.cy, I.Rmax * I.Rmax * (boat.cls.fly ? 0.24 : 0.35), spr); // the sky ship sweeps up so many: worth less each
+    absorb(null, I.cx, I.cy, I.Rmax * I.Rmax * (boat.cls.fly ? ISLE_WORTH_SKY : ISLE_WORTH), spr);
     ate('island', I.cx, I.cy, { id: I.id, city: !!I.city, r: I.r });
     sparkle(I.cx, I.cy, 30, I.Rmax, I.Rmax * 1.5);
     splash(I.cx, I.cy, 16, I.Rmax);
