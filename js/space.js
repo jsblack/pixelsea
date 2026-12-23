@@ -309,7 +309,7 @@ function spaceBit(x, y, col, big) {
 // growth), then the planetoid crushes down into a dense, white-hot iron ball, a flash, and it
 // drops onto the planet: the wrecking ball (wreck.js) takes over, the camera swinging down
 // from here to behind it.
-const DROP_AT = 0.9, DROP_RING = 1.6, DROP_CRUSH = 0.9, DROP_T = 2.9;
+const DROP_AT = 0.8, DROP_RING = 1.6, DROP_CRUSH = 0.9, DROP_T = 2.9;
 function spaceDrop(dt) {
   const S = SPACE, St = STAGES[boat.stage];
   if (!S.drop) { S.drop = { t: 0, L0: boat.lenTarget }; S.zoomK = 1; S.camX = S.camY = 0; }

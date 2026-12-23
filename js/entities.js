@@ -336,6 +336,7 @@ function rotateBoat(na, stuck) {
 }
 
 function updateBoat(dt) {
+  stageT += dt; // (the stage's clock, for its pace: growth.js)
   // ease toward the grown length; physics follow the current size
   boat.len += (boat.lenTarget - boat.len) * (1 - Math.exp(-dt * 4));
   boat.cls = makeClass();

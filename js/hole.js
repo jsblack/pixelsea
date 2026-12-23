@@ -33,14 +33,15 @@ const GMASK = 2048, GMX = GSPAN / GMASK;          // what's been eaten out of it
 const GCELL = 1000, GGRID = 120;                  // the grid that finds the clouds near you (ly a cell, cells a side)
 const CORE_R = 2600;                              // the core's black hole: its reach (ly)
 const CORE_OPEN = 0.86;                           // grown this far, it lets you in
-const HOLE_REACH = 0.15;                          // ...then takes hold: it drags your circling down by up to this share a second
+const HOLE_REACH = 0.6;                           // ...then takes hold: it drags your circling down by up to this share a second
 const HOLE_CHASE = 14;                            // the camera hangs this many of your radii away...
 const HOLE_VIEW = 12000;                          // ...but never closer than this (ly)
-const GAL_V0 = 5500, GAL_RC = 3000;               // the galaxy's pull: a circular orbit goes at this speed (ly/s) all the way out, softened within GAL_RC (ly) of the middle
+const GAL_V0 = 10500, GAL_RC = 3000;              // the galaxy's pull: a circular orbit goes at this speed (ly/s) all the way out, softened within GAL_RC (ly) of the middle
 const GAL_APO = [4.5, 18.5], GAL_APO0 = 14;       // how far out your orbit may swing, and where it starts (in the core's reach, CORE_R)
 const HOLE_PITCH = 0.78;                          // looking down on the disk at this angle (rad)
-const GAL_PER = 1500;                             // a cloud is worth this much length² (ly²), times its kind's worth
-const HOLE_EAT = 0.045;                           // you swallow at most this share of your length² a second...
+const GAL_PER = 6000;                             // a cloud is worth this much length² (ly²), times its kind's worth
+const HOLE_EAT = 0.3;                             // you swallow at most this share of your length² a second...
+const HOLE_T = 34;                                // it all pours into you anyway: grown enough for the core by this long (s), whatever you do
 const HOLE_DISK = 1.5;                            // ...and your disk holds at most this many of you (the rest is flung away)
 const GAL_EXPO = 1;                               // the exposure
 
@@ -146,7 +147,7 @@ function holeEnter() {
   BALL.hole = 1;
   G.last = BALL.p.slice();
   // the camera falls back from right by you (as the star collapsed) out to high above the disk
-  BALL.intro = { t: 0, dur: 4, u: vnorm(vadd(vscale(BALL.F, -1), [0, 1, 0], 0.4)), D: boat.len * 0.8, U: [0, 1, 0], f: (VH / 2) / Math.tan(0.55) };
+  BALL.intro = { t: 0, dur: 3, u: vnorm(vadd(vscale(BALL.F, -1), [0, 1, 0], 0.4)), D: boat.len * 0.8, U: [0, 1, 0], f: (VH / 2) / Math.tan(0.55) };
   VX.flash = Math.max(VX.flash, 1); VX.flashCol = [255, 246, 224];
   G.on = true;
   lastView = null;
@@ -184,9 +185,9 @@ function holeUpdate(dt) {
   G.last = B.p.slice();
   // once it'll have you, the core takes hold: it drags your circling down (your speed swung from
   // round it to in and out, harder and harder), so left alone your orbit narrows into a plunge
-  // within half a minute or so (slowing at apogee drops you in sooner)
+  // within several seconds (slowing at apogee drops you in sooner)
   if (G.open && !B.intro) {
-    G.reach = Math.min(1, G.reach + dt / 20);
+    G.reach = Math.min(1, G.reach + dt / 4);
     const d = Math.hypot(B.p[0], B.p[2]), sp = vlen(B.v);
     if (d > 1 && sp > 1e-9) {
       const n = [B.p[0] / d, 0, B.p[2] / d], vr = vdot(B.v, n), t = vadd(B.v, n, -vr);
@@ -201,6 +202,7 @@ function holeUpdate(dt) {
   // swallowing what's in your disk, as fast as you can
   const L2 = boat.lenTarget ** 2, take = Math.min(G.disk, HOLE_EAT * L2 * dt);
   if (take > 0) { G.disk -= take; grow(take / GROW_K, 'flow'); }
+  boat.lenTarget = Math.max(boat.lenTarget, lenAtProgress(CORE_OPEN * Math.min(1, G.t / HOLE_T)));
   G.feed += (clamp(G.disk / L2 / 0.6, 0, 1.5) - G.feed) * (1 - Math.exp(-dt * 3));
 }
 
@@ -253,7 +255,7 @@ function holeEat(a, b) {
 // You and the core's hole circle each other, closer and faster, and become one: a flash, and
 // what's left of the galaxy swirls down into your disk (drawn so: see galSwirl), which burns
 // violet now, as the camera closes in on you; then the end.
-const MERGE_ONE = 2.6, MERGE_IN = [2.4, 5.6], MERGE_END = 6.4;
+const MERGE_ONE = 2.6, MERGE_IN = [2.4, 4.8], MERGE_END = 5.4;
 function holeMerge(dt) {
   const G = GAL3, m = G.merge, B = BALL, St = STAGES[boat.stage];
   m.t += dt;
