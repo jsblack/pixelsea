@@ -324,9 +324,11 @@ function spaceMove(dt) {
 }
 
 // Rotate the hull, shuffling it slightly away from the coast if the swing
-// would clip land, so the boat can always turn its way out.
+// would clip land, so the boat can always turn its way out. (A flyer just turns: if that
+// swings it into a wall it's eased out again, below. Hemmed in between a downtown and a
+// mountain it could hardly turn or move at all.)
 function rotateBoat(na, stuck) {
-  if (stuck || !hullHits(boat.x, boat.y, na)) { boat.a = na; return; }
+  if (stuck || boat.cls.fly || !hullHits(boat.x, boat.y, na)) { boat.a = na; return; }
   const bx = Math.cos(na), by = Math.sin(na), step = boat.cls.len * 0.03;
   for (const [ux, uy] of [[-bx, -by], [-by, bx], [by, -bx], [bx, by]]) {
     if (!hullHits(boat.x + ux * step, boat.y + uy * step, na)) {

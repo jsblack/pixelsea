@@ -38,10 +38,10 @@ const STAGES = [
   { def: 'tug', pace: 0.87, par: 160, len0: 8, evolveAt: 20, screen: 22, minZoom: 1 },
   { def: 'ship', pace: 1, par: 145, len0: 24, evolveAt: 45, screen: 24, minZoom: 1 },
   { def: 'carrier', pace: 0.8, par: 125, len0: 55, evolveAt: 160, screen: 44, minZoom: 0.1 },
-  { def: 'sky', pace: 1.7, par: 112, len0: 200, evolveAt: 700, screen: 48, minZoom: 0.02 },
+  { def: 'sky', pace: 1.45, par: 112, len0: 200, evolveAt: 700, screen: 48, minZoom: 0.02 },
   { def: 'isle', pace: 1, par: 95, len0: 1200, evolveAt: Infinity, maxLen: 18000, screen: 52, minZoom: 0.002, finale: 'moon' },
   // (lengths in km from here on: the orbit realm has its own units)
-  { def: 'planetoid', pace: 1.6, par: 66, len0: 25, evolveAt: Infinity, maxLen: 120, screen: 40, minZoom: () => planetoidMinZoom(), finale: 'drop' },
+  { def: 'planetoid', pace: 1.25, par: 66, len0: 25, evolveAt: Infinity, maxLen: 120, screen: 40, minZoom: () => planetoidMinZoom(), finale: 'drop' },
   // the wrecking ball: the planet in 3D, tunnelled through (wreck.js); still km
   { def: 'wreck', pace: 1, par: 50, len0: 12, evolveAt: Infinity, maxLen: 140, screen: 40, minZoom: 1e-9, finale: 'shatter' },
   // the wrecking ball in the star system, growing by orders of magnitude (sol.js); still km
