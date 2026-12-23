@@ -65,9 +65,16 @@ addEventListener('contextmenu', e => e.preventDefault());
 // P or Esc (or a two-finger tap) pauses, and so does leaving the tab or window. The last
 // frame is kept and dimmed under a card in the logo's letters; nothing moves until you
 // come back.
-const PAUSE = { on: false, snap: null, card: null };
+const PAUSE = { on: false, snap: null, card: null, leaving: false };
+// On to another page of the game (the Archive, or the next world). Leaving hides this page, which
+// would pause it, and the card would sit there until the next one came up: so it holds its last frame.
+function goTo(url) {
+  PAUSE.leaving = true;
+  location.href = url;
+}
+addEventListener('pageshow', e => { if (e.persisted) PAUSE.leaving = false; }); // (back again, with the back button)
 function setPause(on) {
-  if (PAUSE.on === on || (on && !boat.cls)) return;
+  if (PAUSE.on === on || (on && (!boat.cls || PAUSE.leaving))) return;
   PAUSE.on = on;
   for (const k in keys) keys[k] = false;
   touch.active = false;

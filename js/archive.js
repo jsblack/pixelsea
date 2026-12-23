@@ -14,9 +14,8 @@
 // their tablets are in exhibits.js.
 //
 // You walk (W, S; A and D step aside), look round with the mouse (click to
-// capture it; or the arrows turn you), blink with Shift (a few metres the way
-// you're walking, through whatever stands in the way but not the walls), and
-// jump with Space, though there's nowhere to jump to.
+// capture it; or the arrows turn you), hold Shift to sprint
+// (three times as fast), and jump with Space, though there's nowhere to jump to.
 //
 // It runs on its own (?archive=1; the end of a run brings you here with its
 // seed): its own frame, input and drawing, none of the sea's. The record
@@ -45,7 +44,7 @@ const AR_PLX = 5.2, AR_PLH = 1.35;                    // plinths: how far out fr
 const AR_WALK = 2.5, AR_BACKW = 1.2, AR_SIDEW = 1.9, AR_TURN = 2.3; // walking (m/s), forward, back and aside; turning on the arrows (rad/s)
 const AR_STRIDE = 0.95;                               // a step (m)
 const AR_MOUSE = 0.0026, AR_PITCH = [-0.55, 0.75];    // the mouse: radians a pixel; how far you can look down and up (rad)
-const AR_BLINK = { d: 6.5, cd: 0.45, cam: 9, fade: 0.55 }; // a blink: how far (m), how soon you can again (s), how fast the camera catches up, how long your afterimage lasts (s)
+const AR_SPRINT = 3;                                  // hold Shift: this many times as fast, whichever way you're going
 const AR_JUMP = { v: 4.8, g: 13 };                    // a jump: up at (m/s), falling at (m/s²): about 0.9 m, and 0.75 s in the air
 const AR_FIG = 1.85;                                  // you (m)
 const AR_CAM = { back: 5.2, up: 2.3, pitch: -0.12, idle: 4, look: 0.36 }; // the camera: behind you, above, looking down; standing still this long (s), it looks up this much (rad)
@@ -76,7 +75,7 @@ const AR_SEC_MAX = 8;                                 // plinths in a section, a
 const ARCH = {
   on: /[?&]archive=1/.test(location.search),
   t: 0, ht: 0, hall: null, rec: null, fig: null, cam: null, V: null, end: null, fogK: 4, cullZ: 200, view: null, shake: 0,
-  sec: -1, secSeen: new Set(), cardSec: -1, startSec: 0, ghosts: [], blinkCD: 0, blinkHeld: false, jumpHeld: false,
+  sec: -1, secSeen: new Set(), cardSec: -1, startSec: 0, jumpHeld: false,
   img: null, buf: null, zb: null, dith: null, w: 0, h: 0,
   arcs: [], arcT: 0, flash: 0, flashT: 6, trail: [], reading: null, readT: 0, panel: null, panelA: 0, leave: null, card: null, frags: null,
 };
@@ -526,7 +525,7 @@ function archInit() {
   REC.name = (rec && rec.name) || runChant();
   const hm = /[?&]hall=(\d+)/.exec(location.search), climb = /[?&]climb=1/.test(location.search);
   A.fig = { x: 0, y: 0, z: 0.4, a: 0, va: 0, v: 0, vs: 0, phase: 0, step: 0, g: 0.3, still: 0, bands: null, bandT: 0, ghost: 1, seed: 1, jy: 0, jv: 0, land: 0, minH: 0, wreck: 0 };
-  A.cam = { yaw: 0, back: AR_CAM.back, look: 0, sh: 0, rise: 0, pu: 0, bx: 0, bz: 0 };
+  A.cam = { yaw: 0, back: AR_CAM.back, look: 0, sh: 0, rise: 0, pu: 0 };
   const t0 = performance.now();
   A.hall = arBuild();
   A.buildMs = performance.now() - t0;
@@ -564,9 +563,8 @@ function archFrame(dt, now) {
 
 function archUpdate(dt) {
   const A = ARCH, F = A.fig, H = A.hall, L = AR_LOOK;
-  A.t += dt; A.ht += dt; A.blinkCD -= dt; L.idle += dt;
+  A.t += dt; A.ht += dt; L.idle += dt;
   arCrackle(dt, A.end ? A.end.ck : 1);
-  arGhosts(dt);
   if (A.end) { L.dx = L.dy = 0; arEndUpdate(dt); return; } // (out on the plain, and the climb: climb.js)
   // walking: W walks on and S steps back, A and D step aside; the mouse turns you (and the camera
   // with you, at once) and looks up and down; the arrows turn you too. On a touch screen the pointer,
@@ -587,19 +585,17 @@ function archUpdate(dt) {
   let vf = fwd > 0 ? fwd * AR_WALK : fwd * AR_BACKW, vs = side * AR_SIDEW;
   const vm = Math.hypot(vf, vs);
   if (vm > AR_WALK) { vf *= AR_WALK / vm; vs *= AR_WALK / vm; }
+  if (keys.ShiftLeft || keys.ShiftRight) { vf *= AR_SPRINT; vs *= AR_SPRINT; } // (Shift, held: a sprint)
   const kv = 1 - Math.exp(-dt * 4);
   F.v += (vf - F.v) * kv; F.vs += (vs - F.vs) * kv;
-  // Shift: blink, the way you're walking. Space: jump
-  const sh = !!(keys.ShiftLeft || keys.ShiftRight);
-  if (sh && !A.blinkHeld && ready && A.blinkCD <= 0) arBlink(fwd, side);
-  A.blinkHeld = sh;
+  // Space: jump
   arJumpKey(F, dt, ready);
   const ox = F.x, oz = F.z, sa = Math.sin(F.a), ca = Math.cos(F.a);
   F.x += (sa * F.v + ca * F.vs) * dt; F.z += (ca * F.v - sa * F.vs) * dt;
   arCollide(H, F);
   const moved = Math.hypot(F.x - ox, F.z - oz);
   const st0 = Math.floor(F.phase / Math.PI);
-  if (!F.jy) F.phase += moved / AR_STRIDE * Math.PI; // (in the air your legs keep still)
+  if (!F.jy) F.phase += moved / arStride(F) * Math.PI; // (in the air your legs keep still)
   if (Math.floor(F.phase / Math.PI) !== st0) arStep(F, Math.floor(F.phase / Math.PI) & 1 ? 1 : -1);
   F.still = moved / Math.max(dt, 1e-3) < 0.15 && Math.abs(F.va) < 0.2 && L.idle > 0.5 ? F.still + dt : 0;
   if (F.z > H.Z1 + 0.9) { arEndStart(); return; } // (out through the great doors: the set piece)
@@ -620,9 +616,8 @@ function archUpdate(dt) {
   if (A.reading) gT += 0.25;
   F.g += (Math.min(1, gT) - F.g) * (1 - Math.exp(-dt * (gT > F.g ? 4 : 1.1)));
   // the camera: behind you and a little above, never through a column or a wall; standing still a
-  // while, it looks up. After a blink it catches up with you
+  // while, it looks up
   Cm.yaw += angDiff(F.a, Cm.yaw) * (1 - Math.exp(-dt * 3.2));
-  const kb = Math.exp(-dt * AR_BLINK.cam); Cm.bx *= kb; Cm.bz *= kb;
   const want = arCamClear(H, F.x, F.z, -Math.sin(Cm.yaw), -Math.cos(Cm.yaw), AR_CAM.back);
   Cm.back += (want - Cm.back) * (1 - Math.exp(-dt * (want < Cm.back ? 12 : 2)));
   const up = F.still > AR_CAM.idle && !A.near;
@@ -646,42 +641,9 @@ function arJumpKey(F, dt, ok) {
   } else F.land = Math.max(0, F.land - dt * 6);
 }
 
-// ---- the blink ----------------------------------------------------------------------------------------------
-// Shift: you blink a few metres the way you're walking (on ahead if you aren't), through columns,
-// plinths and rubble but never through a wall, and land on the furthest clear spot. Where you were
-// your afterimage comes apart; between, a smear of broken pixels; you tear, and the camera catches up.
-function arBlink(fwd, side) {
-  const A = ARCH, F = A.fig, H = A.hall;
-  let lx = side, lz = fwd;
-  if (!lx && !lz) { if (Math.hypot(F.v, F.vs) > 0.3) { lx = F.vs; lz = F.v; } else lz = 1; }
-  const l = Math.hypot(lx, lz), sa = Math.sin(F.a), ca = Math.cos(F.a);
-  lx /= l; lz /= l;
-  const dx = sa * lz + ca * lx, dz = ca * lz - sa * lx;
-  let best = 0;
-  for (let r = 0.1; r <= AR_BLINK.d + 1e-6; r += 0.1) {
-    const x = F.x + dx * r, z = F.z + dz * r;
-    if (Math.abs(x) > AR_WALLX - 0.9 || z < H.Z0 + 0.4 || (z > H.Z1 - 0.4 && z < H.Z1 + 1.2 && Math.abs(x) > AR_DOOR - 0.35)) break; // (a wall)
-    if (!H.circles.some(c => (x - c[0]) ** 2 + (z - c[1]) ** 2 < (c[2] + 0.32) ** 2)) best = r;
-  }
-  if (best < 0.6) return;
-  const ox = F.x, oz = F.z;
-  A.ghosts.push({ x: ox, y: 0, z: oz, a: F.a, v: F.v, vs: F.vs, phase: F.phase, g: 1, still: 0, bands: null, bandT: 0, ghost: 1, seed: 1, cut: 0, t: 0, after: true, jy: F.jy, jv: 0, land: 0 });
-  F.x += dx * best; F.z += dz * best;
-  A.cam.bx += ox - F.x; A.cam.bz += oz - F.z;
-  F.g = Math.min(1, F.g + 0.55);
-  A.blinkCD = AR_BLINK.cd;
-  const fr = A.frags, R = Math.random;
-  for (let r = 0; r < best; r += 0.22) for (let k = 0; k < 4; k++) {
-    const c = R() < 0.35 ? AR_FIGC.ghost : R() < 0.5 ? AR_FIGC.body : fr[(R() * fr.length) | 0][(R() * 256) | 0];
-    A.trail.push({ x: ox + dx * r + (R() - 0.5) * 0.3, y: 0.1 + R() * AR_FIG * 0.95, z: oz + dz * r + (R() - 0.5) * 0.3, vy: 0.15 + R() * 0.5, vx: dx * 0.6, vz: dz * 0.6, t: 0, life: 0.25 + R() * 0.45 * (1 - r / best + 0.3), c });
-  }
-  A.arcT = 0; // (the singularity flickers with it)
-}
-// Your afterimages, coming apart.
-function arGhosts(dt) {
-  const G = ARCH.ghosts;
-  for (let i = G.length - 1; i >= 0; i--) { const g = G[i]; g.t += dt; g.cut = smooth01(0.02, AR_BLINK.fade, g.t); if (g.t > AR_BLINK.fade) G.splice(i, 1); }
-}
+// How far a step takes you (m): longer the faster you go, so a sprint is a run, not a blur of feet.
+function arStride(F) { return AR_STRIDE * (1 + 0.45 * clamp(Math.hypot(F.v, F.vs) / AR_WALK - 1, 0, AR_SPRINT - 1)); }
+
 // The singularity crackles (k: how hard; the climb turns it up); footsteps fade.
 function arCrackle(dt, k = 1) {
   const A = ARCH;
@@ -833,7 +795,7 @@ function archRender() {
     yaw = Cm.yaw; pitch = AR_CAM.pitch + lk * AR_CAM.look - Cm.rise * 0.12 + pu;
     const sy0 = Math.sin(yaw), cy0 = Math.cos(yaw), hb = Cm.back * Math.cos(pu);
     const camY = Math.max(0.9, AR_CAM.up - lk * 0.5 + Cm.rise * 0.9 + (Cm.back < 3 ? (3 - Cm.back) * 0.25 : 0) - Cm.back * Math.sin(pu) * (pu > 0 ? 0.3 : 0.75)) + F.jy * 0.35; // (up a little with you, when you jump)
-    C = [F.x - sy0 * hb + cy0 * Cm.sh + Cm.bx, camY, F.z - cy0 * hb - sy0 * Cm.sh + Cm.bz];
+    C = [F.x - sy0 * hb + cy0 * Cm.sh, camY, F.z - cy0 * hb - sy0 * Cm.sh];
   }
   A.cullZ = 3.3 * AR_FOG * 4 / A.fogK; // (past this the haze has it all: don't draw it)
   if (A.shake) C = C.map(v => v + (Math.random() - 0.5) * A.shake);
@@ -850,7 +812,6 @@ function archRender() {
   for (const e of H.ex) if (!e.M.gone) arDrawPoints(e);
   if (AR_PYR.on) arSingularity(A.V);
   if (A.end) arEndDraw(A.V);
-  for (const g of A.ghosts) arDrawFigure(A.V, g);
   arDrawFigure(A.V);
   arDrawTrail(A.V);
   ctx.putImageData(A.img, 0, 0);
@@ -896,7 +857,7 @@ function arBackdrop(H, V) {
         if (px > -AR_FLX && px < AR_FLX && pz > Z0 - 0.5 && pz < Z1 + 0.5) {
           const tx = px * 0.5, tz = pz * 0.5, ix = Math.floor(tx), iz = Math.floor(tz);
           const qx = px + AR_SHX, qz = pz + AR_SHZ, lit = !(qx > -X8 && qx < X8 && qz > Z0 && qz < Z1 && roof[(((qz - Z0) * 4) | 0) * rw + (((qx + X8) * 4) | 0)]);
-          if (fs && fs > 0.08 + 0.62 * (pz - Z0) / (Z1 + 3 - Z0) + hash01(ix, iz, 9934) * 0.12) { buf[o] = VOID; zb[o] = wv; continue; } // (fallen away, at the end)
+          if (fs && fs > CL_FALL[0] + 0.02 + (CL_FALL[1] - CL_FALL[0]) * (pz - Z0) / (Z1 + 3 - Z0) + hash01(ix, iz, 9934) * 0.12) { buf[o] = VOID; zb[o] = wv; continue; } // (fallen away, at the end)
           lvl = (lit ? 5.5 : 3.0) + ((ix + iz) & 1 ? 0 : -0.45) + fl[(((pz - Z0 + 0.5) * 8) | 0) * fw + (((px + AR_FLX) * 8) | 0)] * 0.1;
           if (near && (tx - ix < 0.03 || tz - iz < 0.03)) lvl -= 1.4;
           ramp = marble;
@@ -1158,20 +1119,19 @@ function arProj(V, x, y, z) {
 // ---- you -------------------------------------------------------------------------------------------------
 // A tall, thin, faceless figure in black, seen from behind, its edges soft. Rows of it slip sideways,
 // and through the tears show the things you ate: worse near what you destroyed, and while a tablet
-// reads; alone and still, it settles. (F: you, or an afterimage you left blinking, in the ghost's
-// colours and coming apart.) Jumping, your legs tuck and your shadow stays on the floor; you land
+// reads; alone and still, it settles. Jumping, your legs tuck and your shadow stays on the floor; you land
 // squashed. Far off, you're never less than F.minH pixels tall; wrecked by a meteor, there's only a
 // flicker of you left, still going.
-function arDrawFigure(V, F = ARCH.fig) {
-  const A = ARCH, jy = F.jy || 0, air = jy > 0 ? 1 : 0, land = F.land || 0, fy = (F.y || 0) + jy;
+function arDrawFigure(V) {
+  const A = ARCH, F = A.fig, jy = F.jy || 0, air = jy > 0 ? 1 : 0, land = F.land || 0, fy = (F.y || 0) + jy;
   const tall = AR_FIG * (1 - 0.09 * land + air * 0.05 * clamp(F.jv / AR_JUMP.v, 0, 1));
   const ft = arProj(V, F.x, fy, F.z), hd = arProj(V, F.x, fy + tall, F.z);
   if (!ft || !hd || F.hide) return;
   let Hp = ft[1] - hd[1];
   if (Hp < (F.minH || 2)) { if (!F.minH || Hp < 0.2) return; Hp = F.minH; hd[1] = ft[1] - Hp; }
   if (jy > 0.02) arDrawShadow(V, F, jy);
-  if (!F.after) { setPlayerScreen(ft[0], hd[1] + Hp * 0.5); A.figS = [ft[0], hd[1] + Hp * 0.5]; }
-  const cBody = F.after ? AR_FIGC.ghost : AR_FIGC.body, cEdge = F.after ? AR_FIGC.rim : F.lit ? AR_FIGC.lit : AR_FIGC.edge;
+  setPlayerScreen(ft[0], hd[1] + Hp * 0.5); A.figS = [ft[0], hd[1] + Hp * 0.5];
+  const cBody = AR_FIGC.body, cEdge = F.lit ? AR_FIGC.lit : AR_FIGC.edge;
   const w = A.w, h = A.h, buf = A.buf, zb = A.zb, wf = 1 / Math.max(AR_NEARZ, ft[2] - 0.35), g = F.wreck ? 1 : F.g, R = Math.random, wr = F.wreck ? 0.3 : 0;
   const rows = Math.ceil(Hp) + 1, top = Math.round(hd[1]), cx0 = ft[0];
   // the glitch: bands of rows slipped sideways, some showing what you ate; remade every few frames
@@ -1315,7 +1275,7 @@ function archOverlay() {
     const cap = clamp(Math.round(vh * 0.12), 14, 36);
     if (!A.card || A.card.cap !== cap) {
       const Hn = AR_HALLS[A.cardSec], sc = Math.max(2, Math.round(cap / 6));
-      A.card = { cap, sc, num: textSprite(Hn.n, TITLE_COL.top, sc, '#100a18'), h: FONT_H * sc + sc, name: hintSprite(Hn.name), hint: first ? hintSprite(matchMedia('(pointer: coarse)').matches ? 'hold to walk' : 'WASD to walk, mouse to look, shift to blink, space to jump') : null };
+      A.card = { cap, sc, num: textSprite(Hn.n, TITLE_COL.top, sc, '#100a18'), h: FONT_H * sc + sc, name: hintSprite(Hn.name), hint: first ? hintSprite(matchMedia('(pointer: coarse)').matches ? 'hold to walk' : 'WASD to walk, mouse to look, hold shift to sprint, space to jump') : null };
     }
     const Cd = A.card, y0 = Math.round(vh * 0.16);
     ctx.save();
