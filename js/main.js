@@ -70,6 +70,7 @@ const PAUSE = { on: false, snap: null, card: null, leaving: false };
 // would pause it, and the card would sit there until the next one came up: so it holds its last frame.
 function goTo(url) {
   PAUSE.leaving = true;
+  fullKeep(); // (full.js)
   location.href = url;
 }
 addEventListener('pageshow', e => { if (e.persisted) PAUSE.leaving = false; }); // (back again, with the back button)
@@ -85,7 +86,9 @@ function setPause(on) {
 }
 function drawPause() {
   const [visW, visH] = titleVis();
-  ctx.drawImage(PAUSE.snap, 0, 0);
+  // (the window may have changed shape since, by going full screen: the frame still fills it)
+  const S = PAUSE.snap, k = Math.max(VW / S.width, VH / S.height), sw = S.width * k, sh = S.height * k;
+  ctx.drawImage(S, Math.round((VW - sw) / 2), Math.round((VH - sh) / 2), Math.round(sw), Math.round(sh));
   ctx.fillStyle = 'rgba(8,14,40,0.55)';
   ctx.fillRect(0, 0, VW, VH);
   const cap = clamp(Math.round(visH * 0.12), 14, 40), key = cap + '|' + visW;
@@ -473,6 +476,7 @@ let last = performance.now();
 function frame(now) {
   const rdt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
+  fullTick(); // (the full screen button: full.js)
   if (PAUSE.on) { drawPause(); requestAnimationFrame(frame); return; } // (nothing moves; T stands still)
   if (ARCH.on) { archFrame(rdt, now); requestAnimationFrame(frame); return; } // after the end: the Archive (archive.js)
   // choosing a level-up: the world slows to a stop, then holds still under the cards (levelup.js)
